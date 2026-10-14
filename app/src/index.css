@@ -1,0 +1,408 @@
+:root {
+  color-scheme: light;
+  --ink: #1a2630;
+  --ink-soft: #5b6b74;
+  --page: #ffffff;
+  --surface: #f4f6f7;
+  --surface-raised: #ffffff;
+  --line: #d8dee1;
+  --accent: #2f6fed;
+  --accent-soft: #e8f0fe;
+  --good: #2f8f5b;
+  --warn: #b4790a;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #e7edf0;
+    --ink-soft: #94a3ab;
+    --page: #15191c;
+    --surface: #1b2126;
+    --surface-raised: #20272c;
+    --line: #2d363c;
+    --accent: #6d9bff;
+    --accent-soft: #1d2b44;
+    --good: #5fcf8f;
+    --warn: #e3ad4e;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--page);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+/* App bar */
+
+.appbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding-inline: 14px;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.appbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.appbar-logo {
+  color: var(--accent);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.appbar-path {
+  color: var(--ink-soft);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+.appbar-path-input {
+  width: 260px;
+  border: none;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 3px;
+  padding: 2px 4px;
+}
+
+/* Tab bar */
+
+.tabbar {
+  display: flex;
+  align-items: stretch;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: none;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  background: var(--surface-raised);
+}
+
+.tab.is-active {
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.tab-close {
+  margin-left: 4px;
+  color: var(--ink-soft);
+  opacity: 0.6;
+}
+
+.tab-close:hover {
+  opacity: 1;
+}
+
+.tab-editing {
+  padding: 9px 14px;
+}
+
+.tab-rename-input {
+  width: 110px;
+  border: none;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.tab-new {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  padding-inline: 16px;
+}
+
+.tab-new:hover {
+  color: var(--accent);
+}
+
+/* Editor row (canvas + source panel) */
+
+.editor-row {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* Canvas */
+
+.canvas-wrap {
+  flex: 1;
+  overflow: auto;
+  background-color: var(--page);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.canvas-empty {
+  color: var(--ink-soft);
+  text-align: center;
+  margin-top: 48px;
+}
+
+.canvas {
+  position: relative;
+  width: 900px;
+  height: 560px;
+  margin: 0 auto;
+}
+
+.canvas-edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.canvas-edges .edge {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.5;
+}
+
+.canvas-edges marker path {
+  fill: var(--ink-soft);
+}
+
+.node {
+  position: absolute;
+  width: 160px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 14px;
+  background: var(--surface-raised);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  font-weight: 500;
+  cursor: grab;
+}
+
+.node-core {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Source panel */
+
+.source-panel {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  border-right: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+
+.source-gutter {
+  flex-shrink: 0;
+  width: 3em;
+  padding: 12px 0;
+  overflow: hidden;
+  text-align: right;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  user-select: none;
+}
+
+.source-gutter div {
+  padding-right: 8px;
+}
+
+.source-editor {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.source-editor-highlight,
+.source-editor-input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.source-editor-highlight {
+  pointer-events: none;
+}
+
+.source-editor-input {
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+
+/* Status bar */
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding-inline: 14px;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.statusbar-sep {
+  opacity: 0.6;
+}
+
+.statusbar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-left: 6px;
+}
+
+.statusbar-ok {
+  background: var(--good);
+}
+
+.statusbar-warn {
+  background: var(--warn);
+}
+
+/* Dropdown (status bar, opens upward) */
+
+.dropdown {
+  position: relative;
+  display: inline-flex;
+}
+
+.dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.dropdown-trigger:hover {
+  color: var(--ink);
+}
+
+.dropdown-caret {
+  font-size: 9px;
+}
+
+.dropdown-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 6px;
+  min-width: 150px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 4px;
+  list-style: none;
+  z-index: 10;
+}
+
+.dropdown-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.dropdown-option:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.dropdown-option.is-selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dropdown-option:disabled {
+  color: var(--ink-soft);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
