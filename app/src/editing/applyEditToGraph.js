@@ -1,0 +1,233 @@
+import { NODE_TYPES } from "../domain/flowchart/nodeTypes";
+
+/**
+ * Node id that isn't taken yet, such as Node4
+ *
+ * @param {Object[]} nodes Nodes in the graph
+ * @returns {string}
+ */
+function nextNodeId(nodes) {
+  const existing = new Set(nodes.map((n) => n.id));
+  let i = nodes.length + 1;
+  while (existing.has(`Node${i}`)) i++;
+  return `Node${i}`;
+}
+
+/**
+ * Edge id that isn't taken yet, such as Edge4
+ *
+ * @param {Object[]} edges Edges in the graph
+ * @returns {string}
+ */
+function nextEdgeId(edges) {
+  const existing = new Set(edges.map((e) => e.id));
+  let i = edges.length + 1;
+  while (existing.has(`Edge${i}`)) i++;
+  return `Edge${i}`;
+}
+
+/**
+ * Class name that isn't taken yet, such as Class3
+ *
+ * @param {Object[]} classDefs Class definitions in the graph
+ * @returns {string}
+ */
+export function nextClassName(classDefs) {
+  const existing = new Set(classDefs.map((c) => c.name));
+  let i = classDefs.length + 1;
+  while (existing.has(`Class${i}`)) i++;
+  return `Class${i}`;
+}
+
+// A class's border is its fill darkened by this factor.
+const BORDER_DARKEN_FACTOR = 0.6;
+
+/**
+ * Darkens a hex color such as #dbe9ff by multiplying each channel by a factor
+ *
+ * @param {string} hex Color to darken
+ * @param {number} [factor] Factor to multiply each channel by
+ * @returns {string} The darkened hex color
+ */
+function darkenHex(hex, factor = BORDER_DARKEN_FACTOR) {
+  const channel = (i) =>
+    Math.round(parseInt(hex.slice(i, i + 2), 16) * factor)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
+// Style a new class starts with.
+const NEW_CLASS_FILL = "#dbe9ff";
+const NEW_CLASS_STYLE = {
+  fill: NEW_CLASS_FILL,
+  stroke: darkenHex(NEW_CLASS_FILL),
+  color: "#0b2436",
+};
+
+const mapNodes = (graph, id, change) =>
+  graph.nodes.map((n) => (n.id === id ? { ...n, ...change } : n));
+const mapEdges = (graph, id, change) =>
+  graph.edges.map((e) => (e.id === id ? { ...e, ...change } : e));
+
+/**
+ * Applies an edit command to a graph
+ *
+ * A command is plain data with a kind and the fields that kind needs. The graph passed in stays
+ * unchanged. Deleting a node also deletes its relations. Renaming a class renames it on every node
+ * using it, and deleting a class removes it from those nodes. A class's border always follows its
+ * fill. Adding a node from a source adds a new step with a relation to it from that source. Throws
+ * for an unknown command kind.
+ *
+ * @param {Object} graph Graph to edit
+ * @param {Object} command Edit command to apply
+ * @returns {Object} The edited graph
+ */
+export function applyEditToGraph(graph, command) {
+  switch (command.kind) {
+    case "setNodeShape":
+      return {
+        ...graph,
+        nodes: mapNodes(graph, command.node, { shape: command.shape }),
+      };
+
+    case "setNodeLabel":
+      return {
+        ...graph,
+        nodes: mapNodes(graph, command.node, { label: command.label }),
+      };
+
+    case "setNodeClass":
+      return {
+        ...graph,
+        nodes: mapNodes(graph, command.node, { className: command.className }),
+      };
+
+    case "deleteNode":
+      return {
+        ...graph,
+        nodes: graph.nodes.filter((n) => n.id !== command.node),
+        edges: graph.edges.filter(
+          (e) => e.source !== command.node && e.target !== command.node,
+        ),
+      };
+
+    case "addNodeFrom": {
+      const id = nextNodeId(graph.nodes);
+      return {
+        ...graph,
+        nodes: [
+          ...graph.nodes,
+          {
+            id,
+            label: "New step",
+            shape: NODE_TYPES.Process,
+            style: null,
+            className: null,
+          },
+        ],
+        edges: [
+          ...graph.edges,
+          {
+            id: nextEdgeId(graph.edges),
+            source: command.source,
+            target: id,
+            relation: "arrow",
+            label: null,
+          },
+        ],
+      };
+    }
+
+    case "addEdge":
+      return {
+        ...graph,
+        edges: [
+          ...graph.edges,
+          {
+            id: nextEdgeId(graph.edges),
+            source: command.source,
+            target: command.target,
+            relation: "arrow",
+            label: null,
+          },
+        ],
+      };
+
+    case "setEdgeLabel":
+      return {
+        ...graph,
+        edges: mapEdges(graph, command.edge, { label: command.label }),
+      };
+
+    case "setEdgeEndpoints":
+      return {
+        ...graph,
+        edges: mapEdges(graph, command.edge, {
+          source: command.source,
+          target: command.target,
+        }),
+      };
+
+    case "setEdgeRelation":
+      return {
+        ...graph,
+        edges: mapEdges(graph, command.edge, { relation: command.relation }),
+      };
+
+    case "deleteEdge":
+      return {
+        ...graph,
+        edges: graph.edges.filter((e) => e.id !== command.edge),
+      };
+
+    case "addClass":
+      return {
+        ...graph,
+        classDefs: [
+          ...graph.classDefs,
+          { name: command.name, style: NEW_CLASS_STYLE },
+        ],
+      };
+
+    case "setClassStyle":
+      return {
+        ...graph,
+        classDefs: graph.classDefs.map((c) =>
+          c.name === command.name
+            ? {
+                ...c,
+                style: {
+                  fill: command.fill,
+                  stroke: darkenHex(command.fill),
+                  color: command.color,
+                },
+              }
+            : c,
+        ),
+      };
+
+    case "renameClass":
+      return {
+        ...graph,
+        classDefs: graph.classDefs.map((c) =>
+          c.name === command.from ? { ...c, name: command.to } : c,
+        ),
+        nodes: graph.nodes.map((n) =>
+          n.className === command.from ? { ...n, className: command.to } : n,
+        ),
+      };
+
+    case "deleteClass":
+      return {
+        ...graph,
+        classDefs: graph.classDefs.filter((c) => c.name !== command.name),
+        nodes: graph.nodes.map((n) =>
+          n.className === command.name ? { ...n, className: null } : n,
+        ),
+      };
+
+    default:
+      throw new Error(`Unknown edit command: ${command.kind}`);
+  }
+}

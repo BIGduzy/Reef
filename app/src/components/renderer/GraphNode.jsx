@@ -1,0 +1,158 @@
+import { Handle, Position, useConnection } from "@xyflow/react";
+import { useEffect, useRef } from "react";
+import { useDoubleClick } from "./useDoubleClick";
+
+const SHAPE_CLASSES = {
+  stadium: "graph-node-stadium",
+  diamond: "graph-node-diamond",
+};
+
+/**
+ * Inline style of a node from its Mermaid style (if any)
+ *
+ * Fill and stroke are set as CSS variables, because a diamond draws its fill on a pseudo-element
+ * that only CSS variables can reach.
+ *
+ * @param {Object} [style] Mermaid style with fill, stroke and color
+ * @returns {Object|undefined}
+ */
+function nodeStyle(style) {
+  if (!style) return undefined;
+  return {
+    "--node-fill": style.fill,
+    "--node-stroke": style.stroke,
+    color: style.color,
+  };
+}
+
+/**
+ * Class name of a node's connection handle
+ *
+ * In a read-only diagram the handles have no size and only anchor edges. In an editable diagram
+ * they cover the whole node, so a relation can be dragged out of or dropped onto any part of it.
+ * React Flow uses the handle under the pointer, so only the active handle takes the pointer.
+ *
+ * @param {Object} [editing] Editor features (if any)
+ * @param {string} type Handle type, source or target
+ * @param {string} activeType Handle type that takes the pointer
+ * @param {boolean} isOrigin Whether the drag in progress started from this node, so its own handle
+ *   doesn't look like a refused drop
+ * @returns {string}
+ */
+function handleClassName(editing, type, activeType, isOrigin) {
+  if (!editing) return "graph-node-handle";
+  return [
+    "graph-node-handle graph-node-handle-overlay",
+    type === activeType && "graph-node-handle-active",
+    isOrigin && "graph-node-handle-origin",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Node of a graph diagram with its label and connection handles
+ *
+ * Double-clicking the node renames it when the diagram is editable.
+ *
+ * @param {Object} props
+ * @param {string} props.id Id of the node
+ * @param {Object} props.data Label, shape, style, rename state and editor callbacks of the node
+ * @returns {JSX.Element}
+ */
+export function GraphNode({ id, data }) {
+  const inputRef = useRef(null);
+  const renaming = data.renaming;
+
+  // React Flow's pane stops a click outside the input from blurring it, so the rename is committed
+  // when the node is deselected.
+  useEffect(() => {
+    if (data.selected || !renaming) return;
+    data.commitRename(inputRef.current?.value ?? data.label);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.selected]);
+
+  // The source handle covers the whole node while editing, so a click lands on it and bubbles up to
+  // the node rather than the label.
+  const handleNodeClick = useDoubleClick(
+    id,
+    () => data.editing && data.startRename(),
+  );
+  // Handle type the drag in progress started from (if any), and whether it started from this node.
+  // Selecting only these two values re-renders the node when a drag starts or ends, not on every
+  // pointer move.
+  const { connectingFrom, isOrigin } = useConnection((connection) => ({
+    connectingFrom: connection.inProgress ? connection.fromHandle?.type : null,
+    isOrigin: connection.inProgress && connection.fromHandle?.nodeId === id,
+  }));
+  const activeHandleType = connectingFrom === "source" ? "target" : "source";
+
+  // React Flow only adds nopan to draggable nodes. Without it a double-click on the node zooms the
+  // canvas.
+  const className = [
+    "graph-node",
+    "nopan",
+    data.core && "graph-node-core",
+    SHAPE_CLASSES[data.shape],
+    data.entering && "graph-node-entering",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  // Outgoing and incoming capacity are separate, so each handle checks its own. A drag always starts
+  // from the source handle, so the target handle never starts one.
+  const canConnectIncoming = !!data.editing && !!data.canConnectIncoming;
+  const canConnectOutgoing = !!data.editing && !!data.canConnectOutgoing;
+
+  return (
+    <div
+      className={className}
+      style={nodeStyle(data.style)}
+      onClick={handleNodeClick}
+    >
+      <Handle
+        type="target"
+        position={Position.Top}
+        className={handleClassName(
+          data.editing,
+          "target",
+          activeHandleType,
+          isOrigin,
+        )}
+        isConnectable={!!data.editing}
+        isConnectableStart={false}
+        isConnectableEnd={canConnectIncoming}
+      />
+      {renaming ? (
+        <input
+          ref={inputRef}
+          className="graph-node-label-input nodrag"
+          defaultValue={data.label}
+          autoFocus
+          onFocus={(event) => event.target.select()}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.target.blur();
+          }}
+          onBlur={(event) => {
+            data.commitRename(event.target.value);
+          }}
+        />
+      ) : (
+        <span className="graph-node-label">{data.label}</span>
+      )}
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        className={handleClassName(
+          data.editing,
+          "source",
+          activeHandleType,
+          isOrigin,
+        )}
+        isConnectable={!!data.editing}
+        isConnectableStart={canConnectOutgoing}
+        isConnectableEnd={canConnectOutgoing}
+      />
+    </div>
+  );
+}

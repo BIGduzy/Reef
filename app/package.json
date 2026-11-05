@@ -7,19 +7,34 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check:architecture": "depcruise src --config .dependency-cruiser.cjs && vitest run src/architecture src/pipeline src/editing src/domain"
   },
   "dependencies": {
+    "@dagrejs/dagre": "3.1.1",
+    "@mermaid-js/parser": "^2.0.1",
+    "@xyflow/react": "^12.12.0",
+    "@xyflow/system": "0.0.83",
+    "d3-shape": "^3.2.0",
+    "mermaid": "12.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-syntax-highlighter": "^16.1.2",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.8",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
+    "dependency-cruiser": "^18.7.2",
+    "jsdom": "^30.1.3",
     "oxlint": "^1.81.0",
-    "vite": "^8.3.0"
+    "prettier": "3.9.10",
+    "vite": "^8.3.0",
+    "vitest": "^5.0.5"
   }
 }

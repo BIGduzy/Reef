@@ -1,0 +1,242 @@
+// Helpers the app tests use to drive the app and read its state. Tests describe behaviour and only
+// reach the app's stores and components through this file.
+import { latestSource, useDiagramStore } from "../stores/diagramStore";
+import { useConfigStore } from "../stores/configStore";
+import { ReactFlowProvider, useStoreApi } from "@xyflow/react";
+import { expect } from "vitest";
+import { act, render, waitFor } from "@testing-library/react";
+import App from "../components/App";
+import { FlowchartClassStrategy } from "../components/editor/FlowchartClassStrategy";
+import { nextClassName } from "../editing/applyEditToGraph";
+import { applyAllSources, applySource } from "../pipeline/applySource";
+import { applyGraphEdit } from "../pipeline/applyGraphEdit";
+
+export { useDiagramStore, useConfigStore };
+
+// Modules some tests use directly, to spy on them or to test them on their own.
+export { loadMermaid } from "../domain/mermaid";
+export { DagreAdapter } from "../domain/layout/DagreAdapter";
+export { useLayoutTransition } from "../components/renderer/useLayoutTransition";
+export { drawnSizes, drawnRoutes } from "../domain/geometry/drawnGeometry";
+export { sampleRoute } from "../domain/geometry/routePath";
+export { MermaidView } from "../components/renderer/MermaidView";
+export { ConnectionPreview } from "../components/renderer/ConnectionPreview";
+
+/**
+ * Lets effects, promises and real timers run for a while
+ *
+ * Use it to check that something did not happen. To wait for something to happen, use waitFor.
+ *
+ * @param {number} [ms] Time to wait in milliseconds, 0 by default
+ * @returns {Promise<void>}
+ */
+export function settle(ms = 0) {
+  return act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+}
+
+/**
+ * Reads a tab's diagram the way a user would describe it
+ *
+ * Gives the source text the user last committed, the diagram type, the parsed graph (if any), the
+ * error (if any) and whether typed text is still waiting to be committed.
+ *
+ * @param {string} tab Tab to read
+ * @returns {Object|undefined} Diagram of the tab, or undefined if the tab has no diagram
+ */
+export function readDiagram(tab) {
+  const diagram = useDiagramStore.getState().diagrams[tab];
+  if (!diagram) return undefined;
+  return {
+    source: latestSource(diagram),
+    type: diagram.type,
+    graph: diagram.graph ?? null,
+    error: diagram.error
+      ? { kind: diagram.error.kind, message: diagram.error.message }
+      : null,
+    pending: !!diagram.isSourcePending,
+  };
+}
+
+/**
+ * Commits source text for a tab and waits for it to be parsed
+ *
+ * Commits the text the way the source panel does once the user stops typing.
+ *
+ * @param {string} tab Tab to commit the text to
+ * @param {string} text Source text to commit
+ * @returns {Promise<void>}
+ */
+export async function commitSource(tab, text) {
+  await act(() => applySource(tab, text));
+}
+
+/**
+ * Adds a tab with a flowchart and waits for it to be parsed
+ *
+ * A diagram already open under the same tab name (if any) is replaced.
+ *
+ * @param {string} tab Name of the tab to add
+ * @param {string} source Source text of the flowchart
+ * @returns {Promise<void>}
+ */
+export async function addDiagram(tab, source) {
+  useDiagramStore.setState((state) => ({
+    tabs: state.tabs.includes(tab) ? state.tabs : [...state.tabs, tab],
+    diagrams: {
+      ...state.diagrams,
+      [tab]: {
+        type: "Flowchart",
+        isSyncedWithDisk: true,
+        isSourcePending: false,
+        status: "loading",
+        source,
+        graph: null,
+        positioned: null,
+        error: null,
+      },
+    },
+  }));
+  await commitSource(tab, source);
+}
+
+/**
+ * Adds a tab whose source has not been parsed yet
+ *
+ * The diagram is in the state it has at startup, before its first parse finishes.
+ *
+ * @param {string} tab Name of the tab to add
+ * @param {string} source Source text of the diagram
+ * @param {string} [type] Diagram type, "Flowchart" by default
+ * @returns {void}
+ */
+export function addUnparsedDiagram(tab, source, type = "Flowchart") {
+  useDiagramStore.setState((state) => ({
+    tabs: [...state.tabs, tab],
+    diagrams: {
+      ...state.diagrams,
+      [tab]: {
+        type,
+        isSyncedWithDisk: true,
+        isSourcePending: false,
+        status: "loading",
+        source,
+        graph: null,
+        positioned: null,
+        error: null,
+      },
+    },
+  }));
+}
+
+/**
+ * Copies the data in the stores, without their actions
+ *
+ * Pass the copy to restoreStores to reset the stores between tests.
+ *
+ * @returns {{diagram: Object, config: Object}} Data of the diagram store and the config store
+ */
+export function snapshotStores() {
+  const pick = (state) =>
+    Object.fromEntries(
+      Object.entries(state).filter(([, value]) => typeof value !== "function"),
+    );
+  return {
+    diagram: pick(useDiagramStore.getState()),
+    config: pick(useConfigStore.getState()),
+  };
+}
+
+/**
+ * Puts back store data copied with snapshotStores
+ *
+ * @param {{diagram: Object, config: Object}} snapshot Store data to put back
+ * @returns {void}
+ */
+export function restoreStores(snapshot) {
+  useDiagramStore.setState(snapshot.diagram);
+  useConfigStore.setState(snapshot.config);
+}
+
+// Startup only runs once, however often a test waits for it.
+let started = false;
+
+/**
+ * Runs startup and waits for it to finish
+ *
+ * Startup parses every diagram. It counts as finished once the two sample diagrams that have a
+ * graph are parsed.
+ *
+ * @returns {Promise<void>}
+ */
+export async function waitForStartup() {
+  if (!started) {
+    started = true;
+    applyAllSources();
+  }
+  await waitFor(() => {
+    expect(readDiagram("TextBasedEditFlow.mmd")?.graph).toBeTruthy();
+    expect(readDiagram("classes.mmd")?.graph).toBeTruthy();
+  });
+}
+
+/**
+ * Applies a visual edit to a tab's diagram and waits for it to be committed
+ *
+ * The edit commands are described in docs/architecture/commands.md. An addClass command without a
+ * name gets the next free class name, the same one the legend picks.
+ *
+ * @param {string} tab Tab to edit
+ * @param {Object} command Edit command to apply
+ * @returns {Promise<string|undefined>} Name given to an addClass command without a name
+ */
+export async function applyEdit(tab, command) {
+  if (command.kind === "addClass" && !command.name) {
+    const name = nextClassName(
+      useDiagramStore.getState().diagrams[tab].graph.classDefs,
+    );
+    await act(() => applyGraphEdit(tab, { ...command, name }));
+    return name;
+  }
+  await act(() => applyGraphEdit(tab, command));
+}
+
+/**
+ * Renders the editable view of a tab and waits for its nodes to show
+ *
+ * Renders the view the way the editor does, inside a React Flow provider the test can read. The
+ * result has a flow function that returns the React Flow state.
+ *
+ * @param {string} tab Tab to render
+ * @returns {Promise<Object>} Testing Library render result with the flow function
+ */
+export async function renderEditor(tab) {
+  let flowStore;
+  function FlowStoreProbe() {
+    flowStore = useStoreApi();
+    return null;
+  }
+  function Tab() {
+    const diagram = useDiagramStore((state) => state.diagrams[tab]);
+    return <FlowchartClassStrategy diagram={diagram} tabName={tab} />;
+  }
+  const view = render(
+    <ReactFlowProvider>
+      <Tab />
+      <FlowStoreProbe />
+    </ReactFlowProvider>,
+  );
+  await waitFor(() =>
+    expect(view.container.querySelector(".react-flow__node")).not.toBe(null),
+  );
+  await settle(20);
+  return { ...view, flow: () => flowStore.getState() };
+}
+
+/**
+ * Renders the whole app
+ *
+ * @returns {Object} Testing Library render result
+ */
+export function renderApp() {
+  return render(<App />);
+}

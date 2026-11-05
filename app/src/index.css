@@ -10,6 +10,7 @@
   --accent-soft: #e8f0fe;
   --good: #2f8f5b;
   --warn: #b4790a;
+  --error: #c62828;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -26,6 +27,7 @@
     --accent-soft: #1d2b44;
     --good: #5fcf8f;
     --warn: #e3ad4e;
+    --error: #e2574c;
   }
 }
 
@@ -43,6 +45,62 @@ html, body, #root {
   background: var(--page);
   color: var(--ink);
   font-size: 14px;
+}
+
+/* App-wide error surfaces: ErrorBoundary.jsx and GlobalErrorBanner.jsx */
+
+.crash-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.crash-screen p {
+  color: var(--error);
+  font-weight: 500;
+}
+
+.crash-screen button {
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.crash-screen button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.global-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--error);
+  color: var(--page);
+  font-size: 13px;
+}
+
+.global-error-banner span {
+  flex: 1;
+}
+
+.global-error-dismiss {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
 }
 
 /* App bar */
@@ -171,7 +229,7 @@ html, body, #root {
   color: var(--accent);
 }
 
-/* Editor row (canvas + source panel) */
+/* Editor row (editor + source panel) */
 
 .editor-row {
   flex: 1;
@@ -179,9 +237,10 @@ html, body, #root {
   min-height: 0;
 }
 
-/* Canvas */
+/* Editor */
 
-.canvas-wrap {
+.editor-wrap {
+  position: relative;
   flex: 1;
   overflow: auto;
   background-color: var(--page);
@@ -189,67 +248,835 @@ html, body, #root {
   background-size: 22px 22px;
 }
 
-.canvas-empty {
-  color: var(--ink-soft);
-  text-align: center;
-  margin-top: 48px;
+/* React Flow manages its own pan/zoom/background — no manual scroll or dots here */
+.editor-wrap-flow {
+  overflow: hidden;
+  background-image: none;
 }
 
-.canvas {
-  position: relative;
-  width: 900px;
-  height: 560px;
-  margin: 0 auto;
-}
-
-.canvas-edges {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.canvas-edges .edge {
-  fill: none;
+/* Relation edges (RelationEdges.jsx). Doubled class to beat React Flow's
+   stylesheet, which loads after this one. */
+.react-flow__edge-path.relation-edge {
   stroke: var(--ink-soft);
-  stroke-width: 1.5;
+  stroke-width: 1.5px;
 }
 
-.canvas-edges marker path {
+.react-flow__edge-path.relation-dashed {
+  stroke-dasharray: 6 4;
+}
+
+.react-flow__edge-path.relation-thick {
+  stroke-width: 3px;
+}
+
+.react-flow__edge-path.relation-edge-selected {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+
+.relation-markers {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.relation-marker-solid {
   fill: var(--ink-soft);
 }
 
-.node {
+/* Hollow markers are filled with the page colour so the edge line doesn't
+   show through them */
+.relation-marker-hollow {
+  fill: var(--page);
+  stroke: var(--ink-soft);
+  stroke-width: 1.5px;
+}
+
+/* The selected relation's marker, in the same accent as its line */
+.relation-marker-solid.relation-marker-selected {
+  fill: var(--accent);
+}
+
+.relation-marker-hollow.relation-marker-selected {
+  stroke: var(--accent);
+}
+
+.relation-edge-label {
   position: absolute;
-  width: 160px;
-  min-height: 56px;
+  /* React Flow mounts the edge-label portal before its node layer, so with
+     no stacking order of our own, opaque node boxes paint over any label
+     that lands near them. */
+  z-index: 10;
+  pointer-events: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--ink-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Square icon button (Button.jsx), e.g. fit view on the graph and read-only views */
+
+.button {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--ink-soft);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* GraphView's bottom-left Panel (FitViewControl + Legend, side by side) */
+
+.canvas-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* Legend (Legend.jsx): one swatch + name per mermaid class used in the diagram */
+
+.legend-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-swatch {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1.5px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* Same width reserved on the label as the rename input below — entering/
+   leaving rename mode swaps one for the other, and without a shared width
+   the panel would narrow or widen (most class names are shorter than the
+   input) every time a rename starts or ends. */
+.legend-label,
+.legend-label-input {
+  display: inline-block;
+  width: 90px;
+}
+
+.legend-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.legend-label-input {
+  border: none;
+  background: var(--surface-raised);
+  font: inherit;
+  color: var(--ink);
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+
+/* Opened by clicking a class's swatch — anchored to the legend panel itself
+   (not the individual row) so it always appears in the same spot above the
+   whole legend, regardless of which row's swatch was clicked. */
+.class-style-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  white-space: nowrap;
+}
+
+/* On the row itself, not inside the style popover — always visible, not
+   only while restyling. margin-left: auto pins it to the row's right edge
+   regardless of the (now fixed-width, see .legend-label) name's own width.
+   A bare icon rather than a bordered/filled button — it sits on every row
+   permanently, so it reads as part of the row rather than a boxed action. */
+.legend-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 100ms ease-out;
+}
+
+.legend-delete svg {
+  width: 12px;
+  height: 12px;
+}
+
+.legend-delete:hover {
+  color: var(--accent);
+}
+
+.class-style-menu label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.class-style-menu input[type='color'] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Node/edge inspectors (NodeInspector.jsx, EdgeInspector.jsx) — the in-view
+   popovers opened by clicking a node or relation. */
+
+@keyframes inspector-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.node-inspector,
+.edge-inspector {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  animation: inspector-pop-in 120ms ease-out;
+}
+
+.edge-inspector {
+  align-items: center;
+}
+
+/* Node type buttons + delete on the first row, class swatches (when the
+   diagram has any) on a second row below — rather than everything crammed
+   into one row, which got cramped once classes joined the type buttons. */
+.node-inspector {
+  flex-direction: column;
+}
+
+.node-inspector-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* One instance of each inspector exists at a time (GraphView retargets it by
+   id instead of mounting a fresh one per node/edge); React Flow still
+   repositions it by setting this wrapper's inline transform directly, so a
+   transition here is what makes it slide to the new target instead of
+   popping there. */
+.react-flow__node-toolbar,
+.react-flow__edge-toolbar {
+  transition: transform 150ms ease-out;
+}
+
+.node-inspector-types,
+.edge-inspector-relations,
+.node-inspector-classes {
+  display: flex;
+  gap: 4px;
+}
+
+/* One swatch button per declared class — click to assign it to the selected
+   node, click the already-assigned one again to clear it. */
+.node-class-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.node-class-swatch-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Each button is shaped like the node type it picks, with the type name
+   centered inside — the shape is the visual feedback, not a separate icon.
+   These are actions ("turn this node into a Decision"), not a toggle group,
+   so there's no "active" state to show — all three always read as the
+   primary/accent action they are. */
+.node-type-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 36px;
+  padding: 2px;
+  border: 1.5px solid var(--accent);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+.node-type-button:hover {
+  background: var(--accent);
+  color: var(--page);
+}
+
+.node-type-stadium {
+  border-radius: 999px;
+}
+
+/* clip-path clips everything painted on the element it's applied to,
+   border included (same issue as the canvas diamond's selection ring) — so
+   the border here is faked with an inset pseudo-element of the same shape,
+   leaving a thin ring of the outer (border-color) background showing
+   around the edge, instead of a border property that would just vanish. */
+.node-type-diamond {
+  position: relative;
+  width: 84px;
+  border: none;
+  border-radius: 0;
+  background: var(--accent);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.node-type-diamond::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  background: var(--page);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  z-index: -1;
+}
+
+.node-type-diamond:hover::before {
+  background: var(--accent);
+}
+
+/* Edge relation buttons: the name on top, a preview of the actual line style
+   underneath — same idea as the node-type shapes, applied to lines. */
+.edge-inspector-relations button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+  white-space: nowrap;
+}
+
+.edge-inspector-relations button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.edge-inspector-relation-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.relation-preview {
+  color: inherit;
+}
+
+.inspector-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1.5px solid var(--error);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--error);
+  cursor: pointer;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+.inspector-delete:hover {
+  background: var(--error);
+  color: var(--page);
+}
+
+/* Graph node (GraphNode.jsx; React Flow's own wrapper handles position/size) */
+
+.graph-node {
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
   padding: 10px 14px;
-  background: var(--surface-raised);
-  border: 1.5px solid var(--line);
+  background: var(--node-fill, var(--surface-raised));
+  border: 1.5px solid var(--node-stroke, var(--line));
   border-radius: 10px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   font-weight: 500;
-  cursor: grab;
+  font-size: 14px;
+  color: var(--ink);
 }
 
-.node-core {
-  border-color: var(--accent);
+.graph-node-core {
+  --node-fill: var(--accent-soft);
+  --node-stroke: var(--accent);
+}
+
+/* On React Flow's own node wrapper (via the node object's top-level
+   className, GraphView.jsx), not GraphNode's own div: a classDef'd node
+   already sets its own border-color inline there (always wins over a CSS
+   class), and clip-path clips everything painted on that element —
+   including outline, confirmed directly, not just box-shadow. The wrapper
+   one level up has neither problem.
+   Needs .selectable in the selector (and explicit :focus/:focus-visible
+   variants) to out-specify React Flow's own
+   ".react-flow__node.selectable:focus-visible { outline: none }" —
+   a clicked node keeps DOM focus, so without this our outline would
+   otherwise lose that specificity tie. */
+.react-flow__node.selectable.graph-node-wrapper-selected,
+.react-flow__node.selectable.graph-node-wrapper-selected:focus,
+.react-flow__node.selectable.graph-node-wrapper-selected:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* A stadium (terminator) node is a full pill, not a rounded rectangle — the
+   10px default above reads as a slightly-rounded box around it instead of
+   hugging the pill. Outline (unlike a diamond's clip-path) does respect
+   border-radius, so this just needs the wrapper's own radius to match. */
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-stadium,
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-stadium:focus,
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-stadium:focus-visible {
+  border-radius: 999px;
+}
+
+/* A diamond's selection ring needs to hug the diamond, not its rectangular
+   bounding box — outline always draws a rectangle, so a diamond node draws
+   the same 3px ring at the same 2px gap as the other shapes' outline itself:
+   an ::after diamond grown by gap + width, with the inner gap-sized diamond
+   cut out (evenodd). Offsets are scaled per axis like the node's own border
+   (see .graph-node-diamond) so the ring is equally thick on every edge.
+   React Flow gives every node wrapper its own stacking context (it sets an
+   inline transform for position), so z-index: -1 here only drops this behind
+   that one node's own content, not behind unrelated nodes/edges on the canvas. */
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-diamond,
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-diamond:focus,
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-diamond:focus-visible {
+  outline: none;
+  border-radius: 0;
+}
+
+.graph-node-wrapper-diamond.graph-node-wrapper-selected::after {
+  --ring-gap: 2px;
+  --ring-width: 3px;
+  --ring-reach: calc(var(--ring-gap) + var(--ring-width));
+  content: '';
+  position: absolute;
+  inset: calc(-1.144 * var(--ring-reach)) calc(-2.059 * var(--ring-reach));
+  background: var(--accent);
+  clip-path: polygon(
+    evenodd,
+    50% 0%,
+    100% 50%,
+    50% 100%,
+    0% 50%,
+    50% 0%,
+    50% calc(1.144 * var(--ring-width)),
+    calc(100% - 2.059 * var(--ring-width)) 50%,
+    50% calc(100% - 1.144 * var(--ring-width)),
+    calc(2.059 * var(--ring-width)) 50%,
+    50% calc(1.144 * var(--ring-width))
+  );
+  z-index: -1;
+}
+
+.graph-node-stadium {
+  border-radius: 999px;
+}
+
+/* clip-path cuts a rectangle's border away everywhere but the four tips, so
+   a diamond can't use border at all: its own background is the border
+   color, and an inset ::before of the same shape carries the fill. clip-path
+   also makes this a stacking context, so z-index: -1 keeps the fill above
+   that background but below the label and handles.
+   An even inset would leave the border thick at the top/bottom tips and thin
+   at the left/right ones (the edges are shallow, so a vertical offset reads
+   as more perpendicular thickness than a horizontal one). Offsetting every
+   edge inward by the same perpendicular thickness means scaling the inner
+   diamond uniformly, which works out to these per-axis multipliers for a
+   width:height of r = 1.8 (DIAMOND_ASPECT_RATIO in DagreAdapter.js):
+   vertical sqrt(1 + 1/r²) ≈ 1.144, horizontal sqrt(1 + r²) ≈ 2.059. */
+.graph-node-diamond {
+  --diamond-border: 2px;
+  position: relative;
+  border: none;
+  border-radius: 0;
+  background: var(--node-stroke, var(--line));
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  /* Its wrapper lets the pointer through (see toFlow in GraphView) so only
+     the diamond itself — clip-path clips hit-testing too — takes it. */
+  pointer-events: auto;
+}
+
+.graph-node-diamond::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--diamond-border) * 1.144) calc(var(--diamond-border) * 2.059);
+  background: var(--node-fill, var(--surface-raised));
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  z-index: -1;
+}
+
+/* Zero-size handles: React Flow anchors edges to the handle's outer edge,
+   so the default 6px dot leaves a 3px gap between arrow and node border.
+   Doubled class to beat React Flow's stylesheet, which loads after this one. */
+.react-flow__handle.graph-node-handle {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+}
+
+/* Editable diagrams: both handles cover the whole node (see handleClassName
+   in GraphNode.jsx), invisibly, so a relation can be dragged out of or
+   dropped onto any part of a node. Only the active one takes the pointer —
+   the other stays pointer-events: none so the one under it is the element
+   React Flow finds. inset/transform override React Flow's own top/bottom
+   positioning; the handle's anchor point for edges is still computed from its
+   position prop (bottom/top center of these bounds), so edges still meet the
+   node where they did before. */
+.react-flow__handle.graph-node-handle.graph-node-handle-overlay {
+  inset: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.react-flow__handle.graph-node-handle.graph-node-handle-overlay.graph-node-handle-active {
+  pointer-events: all;
+}
+
+/* The grab area along a relation's whole line (RelationEdge): invisible,
+   20px wide, picks up the nearer end on press. pointer-events: stroke so
+   only the line itself, not its empty curve interior, catches the press.
+   Same cursor as a node: both select on click and start a drag on press. */
+.relation-edge-grab {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* While a relation is dragged over a node (React Flow marks that node's
+   handle connectingto, plus valid when it'd accept the drop), tint the
+   node: accent where releasing connects, error where it's refused. The node
+   the drag started from is left alone — see handleClassName in GraphNode —
+   unless releasing there would make a relation from that node to itself. */
+.react-flow__handle.graph-node-handle-overlay.connectingto:not(.graph-node-handle-origin) {
+  opacity: 1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--error) 18%, transparent);
+}
+
+.react-flow__handle.graph-node-handle-overlay.connectingto.valid {
+  opacity: 1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* The line drawn while dragging a relation (ConnectionPreview.jsx): accent
+   when releasing would connect or create a node, error-dashed when the node
+   under the pointer refuses it, muted while still over the starting node. */
+.connection-preview-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.connection-preview-blocked .connection-preview-path {
+  stroke: var(--error);
+  stroke-dasharray: 6 4;
+}
+
+.connection-preview-origin .connection-preview-path {
+  stroke: var(--ink-soft);
+  stroke-dasharray: 4 4;
+}
+
+.connection-preview-ghost rect {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.connection-preview-ghost text {
+  fill: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Dropping a moved relation end on empty canvas creates nothing. */
+.is-reconnecting .connection-preview-ghost {
+  display: none;
+}
+
+/* Same edit-mode treatment as a tab rename or the project path (accent
+   outline + raised surface) so an in-place rename reads as editable the
+   same way everywhere in the app, not just here. */
+.graph-node-label-input,
+.relation-edge-label-input {
+  border: none;
+  background: var(--surface-raised);
+  text-align: center;
+  font: inherit;
+  color: var(--ink);
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.graph-node-label-input {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+
+.relation-edge-label-input {
+  position: absolute;
+  width: 90px;
+  font-size: 11px;
+  z-index: 11;
+}
+
+.relation-edge-label-empty {
+  color: var(--ink-soft);
+  opacity: 0.6;
+  font-style: italic;
+}
+
+.editor-empty {
+  color: var(--ink-soft);
+  text-align: center;
+  margin-top: 48px;
+}
+
+.editor-loading {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.editor-loading .editor-empty {
+  margin-top: 0;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Renderer: read-only views */
+
+.read-only-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  padding: 2px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
   background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.editor-error-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 6px 14px;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--error);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.read-only-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Content node inside ZoomPane: fills the size it was measured at, so React
+   Flow's own zoom/pan scales it like any other node. */
+.zoom-pane-content {
+  width: 100%;
+  height: 100%;
+}
+
+.zoom-pane-content svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 /* Source panel */
 
 .source-panel {
+  position: relative;
   width: 340px;
   flex-shrink: 0;
   display: flex;
   border-right: 1px solid var(--line);
   background: var(--surface-raised);
+  transition: width 100ms ease-out;
+}
+
+.source-panel-toggle {
+  position: absolute;
+  top: 50%;
+  right: -10px;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 20px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.source-panel-toggle:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Closed: the panel folds away to nothing but its toggle, which moves fully
+   onto the canvas edge instead of straddling the panel's border. */
+.source-panel-closed {
+  width: 0;
+  border-right: none;
+}
+
+.source-panel-closed .source-gutter,
+.source-panel-closed .source-editor {
+  display: none;
+}
+
+.source-panel-closed .source-panel-toggle {
+  right: -20px;
 }
 
 .source-gutter {
@@ -275,6 +1102,7 @@ html, body, #root {
   position: relative;
   flex: 1;
   overflow: hidden;
+  transition: width 100ms ease-out;
 }
 
 .source-editor-highlight,
@@ -283,11 +1111,35 @@ html, body, #root {
   inset: 0;
   margin: 0;
   padding: 12px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   white-space: pre;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 12.5px;
   line-height: 1.6;
+}
+
+/* Off-screen, unconstrained twin of the text — exists only so fit mode can
+   measure its true content width without the editor's own (possibly already
+   widened) box corrupting the measurement. */
+.source-measure {
+  position: fixed;
+  top: -9999px;
+  left: -9999px;
+  margin: 0;
+  padding: 12px;
+  white-space: pre;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  visibility: hidden;
+}
+
+/* Fit mode: the panel is sized to the longest line, so nothing needs clipping
+   or scrolling horizontally. Vertical scroll is unaffected either way. */
+.source-panel-fit .source-editor-highlight,
+.source-panel-fit .source-editor-input {
+  overflow-x: visible;
 }
 
 .source-editor-highlight {
@@ -405,4 +1257,36 @@ html, body, #root {
   color: var(--ink-soft);
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Nodes and relations that a layout change adds fade in where they land
+   while the rest of the diagram moves into place (useLayoutTransition). */
+@keyframes graph-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes graph-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.graph-node-entering {
+  animation: graph-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.react-flow__edge.relation-entering,
+.relation-edge-label-entering {
+  animation: graph-fade-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-node-entering,
+  .react-flow__edge.relation-entering,
+  .relation-edge-label-entering {
+    animation: none;
+  }
 }

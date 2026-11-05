@@ -1,0 +1,49 @@
+import { useDiagramStore } from "../../stores/diagramStore";
+import { ErrorBanner } from "../ui/ErrorBanner";
+import { Loading } from "../ui/Loading";
+import { FallbackStrategy } from "./FallbackStrategy";
+import { FlowchartClassStrategy } from "./FlowchartClassStrategy";
+
+const editorRegistry = {
+  Flowchart: FlowchartClassStrategy,
+  Class: FlowchartClassStrategy,
+};
+
+export function Editor() {
+  const activeTab = useDiagramStore((state) => state.activeTab);
+  const diagram = useDiagramStore((state) => state.diagrams[state.activeTab]);
+
+  if (!activeTab || !diagram) {
+    return (
+      <main className="editor-wrap">
+        <p className="editor-empty">No diagram open</p>
+      </main>
+    );
+  }
+
+  if (diagram.status === "loading") {
+    return (
+      <main className="editor-wrap">
+        <Loading />
+      </main>
+    );
+  }
+
+  if (diagram.status === "failed") {
+    return (
+      <main className="editor-wrap">
+        <ErrorBanner />
+      </main>
+    );
+  }
+
+  // A diagram type with no registered strategy isn't supported and resolves to the read-only
+  // fallback, so every diagram still opens.
+  const Strategy = editorRegistry[diagram.type] ?? FallbackStrategy;
+
+  return (
+    <main className="editor-wrap editor-wrap-flow">
+      <Strategy key={activeTab} diagram={diagram} tabName={activeTab} />
+    </main>
+  );
+}

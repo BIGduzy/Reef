@@ -8,4 +8,10 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
   },
+  // jsdom: Mermaid's parser touches window (matchMedia, initialize) even when
+  // only extracting a graph model, not rendering SVG.
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.js'],
+  },
 })

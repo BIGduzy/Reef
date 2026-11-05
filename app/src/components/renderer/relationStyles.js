@@ -1,0 +1,18 @@
+// How each relation is drawn, by relation name. The marker (if any) is always at the target end of
+// the edge.
+export const RELATIONS = {
+  // Flowchart relations.
+  arrow: { marker: "arrow" }, //            -->
+  open: {}, //                              ---
+  dotted: { marker: "arrow", dashed: true }, // -.->
+  thick: { marker: "arrow", thick: true }, //   ==>
+  // Class diagram relations.
+  association: { marker: "arrow" }, //      -->
+  inheritance: { marker: "triangle" }, //   <|--
+  realization: { marker: "triangle", dashed: true }, // <|..
+  composition: { marker: "diamond-filled" }, // *--
+  aggregation: { marker: "diamond" }, //    o--
+  dependency: { marker: "arrow", dashed: true }, // ..>
+  link: {}, //                              --
+  dashedLink: { dashed: true }, //          ..
+};

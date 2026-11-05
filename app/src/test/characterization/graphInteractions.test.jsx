@@ -1,0 +1,487 @@
+// Tests for interacting with the graph view of a flowchart.
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ConnectionPreview,
+  addDiagram,
+  readDiagram,
+  renderEditor,
+  settle,
+  waitForStartup,
+} from "../harness";
+
+const TAB = "graph.mmd";
+const BASE = `flowchart TD
+    classDef Warn fill:#ffcc00,stroke:#997a00,color:#000000
+
+    Start([Begin])
+    Step[Do it]
+    Check{Ok?}
+    Done([End])
+    Extra[Extra]
+
+    Start --> Step
+    Step -->|go| Check
+    Check --> Done
+`;
+
+let view;
+const q = (selector) => view.container.querySelector(selector);
+const qa = (selector) => [...view.container.querySelectorAll(selector)];
+const nodeEl = (id) => q(`.react-flow__node[data-id="${id}"]`);
+const graph = () => readDiagram(TAB).graph;
+const edgeOf = (source, target) =>
+  graph().edges.find((e) => e.source === source && e.target === target);
+
+/**
+ * Types into an inline editor and presses a key (if any)
+ *
+ * @param {HTMLInputElement} input Inline editor to type into
+ * @param {string} value Text to type
+ * @param {string|null} [key] Key to press afterwards, "Enter" by default, or null to press none
+ * @returns {void}
+ */
+function typeInto(input, value, key = "Enter") {
+  fireEvent.change(input, { target: { value } });
+  if (key) fireEvent.keyDown(input, { key });
+}
+
+/**
+ * Waits until the tab's source contains a piece of text, then lets the view settle
+ *
+ * @param {string} fragment Text the source should contain
+ * @returns {Promise<void>}
+ */
+async function waitForSource(fragment) {
+  await waitFor(() => expect(readDiagram(TAB).source).toContain(fragment));
+  await settle(20);
+}
+
+beforeEach(async () => {
+  await waitForStartup();
+  await addDiagram(TAB, BASE);
+  view = await renderEditor(TAB);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("node inspector", () => {
+  it("clicking a node selects it and opens the inspector; clicking the canvas closes it", async () => {
+    fireEvent.click(nodeEl("Step"));
+    expect(nodeEl("Step").className).toContain("graph-node-wrapper-selected");
+    const buttons = [
+      ...document.querySelectorAll(".node-inspector .node-type-button"),
+    ].map((b) => b.textContent);
+    expect(buttons).toEqual(["Process", "Decision", "Terminator"]);
+    expect(
+      document.querySelector(".node-inspector .inspector-delete"),
+    ).not.toBe(null);
+    expect(
+      document.querySelectorAll(".node-inspector .node-class-swatch"),
+    ).toHaveLength(1);
+
+    fireEvent.click(q(".react-flow__pane"));
+    expect(document.querySelector(".node-inspector")).toBe(null);
+    expect(nodeEl("Step").className).not.toContain(
+      "graph-node-wrapper-selected",
+    );
+  });
+
+  it("a type button sets the node shape", async () => {
+    fireEvent.click(nodeEl("Step"));
+    const decision = [
+      ...document.querySelectorAll(".node-inspector .node-type-button"),
+    ].find((b) => b.textContent === "Decision");
+    fireEvent.click(decision);
+    await waitForSource("    Step{Do it}");
+  });
+
+  it("a class swatch assigns the class; the same swatch again clears it", async () => {
+    fireEvent.click(nodeEl("Step"));
+    fireEvent.click(
+      document.querySelector(".node-inspector .node-class-swatch"),
+    );
+    await waitForSource("    Step[Do it]:::Warn");
+    fireEvent.click(
+      document.querySelector(".node-inspector .node-class-swatch"),
+    );
+    await waitFor(() =>
+      expect(graph().nodes.find((n) => n.id === "Step").className).toBe(null),
+    );
+  });
+
+  it("delete removes the node and its relations and closes the inspector", async () => {
+    fireEvent.click(nodeEl("Check"));
+    fireEvent.click(
+      document.querySelector(".node-inspector .inspector-delete"),
+    );
+    await waitFor(() =>
+      expect(graph().nodes.map((n) => n.id)).not.toContain("Check"),
+    );
+    expect(graph().edges.map((e) => `${e.source}>${e.target}`)).toEqual([
+      "Start>Step",
+    ]);
+    expect(document.querySelector(".node-inspector")).toBe(null);
+  });
+
+  it("a decision node lets the pointer through outside its diamond", () => {
+    expect(nodeEl("Check").style.pointerEvents).toBe("none");
+    expect(nodeEl("Step").style.pointerEvents).toBe("all");
+  });
+});
+
+describe("renaming a node", () => {
+  it("two clicks within 400 ms open the label; Enter commits", async () => {
+    fireEvent.click(nodeEl("Step").querySelector(".graph-node"));
+    fireEvent.click(nodeEl("Step").querySelector(".graph-node"));
+    const input = q(".graph-node-label-input");
+    expect(input).not.toBe(null);
+    expect(document.activeElement).toBe(input);
+    await typeInto(input, "Renamed");
+    await waitFor(() =>
+      expect(graph().nodes.find((n) => n.id === "Step").label).toBe("Renamed"),
+    );
+    expect(q(".graph-node-label-input")).toBe(null);
+  });
+
+  it("two clicks 400 ms or more apart do not open the label", async () => {
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    fireEvent.click(nodeEl("Done").querySelector(".graph-node"));
+    now += 400;
+    fireEvent.click(nodeEl("Done").querySelector(".graph-node"));
+    expect(q(".graph-node-label-input")).toBe(null);
+  });
+
+  it("selecting something else commits what was typed", async () => {
+    fireEvent.click(nodeEl("Extra"));
+    fireEvent.click(nodeEl("Extra").querySelector(".graph-node"));
+    fireEvent.click(nodeEl("Extra").querySelector(".graph-node"));
+    await typeInto(q(".graph-node-label-input"), "Typed", null);
+    fireEvent.click(q(".react-flow__pane"));
+    await waitFor(() =>
+      expect(graph().nodes.find((n) => n.id === "Extra").label).toBe("Typed"),
+    );
+  });
+});
+
+describe("creating relations", () => {
+  it("a drag starts after 5 px; dropping on an accepting node adds a relation", async () => {
+    expect(view.flow().connectionDragThreshold).toBe(5);
+    view
+      .flow()
+      .onConnectStart?.(null, { nodeId: "Step", handleType: "source" });
+    view.flow().onConnect({ source: "Step", target: "Extra" });
+    await waitFor(() => expect(edgeOf("Step", "Extra")).toBeTruthy());
+    expect(edgeOf("Step", "Extra")).toMatchObject({
+      relation: "arrow",
+      label: null,
+    });
+  });
+
+  it("dropping on empty canvas adds a new step, unless the node is at its outgoing limit", async () => {
+    view.flow().onConnectEnd(null, { fromNode: { id: "Start" }, toNode: null });
+    await settle(100);
+    expect(graph().nodes).toHaveLength(5);
+
+    view.flow().onConnectEnd(null, { fromNode: { id: "Extra" }, toNode: null });
+    await waitFor(() => expect(graph().nodes).toHaveLength(6));
+    expect(graph().nodes.at(-1)).toMatchObject({
+      label: "New step",
+      shape: "squareRect",
+    });
+    expect(edgeOf("Extra", graph().nodes.at(-1).id)).toBeTruthy();
+  });
+
+  it("duplicates, Start/End limits and the start node itself are refused", () => {
+    const valid = (source, target) =>
+      view.flow().isValidConnection({ source, target });
+    view
+      .flow()
+      .onConnectStart?.(null, { nodeId: "Step", handleType: "source" });
+    expect(valid("Step", "Extra")).toBe(true);
+    // The relation already exists.
+    expect(valid("Start", "Step")).toBe(false);
+    // A Start node takes one outgoing relation, and Start has it already.
+    expect(valid("Start", "Extra")).toBe(false);
+    // A Start node takes no incoming relations.
+    expect(valid("Extra", "Start")).toBe(false);
+    // An End node takes no outgoing relations.
+    expect(valid("Done", "Extra")).toBe(false);
+    // An End node takes one incoming relation, and Done has it already.
+    expect(valid("Extra", "Done")).toBe(false);
+    // A relation to itself is refused until the pointer leaves the node it started from.
+    expect(valid("Step", "Step")).toBe(false);
+    // The reverse of an existing relation is allowed.
+    expect(valid("Check", "Step")).toBe(true);
+  });
+
+  it("a relation to itself is allowed once the pointer has left the start node", async () => {
+    view
+      .flow()
+      .onConnectStart?.(null, { nodeId: "Extra", handleType: "source" });
+    expect(
+      view.flow().isValidConnection({ source: "Extra", target: "Extra" }),
+    ).toBe(false);
+    await act(async () => {
+      view.flow().updateConnection({
+        inProgress: true,
+        isValid: null,
+        from: { x: 0, y: 0 },
+        fromHandle: {
+          nodeId: "Extra",
+          type: "source",
+          id: null,
+          position: "bottom",
+        },
+        fromPosition: "bottom",
+        fromNode: view.flow().nodeLookup.get("Extra"),
+        to: { x: 500, y: 500 },
+        toHandle: null,
+        toPosition: "top",
+        toNode: null,
+      });
+    });
+    expect(
+      view.flow().isValidConnection({ source: "Extra", target: "Extra" }),
+    ).toBe(true);
+  });
+
+  it("the preview shows what dropping would do", async () => {
+    const fromNode = {
+      id: "A",
+      internals: { positionAbsolute: { x: 0, y: 0 } },
+      measured: { width: 100, height: 50 },
+    };
+    const other = {
+      id: "B",
+      internals: { positionAbsolute: { x: 0, y: 200 } },
+      measured: { width: 100, height: 50 },
+    };
+    const outcome = async (toNode, connectionStatus) => {
+      const handle = render(
+        <svg>
+          <ConnectionPreview
+            fromNode={fromNode}
+            fromHandle={{ type: "source" }}
+            fromPosition="bottom"
+            toNode={toNode}
+            toX={300}
+            toY={300}
+            connectionStatus={connectionStatus}
+          />
+        </svg>,
+      );
+      const className = handle.container
+        .querySelector(".connection-preview")
+        .getAttribute("class");
+      handle.unmount();
+      return className.replace("connection-preview ", "");
+    };
+    expect(await outcome(null, null)).toBe("connection-preview-new");
+    expect(await outcome(other, "valid")).toBe("connection-preview-connect");
+    expect(await outcome(other, "invalid")).toBe("connection-preview-blocked");
+    expect(await outcome(fromNode, "invalid")).toBe(
+      "connection-preview-origin",
+    );
+    expect(await outcome(fromNode, "valid")).toBe("connection-preview-loop");
+  });
+});
+
+describe("reconnecting a relation", () => {
+  it("pressing a line moves its nearer end; the relation hides and is not counted while moving", async () => {
+    const grabs = () => qa(".relation-edge-grab");
+    expect(grabs()).toHaveLength(3);
+    const grab = q(
+      '.react-flow__edge[data-id="' +
+        edgeOf("Step", "Check").id +
+        '"] .relation-edge-grab',
+    );
+    const numbers = grab
+      .getAttribute("d")
+      .match(/-?\d+(\.\d+)?/g)
+      .map(Number);
+    const [endX, endY] = numbers.slice(-2);
+
+    fireEvent.mouseDown(grab, { button: 0, clientX: endX, clientY: endY });
+    fireEvent.mouseMove(document, { clientX: endX + 40, clientY: endY + 40 });
+    await settle();
+
+    expect(q(".react-flow").className).toContain("is-reconnecting");
+    expect(grabs()).toHaveLength(2);
+    // The target end moves, so the connection starts from the source end at Step.
+    expect(view.flow().connection.fromNode.id).toBe("Step");
+    // The relation being moved doesn't count as a duplicate of itself.
+    expect(
+      view.flow().isValidConnection({ source: "Step", target: "Check" }),
+    ).toBe(true);
+    // A moved end may loop back to the node at the fixed end.
+    expect(
+      view.flow().isValidConnection({ source: "Step", target: "Step" }),
+    ).toBe(true);
+
+    fireEvent.mouseUp(document, { clientX: endX + 40, clientY: endY + 40 });
+    await settle(50);
+    expect(q(".react-flow").className).not.toContain("is-reconnecting");
+    expect(grabs()).toHaveLength(3);
+    expect(edgeOf("Step", "Check")).toBeTruthy();
+  });
+});
+
+describe("relation inspector and labels", () => {
+  it("clicking a relation opens its inspector; type and delete apply", async () => {
+    const edgeEl = () =>
+      q('.react-flow__edge[data-id="' + edgeOf("Check", "Done").id + '"]');
+    fireEvent.click(edgeEl());
+    const names = [
+      ...document.querySelectorAll(".edge-inspector-relations button"),
+    ].map((b) => b.textContent);
+    expect(names).toEqual(["Flow", "Link", "Alternative"]);
+    fireEvent.click(
+      [...document.querySelectorAll(".edge-inspector-relations button")].find(
+        (b) => b.textContent === "Alternative",
+      ),
+    );
+    await waitForSource("    Check -.-> Done");
+
+    fireEvent.click(edgeEl());
+    fireEvent.click(
+      document.querySelector(".edge-inspector .inspector-delete"),
+    );
+    await waitFor(() => expect(edgeOf("Check", "Done")).toBeUndefined());
+    expect(document.querySelector(".edge-inspector")).toBe(null);
+  });
+
+  it("two clicks on a label open it; Enter commits trimmed text; empty removes the label", async () => {
+    const label = () =>
+      [...document.querySelectorAll(".relation-edge-label")].find(
+        (l) => l.textContent === "go",
+      );
+    fireEvent.click(label());
+    fireEvent.click(label());
+    await typeInto(
+      document.querySelector(".relation-edge-label-input"),
+      "  next  ",
+    );
+    await waitFor(() => expect(edgeOf("Step", "Check")?.label).toBe("next"));
+
+    const next = () =>
+      [...document.querySelectorAll(".relation-edge-label")].find(
+        (l) => l.textContent === "next",
+      );
+    await waitFor(() => expect(next()).toBeTruthy());
+    fireEvent.click(next());
+    fireEvent.click(next());
+    await typeInto(document.querySelector(".relation-edge-label-input"), "   ");
+    await waitFor(() => expect(edgeOf("Step", "Check")?.label).toBe(null));
+    expect(
+      [...document.querySelectorAll(".relation-edge-label")].map(
+        (l) => l.textContent,
+      ),
+    ).toContain("+ Label");
+  });
+});
+
+describe("relation labels, continued", () => {
+  it("selecting something else commits the typed label", async () => {
+    const label = () =>
+      [...document.querySelectorAll(".relation-edge-label")].find(
+        (l) => l.textContent === "go",
+      );
+    const edgeEl = q(
+      '.react-flow__edge[data-id="' + edgeOf("Step", "Check").id + '"]',
+    );
+    fireEvent.click(edgeEl);
+    fireEvent.click(label());
+    fireEvent.click(label());
+    await typeInto(
+      document.querySelector(".relation-edge-label-input"),
+      "later",
+      null,
+    );
+    fireEvent.click(q(".react-flow__pane"));
+    await waitFor(() => expect(edgeOf("Step", "Check")?.label).toBe("later"));
+  });
+});
+
+describe("legend", () => {
+  const swatches = () => qa(".legend-panel .legend-swatch");
+  const classNames = () => graph().classDefs.map((c) => c.name);
+
+  it("the New swatch adds a class and opens its style menu", async () => {
+    fireEvent.click(swatches().at(-1));
+    await waitFor(() => expect(classNames()).toContain("Class2"));
+    expect(q(".class-style-menu")).not.toBe(null);
+  });
+
+  it("double-clicking the New label adds a class and opens its name for editing", async () => {
+    const newLabel = qa(".legend-label").find((l) => l.textContent === "New");
+    fireEvent.doubleClick(newLabel);
+    await waitFor(() => expect(classNames()).toContain("Class2"));
+    await waitFor(() => expect(q(".legend-label-input")).not.toBe(null));
+    expect(q(".legend-label-input").defaultValue).toBe("Class2");
+  });
+
+  it("a colour change commits 300 ms after the last change; clicking outside closes the menu", async () => {
+    fireEvent.click(swatches()[0]);
+    const fill = q('.class-style-menu input[type="color"]');
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.input(fill, { target: { value: "#00ff00" } });
+    act(() => vi.advanceTimersByTime(299));
+    expect(readDiagram(TAB).source).toContain("fill:#ffcc00");
+    act(() => vi.advanceTimersByTime(1));
+    vi.useRealTimers();
+    await waitFor(() =>
+      expect(graph().classDefs[0].style.fill).toBe("#00ff00"),
+    );
+    expect(graph().classDefs[0].style.stroke).toBe("#009900");
+
+    fireEvent.mouseDown(document.body);
+    expect(q(".class-style-menu")).toBe(null);
+  });
+
+  it("renaming a class by double-clicking its name; empty is ignored", async () => {
+    fireEvent.click(nodeEl("Step"));
+    fireEvent.click(
+      document.querySelector(".node-inspector .node-class-swatch"),
+    );
+    await waitForSource(":::Warn");
+    const name = qa(".legend-label").find((l) => l.textContent === "Warn");
+    fireEvent.doubleClick(name);
+    typeInto(q(".legend-label-input"), "Alert", null);
+    fireEvent.blur(q(".legend-label-input"));
+    await waitFor(() => expect(classNames()).toEqual(["Alert"]));
+    expect(graph().nodes.find((n) => n.id === "Step").className).toBe("Alert");
+
+    const renamed = qa(".legend-label").find((l) => l.textContent === "Alert");
+    fireEvent.doubleClick(renamed);
+    typeInto(q(".legend-label-input"), "  ", null);
+    fireEvent.blur(q(".legend-label-input"));
+    await settle(100);
+    expect(classNames()).toEqual(["Alert"]);
+  });
+
+  it("× deletes a class", async () => {
+    fireEvent.click(q(".legend-delete"));
+    await waitFor(() => expect(classNames()).toHaveLength(0));
+  });
+});
+
+describe("read-only graph view", () => {
+  it("a Class diagram is drawn without editing", async () => {
+    cleanup();
+    view = await renderEditor("classes.mmd");
+    expect(view.flow().nodesConnectable).toBe(false);
+    expect(view.flow().elementsSelectable).toBe(false);
+    expect(qa(".relation-edge-grab")).toHaveLength(0);
+    fireEvent.click(q(".react-flow__node"));
+    expect(document.querySelector(".node-inspector")).toBe(null);
+  });
+});

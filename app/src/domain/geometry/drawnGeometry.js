@@ -1,0 +1,161 @@
+import { sampleRoute } from "./routePath";
+
+const MIN_NODE_WIDTH = 160;
+const NODE_HEIGHT = 56;
+// Rough width of one label character, and the node's horizontal padding and border. Sizes are
+// estimated because a layout needs them before anything is drawn.
+const CHAR_WIDTH = 8;
+const NODE_CHROME = 32;
+
+// A diamond only fits a label in the rectangle inscribed at its center, about half its width and
+// height, so it needs a bigger box than a rectangle. Its height scales with its width so every
+// diamond has the same proportions.
+const DIAMOND_ASPECT_RATIO = 1.8; // Width divided by height.
+const DIAMOND_WIDTH_FACTOR = 1.6;
+
+const LABEL_CHAR_WIDTH = 8;
+const LABEL_HEIGHT = 18;
+
+/**
+ * Distance a relation keeps from the node it leaves or enters
+ *
+ * Clears the ring around a selected node, which is a 2px gap and a 3px ring, with a little room
+ * to spare.
+ */
+export const RELATION_GAP = 7;
+
+function nodeSize(node) {
+  const width = Math.max(
+    MIN_NODE_WIDTH,
+    node.label.length * CHAR_WIDTH + NODE_CHROME,
+  );
+  if (node.shape === "diamond") {
+    const diamondWidth = width * DIAMOND_WIDTH_FACTOR;
+    return { width: diamondWidth, height: diamondWidth / DIAMOND_ASPECT_RATIO };
+  }
+  return { width, height: NODE_HEIGHT };
+}
+
+function labelSize(label) {
+  return { width: label.length * LABEL_CHAR_WIDTH, height: LABEL_HEIGHT };
+}
+
+/**
+ * Sizes a layout engine lays out
+ *
+ * @param {Object} graphModel Graph model to size
+ * @returns {{nodes: Map<string, Object>, labels: Map<string, Object>}} Size of each node's box,
+ * and of each relation label (if any), by id
+ */
+export function drawnSizes(graphModel) {
+  return {
+    nodes: new Map(graphModel.nodes.map((node) => [node.id, nodeSize(node)])),
+    labels: new Map(
+      graphModel.edges
+        .filter((edge) => edge.label)
+        .map((edge) => [edge.id, labelSize(edge.label)]),
+    ),
+  };
+}
+
+/**
+ * Ratio of an offset from a node's center to the distance to its outline in that direction
+ *
+ * The outline is the drawn shape grown by RELATION_GAP, so dividing the offset by the ratio gives
+ * the point where the outline is crossed. Growing a diamond evenly by the gap grows each
+ * half-diagonal by gap × side length / the other half-diagonal. Other shapes use their box.
+ *
+ * @param {string} shape Mermaid shape of the node
+ * @param {number} halfWidth Half the width of the node's box
+ * @param {number} halfHeight Half the height of the node's box
+ * @param {number} dx Horizontal offset from the node's center
+ * @param {number} dy Vertical offset from the node's center
+ * @returns {number}
+ */
+function outlineReach(shape, halfWidth, halfHeight, dx, dy) {
+  if (shape === "diamond") {
+    const side = Math.hypot(halfWidth, halfHeight);
+    const grownHalfWidth = halfWidth + (RELATION_GAP * side) / halfHeight;
+    const grownHalfHeight = halfHeight + (RELATION_GAP * side) / halfWidth;
+    return Math.abs(dx) / grownHalfWidth + Math.abs(dy) / grownHalfHeight;
+  }
+  return Math.max(
+    Math.abs(dx) / (halfWidth + RELATION_GAP),
+    Math.abs(dy) / (halfHeight + RELATION_GAP),
+  );
+}
+
+/**
+ * Route end moved from a node's box to just outside the shape drawn in it
+ *
+ * Keeps the direction from the node's center to the route's next point.
+ *
+ * @param {Object} node Node the route ends at
+ * @param {string} node.shape Mermaid shape of the node
+ * @param {Object} node.box Node's box, anchored at its top-left corner
+ * @param {{x: number, y: number}} end End of the route
+ * @param {{x: number, y: number}} toward Next point of the route
+ * @returns {{x: number, y: number}}
+ */
+function endOutsideOutline({ shape, box }, end, toward) {
+  const centerX = box.x + box.width / 2;
+  const centerY = box.y + box.height / 2;
+  const dx = toward.x - centerX;
+  const dy = toward.y - centerY;
+  const reach = outlineReach(shape, box.width / 2, box.height / 2, dx, dy);
+  if (reach === 0) return end;
+  return { x: centerX + dx / reach, y: centerY + dy / reach };
+}
+
+/**
+ * Moves a route's ends to just outside the shapes drawn in its nodes' boxes
+ *
+ * @param {Array<{x: number, y: number}>} points Points of the route
+ * @param {Object} source Source node
+ * @param {string} source.shape Mermaid shape of the node
+ * @param {Object} source.box Node's box, anchored at its top-left corner
+ * @param {Object} target Target node, with the same fields as the source node
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function routeToOutlines(points, source, target) {
+  if (points.length < 2) return points;
+  const first = endOutsideOutline(source, points[0], points[1]);
+  const last = endOutsideOutline(target, points.at(-1), points.at(-2));
+  return [first, ...points.slice(1, -1), last];
+}
+
+/**
+ * Positioned model as it's drawn
+ *
+ * Moves every route's ends to just outside the shapes drawn in the node boxes. Every route gets a
+ * label position, which is the one the layout engine reserved (if any) or else halfway along the
+ * route.
+ *
+ * @param {Object} graphModel Graph model of the diagram
+ * @param {Object} positionedModel Positioned model of the diagram
+ * @returns {Object}
+ */
+export function drawnRoutes(graphModel, positionedModel) {
+  const boxById = new Map(positionedModel.nodes.map((n) => [n.id, n]));
+  const outlineById = new Map(
+    graphModel.nodes.map((n) => [
+      n.id,
+      { shape: n.shape, box: boxById.get(n.id) },
+    ]),
+  );
+  const edgeById = new Map(graphModel.edges.map((e) => [e.id, e]));
+  return {
+    ...positionedModel,
+    edges: positionedModel.edges.map((route) => {
+      const edge = edgeById.get(route.id);
+      const points = routeToOutlines(
+        route.points,
+        outlineById.get(edge.source),
+        outlineById.get(edge.target),
+      );
+      const labelPos =
+        route.labelPos ?? sampleRoute(points, positionedModel.edgeCurve, 3)[1];
+      return { ...route, points, labelPos };
+    }),
+  };
+}
