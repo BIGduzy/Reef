@@ -62,6 +62,20 @@ export const serverFiles = {
     request("/api/diagram", { method: "POST", body: { path, source } }),
 
   /**
+   * Listens for diagram files that change outside Reef
+   *
+   * The connection to the server reconnects by itself when it drops.
+   *
+   * @param {(change: Object) => void} onChange Called with `{ kind: "changed", path, source }` or `{ kind: "removed", path }`
+   * @returns {() => void} Stops listening
+   */
+  watch: (onChange) => {
+    const events = new EventSource("/api/changes");
+    events.onmessage = (event) => onChange(JSON.parse(event.data));
+    return () => events.close();
+  },
+
+  /**
    * Deletes a diagram file
    *
    * @param {string} path Path of the diagram file

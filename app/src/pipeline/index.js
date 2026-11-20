@@ -7,5 +7,6 @@ export { createDiagram } from "./createDiagram";
 export { renameDiagram } from "./renameDiagram";
 export { deleteDiagram } from "./deleteDiagram";
 export { startDiskSync, whenWritten } from "./diskSync";
+export { applyFileChange, startFileWatch } from "./fileWatch";
 export { serverFiles, projectFiles, setProjectFiles } from "./projectFiles";
 export { applyGraphEdit } from "./applyGraphEdit";

@@ -6,10 +6,21 @@
  */
 export function memoryFiles(project) {
   const contents = new Map(project.files.map((f) => [f.path, f.source]));
+  const watchers = new Set();
   const refuse = (status, message) =>
     Promise.reject(Object.assign(new Error(message), { status }));
   return {
     contents,
+    // Changes a file as if it was changed outside Reef, and tells the watchers.
+    changeOutside: (change) => {
+      if (change.kind === "removed") contents.delete(change.path);
+      else contents.set(change.path, change.source);
+      watchers.forEach((onChange) => onChange(change));
+    },
+    watch: (onChange) => {
+      watchers.add(onChange);
+      return () => watchers.delete(onChange);
+    },
     read: async () => ({
       path: project.path,
       files: [...contents].map(([path, source]) => ({ path, source })),

@@ -445,6 +445,18 @@ describe("status bar and app bar", () => {
     expect(q(".global-error-banner")).toBe(null);
   });
 
+  it("the browser's ResizeObserver loop warning shows no banner", async () => {
+    app = renderApp();
+    fireEvent(
+      window,
+      new ErrorEvent("error", {
+        message:
+          "ResizeObserver loop completed with undelivered notifications.",
+      }),
+    );
+    expect(q(".global-error-banner")).toBe(null);
+  });
+
   it("the canvas has a fit-view button and zooms out to 0.1", async () => {
     await addDiagram("fit.mmd", "flowchart TD\n    A --> B\n");
     const view = await renderEditor("fit.mmd");

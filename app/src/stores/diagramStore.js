@@ -287,6 +287,20 @@ export const useDiagramStore = create((set) => ({
       },
     })),
 
+  // Loads a diagram file that appeared after the project opened, without opening it in a tab. A
+  // diagram that is already loaded is kept.
+  addDiagramFile: (path, source) =>
+    set((state) =>
+      state.diagrams[path]
+        ? {}
+        : {
+            diagrams: {
+              ...state.diagrams,
+              [path]: unparsedDiagram({ text: source, diskText: source }),
+            },
+          },
+    ),
+
   // Removes a deleted diagram and its tab. Removing the active tab makes the tab next to it the
   // active one.
   removeDiagram: (path) =>

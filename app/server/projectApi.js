@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -5,9 +7,19 @@ import { readDiagramFiles } from "./readDiagramFiles.js";
 import {
   createDiagramFile,
   deleteDiagramFile,
+  diagramFilePath,
   renameDiagramFile,
   writeDiagramFile,
 } from "./writeDiagramFiles.js";
+import { watchDiagramFiles } from "./watchDiagramFiles.js";
+
+/**
+ * Hash of a diagram file's text
+ *
+ * @param {string} text Text of the file
+ * @returns {string}
+ */
+const contentHash = (text) => createHash("sha1").update(text).digest("hex");
 
 // Working directory when none is given.
 export const DEFAULT_WORKING_DIR = fileURLToPath(
@@ -39,6 +51,11 @@ function displayPath(dir) {
  * deletes one. Paths are relative to the working directory, and only diagram files in it can be
  * written. A refused or failed request responds with `{ error }`.
  *
+ * GET /api/changes is a stream of server-sent events, one for each diagram file changed or deleted
+ * outside Reef, as `{ kind: "changed", path, source }` or `{ kind: "removed", path }`. A change to
+ * text Reef already knows, such as Reef's own write, isn't sent. The directory is only watched while
+ * a client listens.
+ *
  * @param {Object} options
  * @param {string} options.workingDir Absolute path of the working directory
  * @returns {express.Router}
@@ -56,28 +73,87 @@ export function projectApi({ workingDir }) {
     }
   };
 
+  // Hash of the text Reef knows each diagram file holds, from reading or writing it. A change to
+  // that same text is Reef's own and isn't reported.
+  const known = new Map();
+  const remember = (path, source) => known.set(path, contentHash(source));
+
   router.get(
     "/api/project",
-    handle(async () => ({
-      path: displayPath(workingDir),
-      files: await readDiagramFiles(workingDir),
-    })),
+    handle(async () => {
+      const files = await readDiagramFiles(workingDir);
+      files.forEach((file) => remember(file.path, file.source));
+      return { path: displayPath(workingDir), files };
+    }),
   );
   router.put(
     "/api/diagram",
-    handle(({ path, source }) => writeDiagramFile(workingDir, path, source)),
+    handle(async ({ path, source }) => {
+      await writeDiagramFile(workingDir, path, source);
+      remember(path, source);
+    }),
   );
   router.post(
     "/api/diagram",
-    handle(({ path, source }) => createDiagramFile(workingDir, path, source)),
+    handle(async ({ path, source }) => {
+      await createDiagramFile(workingDir, path, source);
+      remember(path, source);
+    }),
   );
   router.delete(
     "/api/diagram",
-    handle(({ path }) => deleteDiagramFile(workingDir, path)),
+    handle(async ({ path }) => {
+      await deleteDiagramFile(workingDir, path);
+      known.delete(path);
+    }),
   );
   router.post(
     "/api/diagram/rename",
-    handle(({ from, to }) => renameDiagramFile(workingDir, from, to)),
+    handle(async ({ from, to }) => {
+      await renameDiagramFile(workingDir, from, to);
+      known.delete(from);
+      remember(to, await readFile(diagramFilePath(workingDir, to), "utf8"));
+    }),
   );
+
+  // Clients listening for changes, and the watch that runs while there are any.
+  const listeners = new Set();
+  let stopWatching = null;
+
+  // Sends a change to every listener, unless it is Reef's own.
+  const broadcast = (change) => {
+    if (change.kind === "removed") {
+      if (!known.has(change.path)) return;
+      known.delete(change.path);
+    } else {
+      if (known.get(change.path) === contentHash(change.source)) return;
+      remember(change.path, change.source);
+    }
+    const message = `data: ${JSON.stringify(change)}\n\n`;
+    listeners.forEach((response) => response.write(message));
+  };
+
+  router.get("/api/changes", async (request, response) => {
+    response.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    response.write(": watching\n\n");
+    listeners.add(response);
+    request.on("close", async () => {
+      listeners.delete(response);
+      if (listeners.size === 0 && stopWatching) {
+        const stop = await stopWatching;
+        stopWatching = null;
+        await stop();
+      }
+    });
+    // A directory that can't be watched sends no changes.
+    stopWatching ??= watchDiagramFiles(workingDir, broadcast).catch(
+      () => async () => {},
+    );
+  });
+
   return router;
 }

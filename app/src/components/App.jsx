@@ -19,6 +19,18 @@ function errorMessage(event) {
 }
 
 /**
+ * Whether an error event is the browser's warning that resize notifications were held back a frame
+ *
+ * The warning means nothing failed, so it gets no banner.
+ *
+ * @param {ErrorEvent|PromiseRejectionEvent} event Error or rejection event from the window
+ * @returns {boolean}
+ */
+function isResizeObserverWarning(event) {
+  return event.message?.startsWith("ResizeObserver loop") ?? false;
+}
+
+/**
  * The app with its bars, panels and editor
  *
  * Shows a banner for uncaught errors and unhandled promise rejections until the user dismisses it.
@@ -29,7 +41,10 @@ function App() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const onError = (event) => setError(errorMessage(event));
+    const onError = (event) => {
+      if (isResizeObserverWarning(event)) return;
+      setError(errorMessage(event));
+    };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onError);
     return () => {

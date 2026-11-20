@@ -1,0 +1,40 @@
+---
+title: Change a diagram outside Reef
+---
+%% What happens across layers when a diagram file changes outside Reef?
+sequenceDiagram
+    actor Agent
+    box rgb(60,60,60)   Server
+        participant watchDiagramFiles
+        participant projectApi
+    end
+    box rgb(30,64,110)  Pipeline
+        participant applyFileChange
+        participant applySource
+    end
+    box rgb(70,40,110)  Stores
+        participant diagramStore@{ "type": "database" }
+    end
+    box rgb(15,80,60)   Components
+        participant Editor
+    end
+
+    Agent->>watchDiagramFiles: writes, adds or deletes a .mmd file
+    watchDiagramFiles->>projectApi: the file's change, once it has been quiet for a moment
+    projectApi->>projectApi: ignore text Reef already knows, such as its own write
+    projectApi->>applyFileChange: the change, as a server-sent event
+    alt a changed or added file
+        applyFileChange->>diagramStore: what the file holds, and a new file loaded without a tab
+        applyFileChange->>applySource: the file's text
+        Note over applySource: editSource pipeline, see flows/editSource.mmd
+        applySource->>diagramStore: matched set, or error
+        diagramStore-->>Editor: the diagram redrawn, or the last good one with the error
+    else a deleted file
+        applyFileChange->>diagramStore: remove the diagram and its tab
+    end
+%% Text that doesn't parse keeps the last good diagram (D4). The newest write wins (D3), also over
+%% text the user changed in Reef but that isn't saved yet. The working directory is only watched
+%% while the app listens.
+%% Entry points: `startFileWatch()` and `applyFileChange(change)` in `app/src/pipeline/fileWatch.js`,
+%% started from `app/src/main.jsx`. Server: `watchDiagramFiles` in `app/server/watchDiagramFiles.js`
+%% and the `/api/changes` stream in `app/server/projectApi.js`.
