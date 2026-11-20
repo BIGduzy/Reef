@@ -13,6 +13,10 @@ sequenceDiagram
     end
     box rgb(30,64,110)  Pipeline
         participant applyGraphEdit
+        participant diskSync
+    end
+    box rgb(60,60,60)   Server
+        participant projectApi
     end
     box rgb(70,40,110)  Stores
         participant diagramStore@{ "type": "database" }
@@ -27,9 +31,13 @@ sequenceDiagram
     applyGraphEdit->>diagramStore: matched set, or error
     diagramStore-->>GraphView: diagram changed, layout transition
     diagramStore-->>SourcePanel: the rewritten text, unless an edit is pending
+    diagramStore-->>diskSync: the rewritten text parsed
+    diskSync->>projectApi: write the file
 %% Every command and its trigger is in `commands.md`. The edit works on the graph of the last text
 %% that parsed; text still waiting in the source panel replaces it when its wait ends, and committed
 %% text that doesn't parse is replaced by the edit (D6). Only Flowchart diagrams can be edited. A decision node only reacts to the pointer inside its
 %% diamond.
+%% The rewritten text is written to the diagram's file like typed text, see
+%% `use-cases/edit-diagram-as-text.mmd`.
 %% Entry point: `applyGraphEdit(tab, command)` in `app/src/pipeline/applyGraphEdit.js`. Gestures:
 %% `app/src/editing/gestures/`; rules: `app/src/editing/rules/canConnect.js`.

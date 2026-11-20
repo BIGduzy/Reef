@@ -5,7 +5,7 @@ title: Open project
 sequenceDiagram
     actor User
     box rgb(15,80,60)   Components
-        participant DirectoryBar
+        participant Breadcrumb
         participant TabBar
         participant Editor
     end
@@ -27,16 +27,19 @@ sequenceDiagram
     openProject->>applySource: each file's source
     Note over applySource: editSource pipeline, see flows/editSource.mmd
     applySource->>diagramStore: matched set, or error
-    diagramStore-->>DirectoryBar: one tab per directory
-    diagramStore-->>TabBar: the shown directory's diagrams
-    diagramStore-->>Editor: spinner, then the active diagram
-    User->>DirectoryBar: clicks another directory
-    DirectoryBar->>diagramStore: show it, first diagram active
-    diagramStore-->>TabBar: that directory's diagrams
+    diagramStore-->>Breadcrumb: the working directory
+    diagramStore-->>Editor: no diagram open yet
+    User->>Breadcrumb: clicks a directory in the path
+    Breadcrumb-->>User: that directory's subdirectories and diagrams, open or not
+    User->>Breadcrumb: picks a diagram
+    Breadcrumb->>diagramStore: open it in a tab and activate it
+    diagramStore-->>Editor: spinner while it's parsed, then the diagram
     User->>TabBar: clicks another tab
     TabBar->>diagramStore: activate it
     diagramStore-->>Editor: the new tab's diagram
-%% The working directory and every directory below it are read once, when the app starts. Diagram files
+%% The working directory and every directory below it are read once, when the app starts. Every
+%% diagram is loaded, but none opens in a tab until the user picks it from the breadcrumb. A closed
+%% diagram stays loaded and can be opened again the same way. Diagram files
 %% are files ending in `.mmd`, and nothing is written back. When the working directory can't be read,
 %% the editor says so. The first layout of a view doesn't animate.
 %% Entry points: `openProject()` in `app/src/pipeline/openProject.js` (called from `app/src/main.jsx`).

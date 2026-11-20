@@ -12,6 +12,10 @@ sequenceDiagram
     end
     box rgb(30,64,110)  Pipeline
         participant applySource
+        participant diskSync
+    end
+    box rgb(60,60,60)   Server
+        participant projectApi
     end
     box rgb(70,40,110)  Stores
         participant diagramStore@{ "type": "database" }
@@ -25,13 +29,19 @@ sequenceDiagram
     SourcePanel->>applySource: source text
     SourcePanel->>diagramStore: text no longer pending
     Note over applySource: editSource pipeline, see flows/editSource.mmd
-    applySource->>diagramStore: matched set, or error
+    applySource->>diagramStore: latest text, then matched set or error
     diagramStore-->>Editor: diagram changed
     Editor->>Renderer: graph and positioned model
     Renderer-->>User: layout transition over 240 ms
     diagramStore-->>SourcePanel: source text, unless an edit is pending
+    diagramStore-->>diskSync: the latest text parsed
+    diskSync->>projectApi: write the file
+    diskSync->>diagramStore: the file holds the latest text
+    diagramStore-->>TabBar: unsaved dot gone
 %% Until the new matched set is committed, the previous diagram stays on screen. The transition
 %% glides nodes, morphs relations, fades new ones in; it snaps when nothing is shared, nothing moved,
-%% or reduced motion is on. If the text doesn't parse, see `use-cases/reject-invalid-write.mmd`.
+%% or reduced motion is on. If the text doesn't parse, it isn't written, see
+%% `use-cases/reject-invalid-write.mmd`. The unsaved dot shows until the file holds the latest text.
 %% Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`, called from
-%% `app/src/components/ui/SourcePanel.jsx`.
+%% `app/src/components/ui/SourcePanel.jsx`. Writing: `startDiskSync()` in
+%% `app/src/pipeline/diskSync.js`, started from `app/src/main.jsx`.

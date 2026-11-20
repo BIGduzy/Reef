@@ -1,6 +1,6 @@
 // Helpers the app tests use to drive the app and read its state. Tests describe behaviour and only
 // reach the app's stores and components through this file.
-import { latestSource, useDiagramStore } from "../stores/diagramStore";
+import { useDiagramStore } from "../stores/diagramStore";
 import { useConfigStore } from "../stores/configStore";
 import { ReactFlowProvider, useStoreApi } from "@xyflow/react";
 import { expect } from "vitest";
@@ -9,11 +9,15 @@ import App from "../components/App";
 import { FlowchartClassStrategy } from "../components/editor/FlowchartClassStrategy";
 import { nextClassName } from "../editing/applyEditToGraph";
 import { applySource } from "../pipeline/applySource";
+import { startDiskSync } from "../pipeline/diskSync";
 import { openProject } from "../pipeline/openProject";
+import { setProjectFiles } from "../pipeline/projectFiles";
 import { SAMPLE_PROJECT } from "./fixtures/sampleProject";
+import { memoryFiles } from "./memoryFiles";
 import { applyGraphEdit } from "../pipeline/applyGraphEdit";
 
-export { useDiagramStore, useConfigStore };
+export { useDiagramStore, useConfigStore, openProject, memoryFiles };
+export { SAMPLE_PROJECT };
 
 // Modules some tests use directly, to spy on them or to test them on their own.
 export { loadMermaid } from "../domain/mermaid";
@@ -49,7 +53,7 @@ export function readDiagram(tab) {
   const diagram = useDiagramStore.getState().diagrams[tab];
   if (!diagram) return undefined;
   return {
-    source: latestSource(diagram),
+    source: diagram.text,
     type: diagram.type,
     graph: diagram.graph ?? null,
     error: diagram.error
@@ -88,7 +92,8 @@ export async function addDiagram(tab, source) {
       ...state.diagrams,
       [tab]: {
         type: "Flowchart",
-        isSyncedWithDisk: true,
+        text: source,
+        diskText: source,
         isSourcePending: false,
         status: "loading",
         source,
@@ -118,7 +123,8 @@ export function addUnparsedDiagram(tab, source, type = "Flowchart") {
       ...state.diagrams,
       [tab]: {
         type,
-        isSyncedWithDisk: true,
+        text: source,
+        diskText: source,
         isSourcePending: false,
         status: "loading",
         source,
@@ -159,13 +165,20 @@ export function restoreStores(snapshot) {
   useConfigStore.setState(snapshot.config);
 }
 
+// Files of the sample project the app tests open.
+export const sampleFiles = memoryFiles(SAMPLE_PROJECT);
+
 // Startup only runs once, however often a test waits for it.
 let started = false;
+// The sample diagrams are opened in tabs once, after startup.
+let samplesOpened = false;
 
 /**
  * Runs startup and waits for it to finish
  *
- * Startup opens the sample project and parses every diagram. It counts as finished once the two
+ * Startup opens the sample project from files in memory, parses every diagram and starts writing
+ * changed diagrams to those files. Then every sample diagram is opened in a tab, with the first one
+ * active. It counts as finished once the two
  * sample diagrams that have a graph are parsed.
  *
  * @returns {Promise<void>}
@@ -173,12 +186,22 @@ let started = false;
 export async function waitForStartup() {
   if (!started) {
     started = true;
-    openProject({ read: async () => SAMPLE_PROJECT });
+    setProjectFiles(sampleFiles);
+    openProject();
+    startDiskSync();
   }
   await waitFor(() => {
     expect(readDiagram("TextBasedEditFlow.mmd")?.graph).toBeTruthy();
     expect(readDiagram("classes.mmd")?.graph).toBeTruthy();
   });
+  if (!samplesOpened) {
+    samplesOpened = true;
+    const { openDiagram, setActiveTab } = useDiagramStore.getState();
+    act(() => {
+      SAMPLE_PROJECT.files.forEach((file) => openDiagram(file.path));
+      setActiveTab(SAMPLE_PROJECT.files[0].path);
+    });
+  }
 }
 
 /**

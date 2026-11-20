@@ -17,9 +17,13 @@ import {
   addUnparsedDiagram,
   commitSource,
   loadMermaid,
+  memoryFiles,
+  openProject,
   readDiagram,
+  SAMPLE_PROJECT,
   renderApp,
   restoreStores,
+  sampleFiles,
   settle,
   snapshotStores,
   renderEditor,
@@ -47,13 +51,9 @@ function commitInput(input, value) {
   fireEvent.change(input, { target: { value } });
   fireEvent.keyDown(input, { key: "Enter" });
 }
-let initialTabs;
-let initialActiveTab;
 let snapshot;
 beforeAll(async () => {
   await waitForStartup();
-  initialTabs = useDiagramStore.getState().tabs;
-  initialActiveTab = useDiagramStore.getState().activeTab;
   snapshot = snapshotStores();
 });
 beforeEach(() => {
@@ -64,14 +64,21 @@ afterEach(() => {
 });
 
 describe("opening the project", () => {
-  it("opens every diagram of the project in a tab; the first diagram is active", () => {
-    expect(initialTabs).toEqual([
+  it("loads every diagram of the project without opening any; the editor says where to open one", async () => {
+    await act(() => openProject({ files: memoryFiles(SAMPLE_PROJECT) }));
+    expect(useDiagramStore.getState().tabs).toEqual([]);
+    expect(useDiagramStore.getState().activeTab).toBe(null);
+    expect(Object.keys(useDiagramStore.getState().diagrams)).toEqual([
       "sequence.mmd",
       "classes.mmd",
       "pie.mmd",
       "TextBasedEditFlow.mmd",
     ]);
-    expect(initialActiveTab).toBe("sequence.mmd");
+    app = renderApp();
+    expect(q(".editor-empty").textContent).toBe("No diagram open");
+    expect(q(".editor-hint").textContent).toBe(
+      "Open one from the path at the top",
+    );
   });
 
   it("every diagram is parsed at startup", () => {
@@ -94,7 +101,7 @@ describe("opening the project", () => {
     app = renderApp();
     await waitFor(() => expect(qa(".react-flow__node")).toHaveLength(15));
     expect(qa(".graph-node-entering")).toHaveLength(0);
-    expect(q(".appbar-path").textContent).toBe("~/project/diagrams");
+    expect(q(".breadcrumb-segment").title).toBe("~/project/diagrams");
     expect(statusText()).toContain("Synced with disk");
   });
 
@@ -109,42 +116,141 @@ describe("opening the project", () => {
 });
 
 describe("tabs", () => {
-  it("shows a tab per directory above the diagram tabs, with the directories it is in; the tab bar only shows the active directory's diagrams", () => {
+  it("shows the path of the active diagram as a breadcrumb; the tab bar shows every open diagram", () => {
     act(() =>
-      useDiagramStore
-        .getState()
-        .setProject("~/work/docs", [
-          "a.mmd",
-          "flows/b.mmd",
-          "flows/c.mmd",
-          "flows/deep/d.mmd",
-        ]),
-    );
-    app = renderApp();
-    const directoryTabs = () => qa(".directorybar .tab");
-    expect(directoryTabs().map((tab) => tab.textContent)).toEqual([
-      "docs",
-      "docs/flows",
-      "docs/flows/deep",
-    ]);
-    expect(
-      directoryTabs().map(
-        (tab) => tab.querySelector(".directory-parent")?.textContent ?? null,
+      useDiagramStore.getState().setProject(
+        "~/work/docs",
+        ["a.mmd", "flows/b.mmd", "flows/deep/a.mmd"].map((path) => ({
+          path,
+          source: "pie",
+        })),
       ),
-    ).toEqual([null, "docs/", "docs/flows/"]);
-    expect(tabNames()).toEqual(["a"]);
+    );
+    act(() =>
+      ["a.mmd", "flows/b.mmd", "flows/deep/a.mmd"].forEach((path) =>
+        useDiagramStore.getState().openDiagram(path),
+      ),
+    );
+    act(() => useDiagramStore.getState().setActiveTab("flows/deep/a.mmd"));
+    app = renderApp();
+    const segments = () =>
+      qa(".breadcrumb-segment").map((segment) => segment.textContent);
+    expect(segments()).toEqual(["docs", "flows", "deep", "a"]);
+    expect(tabNames()).toEqual(["a", "b", "a"]);
+    expect(qa(".tab-directory").map((d) => d.textContent)).toEqual([
+      "/",
+      "flows/deep",
+    ]);
+  });
 
-    fireEvent.click(directoryTabs()[1]);
-    expect(tabNames()).toEqual(["b", "c"]);
-    expect(directoryTabs()[1].className).toContain("is-active");
+  it("editing a tab's path moves the diagram and its file to another directory", async () => {
+    sampleFiles.contents.set("notes/move-me.mmd", "flowchart TD\n    A\n");
+    await addDiagram("notes/move-me.mmd", "flowchart TD\n    A\n");
+    app = renderApp();
+    fireEvent.doubleClick(tabButton("move-me").querySelector(".tab-name"));
+    expect(q(".tab-rename-input").value).toBe("notes/move-me");
+    commitInput(q(".tab-rename-input"), "archive/moved");
+    await waitFor(() => expect(tabNames()).toContain("moved"));
+    expect(tabButton("moved").title).toBe("archive/moved.mmd");
+    expect(sampleFiles.contents.has("archive/moved.mmd")).toBe(true);
+    expect(sampleFiles.contents.has("notes/move-me.mmd")).toBe(false);
+  });
+
+  it("the delete button after the breadcrumb deletes the active diagram after a confirmation", async () => {
+    sampleFiles.contents.set("active-doomed.mmd", "flowchart TD\n    A\n");
+    await addDiagram("active-doomed.mmd", "flowchart TD\n    A\n");
+    act(() => useDiagramStore.getState().setActiveTab("active-doomed.mmd"));
+    app = renderApp();
+    fireEvent.click(q(".breadcrumb-delete"));
+    expect(q(".breadcrumb-confirm").textContent).toContain(
+      "Delete active-doomed?",
+    );
+    fireEvent.click(q(".breadcrumb-confirm .diagram-browser-cancel"));
+    expect(q(".breadcrumb-confirm")).toBe(null);
+
+    fireEvent.click(q(".breadcrumb-delete"));
+    fireEvent.click(q(".breadcrumb-confirm .diagram-browser-confirm"));
+    await waitFor(() => expect(tabNames()).not.toContain("active-doomed"));
+    expect(sampleFiles.contents.has("active-doomed.mmd")).toBe(false);
+  });
+
+  it("there is no delete button after the breadcrumb when no diagram is open", () => {
+    act(() => useDiagramStore.setState({ tabs: [], activeTab: null }));
+    app = renderApp();
+    expect(q(".breadcrumb-delete")).toBe(null);
+  });
+
+  it("a diagram in the breadcrumb's list is deleted after a confirmation, with its file and tab", async () => {
+    sampleFiles.contents.set("doomed.mmd", "flowchart TD\n    A\n");
+    await addDiagram("doomed.mmd", "flowchart TD\n    A\n");
+    app = renderApp();
+    fireEvent.click(qa(".breadcrumb-segment")[0]);
+    const row = () =>
+      qa(".diagram-browser-row").find((r) => r.textContent.includes("doomed"));
+    fireEvent.click(row().querySelector(".diagram-browser-delete"));
+    expect(row().textContent).toContain("Delete doomed?");
+
+    fireEvent.click(row().querySelector(".diagram-browser-cancel"));
+    expect(row().querySelector(".diagram-browser-delete")).not.toBe(null);
+
+    fireEvent.click(row().querySelector(".diagram-browser-delete"));
+    fireEvent.click(row().querySelector(".diagram-browser-confirm"));
+    await waitFor(() => expect(tabNames()).not.toContain("doomed"));
+    expect(sampleFiles.contents.has("doomed.mmd")).toBe(false);
+    expect(useDiagramStore.getState().diagrams["doomed.mmd"]).toBeUndefined();
+    expect(row()).toBeUndefined();
+  });
+
+  it("a breadcrumb segment lists its directory, where a closed diagram can be opened again", () => {
+    act(() =>
+      useDiagramStore.getState().setProject(
+        "~/work/docs",
+        ["a.mmd", "flows/b.mmd", "flows/deep/c.mmd"].map((path) => ({
+          path,
+          source: "pie",
+        })),
+      ),
+    );
+    act(() =>
+      ["a.mmd", "flows/b.mmd", "flows/deep/c.mmd"].forEach((path) =>
+        useDiagramStore.getState().openDiagram(path),
+      ),
+    );
+    act(() => useDiagramStore.getState().closeTab("flows/b.mmd"));
+    app = renderApp();
+    expect(tabNames()).toEqual(["a", "c"]);
+
+    fireEvent.click(qa(".breadcrumb-segment")[0]);
+    const items = () =>
+      qa(".diagram-browser-item").map((item) => item.textContent);
+    expect(items()).toEqual(["▸flows", "a"]);
+    fireEvent.click(q(".diagram-browser-directory"));
+    expect(items()).toEqual(["▾flows", "▸deep", "b", "a"]);
+    const closed = qa(".diagram-browser-item").find(
+      (item) => item.textContent === "b",
+    );
+    expect(closed.className).toContain("is-closed");
+
+    fireEvent.click(closed);
+    expect(q(".diagram-browser")).toBe(null);
+    expect(tabNames()).toEqual(["a", "c", "b"]);
     expect(useDiagramStore.getState().activeTab).toBe("flows/b.mmd");
+    expect(qa(".breadcrumb-segment").map((s) => s.textContent)).toEqual([
+      "docs",
+      "flows",
+      "b",
+    ]);
   });
 
   it("+ adds untitled-N, a Flowchart with one Start node, active, with its name selected for renaming", async () => {
     app = renderApp();
     fireEvent.click(q(".tab-new"));
+    await waitFor(() =>
+      expect(useDiagramStore.getState().activeTab).toMatch(
+        /^untitled-\d+\.mmd$/,
+      ),
+    );
     const first = useDiagramStore.getState().activeTab;
-    expect(first).toMatch(/^untitled-\d+\.mmd$/);
     const input = q(".tab-rename-input");
     expect(document.activeElement).toBe(input);
     expect([input.selectionStart, input.selectionEnd]).toEqual([
@@ -163,14 +269,18 @@ describe("tabs", () => {
     commitInput(q(".tab-rename-input"), "");
     fireEvent.click(q(".tab-new"));
     const n = Number(first.match(/\d+/)[0]);
-    expect(useDiagramStore.getState().activeTab).toBe(`untitled-${n + 1}.mmd`);
+    await waitFor(() =>
+      expect(useDiagramStore.getState().activeTab).toBe(
+        `untitled-${n + 1}.mmd`,
+      ),
+    );
   });
 
   it("renaming commits on Enter; .mmd is added; empty or unchanged keeps the old name", async () => {
     app = renderApp();
     fireEvent.doubleClick(tabButton("pie").querySelector(".tab-name"));
     commitInput(q(".tab-rename-input"), "Pies");
-    expect(tabNames()).toContain("Pies");
+    await waitFor(() => expect(tabNames()).toContain("Pies"));
     expect(useDiagramStore.getState().diagrams["Pies.mmd"]).toBeTruthy();
 
     fireEvent.doubleClick(tabButton("Pies").querySelector(".tab-name"));
@@ -183,15 +293,14 @@ describe("tabs", () => {
     expect(q(".tab-rename-input")).toBe(null);
   });
 
-  it("closing keeps the data and activates the first tab; with no tabs the editor says so", async () => {
+  it("closing keeps the data and activates the tab next to it; with no tabs the editor says so", async () => {
     useDiagramStore.setState({ activeTab: "pie.mmd" });
     app = renderApp();
+    const next = tabNames()[tabNames().indexOf("pie") + 1];
     fireEvent.click(tabButton("pie").querySelector(".tab-close"));
     expect(tabNames()).not.toContain("pie");
     expect(useDiagramStore.getState().diagrams["pie.mmd"]).toBeTruthy();
-    expect(useDiagramStore.getState().activeTab).toBe(
-      useDiagramStore.getState().tabs[0],
-    );
+    expect(useDiagramStore.getState().activeTab).toBe(`${next}.mmd`);
 
     act(() =>
       useDiagramStore.setState({
@@ -288,12 +397,12 @@ describe("status bar and app bar", () => {
 
   it("the project path is edited by double-click; trimmed; empty keeps the old one", async () => {
     app = renderApp();
-    fireEvent.doubleClick(q(".appbar-path"));
+    fireEvent.doubleClick(q(".breadcrumb-segment"));
     commitInput(q(".appbar-path-input"), "  /work/diagrams  ");
-    expect(q(".appbar-path").textContent).toBe("/work/diagrams");
-    fireEvent.doubleClick(q(".appbar-path"));
+    expect(q(".breadcrumb-segment").title).toBe("/work/diagrams");
+    fireEvent.doubleClick(q(".breadcrumb-segment"));
     commitInput(q(".appbar-path-input"), "   ");
-    expect(q(".appbar-path").textContent).toBe("/work/diagrams");
+    expect(q(".breadcrumb-segment").title).toBe("/work/diagrams");
   });
 
   it("the source panel toggle cycles closed → fixed → fit → closed", async () => {

@@ -9,7 +9,7 @@ const SOURCE_DIRS = ["src", "server", "bin"];
 const SOURCE_FILES = ["vite.config.js"];
 
 /**
- * Every JavaScript and JSX file in a folder and its subfolders
+ * Every JavaScript, JSX and CSS file in a folder and its subfolders
  *
  * @param {string} dir Folder to search
  * @returns {string[]} Absolute paths of the files
@@ -18,7 +18,7 @@ function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return /\.jsx?$/.test(entry.name) ? [path] : [];
+    return /\.(jsx?|css)$/.test(entry.name) ? [path] : [];
   });
 }
 

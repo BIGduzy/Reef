@@ -1,0 +1,41 @@
+---
+title: Delete diagram
+---
+%% What happens across layers when the user deletes a diagram?
+sequenceDiagram
+    actor User
+    box rgb(15,80,60)   Components
+        participant Breadcrumb
+        participant DiagramBrowser
+    end
+    box rgb(30,64,110)  Pipeline
+        participant deleteDiagram
+        participant diskSync
+    end
+    box rgb(60,60,60)   Server
+        participant projectApi
+    end
+    box rgb(70,40,110)  Stores
+        participant diagramStore@{ "type": "database" }
+    end
+
+    User->>Breadcrumb: clicks a directory in the path
+    Breadcrumb->>DiagramBrowser: that directory's diagrams
+    User->>DiagramBrowser: clicks the delete button of a diagram
+    DiagramBrowser-->>User: asks to confirm in the same row
+    User->>DiagramBrowser: confirms
+    DiagramBrowser->>deleteDiagram: path of the diagram
+    deleteDiagram->>diskSync: wait for a write in progress
+    deleteDiagram->>projectApi: delete the file
+    alt the file is deleted
+        deleteDiagram->>diagramStore: remove the diagram and its tab, activate the tab next to it
+    else the file can't be deleted
+        deleteDiagram->>diagramStore: the error, the diagram stays
+    end
+%% The active diagram can also be deleted with the delete button after the breadcrumb, which asks to
+%% confirm the same way. A write in progress finishes first, so it can't bring the file back. Cancel
+%% keeps the diagram.
+%% The error shows as "Can't delete" over the diagram.
+%% Entry point: `deleteDiagram(path)` in `app/src/pipeline/deleteDiagram.js`, called from
+%% `app/src/components/ui/Breadcrumb.jsx`. Server: `deleteDiagramFile` in
+%% `app/server/writeDiagramFiles.js`.

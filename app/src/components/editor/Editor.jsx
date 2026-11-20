@@ -37,6 +37,7 @@ export function Editor() {
     return (
       <main className="editor-wrap">
         <p className="editor-empty">No diagram open</p>
+        <p className="editor-hint">Open one from the path at the top</p>
       </main>
     );
   }

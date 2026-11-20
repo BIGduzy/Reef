@@ -3,7 +3,7 @@ import { PrismLight as SyntaxHighlighter } from "react-syntax-highlighter";
 import mermaid from "react-syntax-highlighter/dist/esm/languages/prism/mermaid";
 import { mermaidEditorTheme } from "./mermaidEditorTheme";
 import { applySource } from "../../pipeline/applySource";
-import { latestSource, useDiagramStore } from "../../stores/diagramStore";
+import { useDiagramStore } from "../../stores/diagramStore";
 import { useConfigStore } from "../../stores/configStore";
 
 const INDENT = "    ";
@@ -46,8 +46,8 @@ export function SourcePanel() {
   const hasDiagram = useDiagramStore(
     (state) => !!state.diagrams[state.activeTab],
   );
-  const source = useDiagramStore((state) =>
-    latestSource(state.diagrams[state.activeTab]),
+  const source = useDiagramStore(
+    (state) => state.diagrams[state.activeTab]?.text,
   );
   const setSourcePending = useDiagramStore((state) => state.setSourcePending);
   const highlightRef = useRef(null);

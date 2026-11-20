@@ -41,8 +41,9 @@ export function fileNameOf(path) {
  */
 function unparsedDiagram(fields) {
   return {
+    text: "",
+    diskText: null,
     type: null,
-    isSyncedWithDisk: true,
     isSourcePending: false,
     status: "loading",
     source: undefined,
@@ -53,20 +54,68 @@ function unparsedDiagram(fields) {
   };
 }
 
-let nextNewDiagramId = 1;
-
 // Source of a new diagram. It has one Start node, since new nodes are added by dragging a
 // connection out of an existing node.
 export const NEW_DIAGRAM_SOURCE = "flowchart TD\n    Start([Start])\n";
 
 /**
- * Source text last committed for a diagram, whether or not it parsed
+ * Whether a diagram's file holds the diagram's latest text
  *
- * @param {Object} [diagram] Diagram to read the source of (if any)
- * @returns {string|undefined} Text of the failed run after the matched set (if any), otherwise the matched set's source
+ * Text that is typed but not committed yet isn't in the file.
+ *
+ * @param {Object} diagram Diagram to check
+ * @returns {boolean}
  */
-export function latestSource(diagram) {
-  return diagram?.error?.source ?? diagram?.source;
+export function isSyncedWithDisk(diagram) {
+  return !diagram.isSourcePending && diagram.text === diagram.diskText;
+}
+
+/**
+ * Path of a diagram from the path the user typed
+ *
+ * The typed path is relative to the working directory, such as flows/edit-source. Leading and
+ * doubled slashes are dropped and the diagram file extension is added when it's missing.
+ *
+ * @param {string} rawPath Path the user typed
+ * @returns {string|null} Path of the diagram, an empty string when nothing was typed, or null when
+ * the path has a part that is . or ..
+ */
+export function typedDiagramPath(rawPath) {
+  const parts = stripExt(rawPath.trim()).split("/").filter(Boolean);
+  if (parts.length === 0) return "";
+  if (parts.some((part) => part === "." || part === "..")) return null;
+  return `${parts.join("/")}${DIAGRAM_EXT}`;
+}
+
+/**
+ * First path of an untitled diagram in a directory that isn't open yet
+ *
+ * @param {string[]} tabs Open tabs
+ * @param {string} directory Directory to add the diagram to
+ * @returns {string} Path such as flows/untitled-2.mmd
+ */
+export function untitledPath(tabs, directory) {
+  for (let n = 1; ; n++) {
+    const fileName = `untitled-${n}${DIAGRAM_EXT}`;
+    const path = directory ? `${directory}/${fileName}` : fileName;
+    if (!tabs.includes(path)) return path;
+  }
+}
+
+/**
+ * Tabs without one tab, and the tab that is active after it's gone
+ *
+ * When the tab was the active one, the tab next to it becomes active.
+ *
+ * @param {Object} state State of the diagram store
+ * @param {string} tab Tab to leave out
+ * @returns {{tabs: string[], activeTab: string|null}}
+ */
+function withoutTab(state, tab) {
+  const index = state.tabs.indexOf(tab);
+  const tabs = state.tabs.filter((t) => t !== tab);
+  if (state.activeTab !== tab) return { tabs, activeTab: state.activeTab };
+  return { tabs, activeTab: tabs[index] ?? tabs[index - 1] ?? null };
 }
 
 /**
@@ -81,8 +130,6 @@ export const useDiagramStore = create((set) => ({
   isEditingPath: false,
   // Directories with diagrams, relative to the working directory. The working directory itself is
   // an empty string.
-  directories: [],
-  activeDirectory: "",
   // Tabs are diagram paths relative to the working directory.
   tabs: [],
   activeTab: null,
@@ -90,23 +137,21 @@ export const useDiagramStore = create((set) => ({
   // Tab whose name is being edited (if any).
   editingTab: null,
 
-  // Opens the diagrams of the working directory in tabs, unparsed, and shows the first directory.
-  setProject: (path, diagramPaths) =>
+  // Loads the diagram files of the working directory, unparsed, without opening any of them in a
+  // tab. Each file is given as { path, source }.
+  setProject: (path, files) =>
     set(() => {
-      const directories = [...new Set(diagramPaths.map(directoryOf))];
-      const activeDirectory = directories[0] ?? "";
       return {
         projectPath: path,
         projectStatus: "open",
         projectError: null,
-        directories,
-        activeDirectory,
-        tabs: diagramPaths,
-        activeTab:
-          diagramPaths.find((tab) => directoryOf(tab) === activeDirectory) ??
-          null,
+        tabs: [],
+        activeTab: null,
         diagrams: Object.fromEntries(
-          diagramPaths.map((tab) => [tab, unparsedDiagram()]),
+          files.map((file) => [
+            file.path,
+            unparsedDiagram({ text: file.source, diskText: file.source }),
+          ]),
         ),
       };
     }),
@@ -115,13 +160,19 @@ export const useDiagramStore = create((set) => ({
   setProjectError: (message) =>
     set({ projectStatus: "failed", projectError: message }),
 
-  // Shows the tabs of a directory and makes its first tab the active one.
-  setActiveDirectory: (directory) =>
-    set((state) => ({
-      activeDirectory: directory,
-      activeTab:
-        state.tabs.find((tab) => directoryOf(tab) === directory) ?? null,
-    })),
+  // Opens a diagram of the working directory in a tab, at the end when it isn't open yet, and makes
+  // it the active one.
+  openDiagram: (path) =>
+    set((state) =>
+      state.diagrams[path]
+        ? {
+            tabs: state.tabs.includes(path)
+              ? state.tabs
+              : [...state.tabs, path],
+            activeTab: path,
+          }
+        : {},
+    ),
 
   // Makes a tab the active one.
   setActiveTab: (name) => set({ activeTab: name }),
@@ -136,14 +187,41 @@ export const useDiagramStore = create((set) => ({
       return { isEditingPath: false, projectPath: value || state.projectPath };
     }),
 
+  // Sets the latest text of a diagram, as soon as it arrives. A tab that isn't open is ignored.
+  setText: (tabName, text) =>
+    set((state) =>
+      state.diagrams[tabName]
+        ? {
+            diagrams: {
+              ...state.diagrams,
+              [tabName]: { ...state.diagrams[tabName], text },
+            },
+          }
+        : {},
+    ),
+
+  // Records the text a diagram's file holds. A tab that isn't open is ignored.
+  setDiskText: (tabName, diskText) =>
+    set((state) =>
+      state.diagrams[tabName]
+        ? {
+            diagrams: {
+              ...state.diagrams,
+              [tabName]: { ...state.diagrams[tabName], diskText },
+            },
+          }
+        : {},
+    ),
+
   // Writes the matched set of one pipeline run in one go, with the error (if any) the run keeps
-  // showing.
+  // showing. The text the matched set came from becomes the latest text.
   commitDiagram: (tabName, { source, type, graph, positioned, error = null }) =>
     set((state) => ({
       diagrams: {
         ...state.diagrams,
         [tabName]: {
           ...state.diagrams[tabName],
+          text: source,
           source,
           type,
           graph,
@@ -154,11 +232,13 @@ export const useDiagramStore = create((set) => ({
       },
     })),
 
-  // Records the error of a failed pipeline run and keeps the previous matched set. error.source
-  // holds the text that failed. A diagram that never had a matched set gets the failed status.
+  // Records the error of a failed pipeline run, or of a file that couldn't be written, and keeps
+  // the previous matched set. A diagram that never had a matched set gets the failed status. A tab
+  // that isn't open is ignored.
   setDiagramError: (tabName, error) =>
     set((state) => {
       const diagram = state.diagrams[tabName];
+      if (!diagram) return {};
       const status = diagram.status === "ready" ? "ready" : "failed";
       return {
         diagrams: {
@@ -191,58 +271,43 @@ export const useDiagramStore = create((set) => ({
       return { tabs };
     }),
 
-  // Closes a tab. Closing the active tab makes the first remaining tab of the directory active.
-  closeTab: (name) =>
-    set((state) => {
-      const tabs = state.tabs.filter((t) => t !== name);
-      const firstInDirectory =
-        tabs.find((tab) => directoryOf(tab) === state.activeDirectory) ?? null;
-      const activeTab =
-        state.activeTab === name ? firstInDirectory : state.activeTab;
-      return { tabs, activeTab };
-    }),
+  // Closes a tab and keeps its diagram, so it can be opened again. Closing the active tab makes the
+  // tab next to it the active one.
+  closeTab: (name) => set((state) => withoutTab(state, name)),
 
-  // Adds an untitled flowchart in a new active tab in the active directory, starts renaming it and
-  // returns the tab name. The new diagram has its source but no graph until the source is applied.
-  // It isn't on disk, so it isn't synced with disk.
-  newDiagram: () => {
-    const fileName = `untitled-${nextNewDiagramId++}${DIAGRAM_EXT}`;
-    let name;
+  // Adds a diagram whose file was just created, in a new active tab, and starts renaming it.
+  addDiagram: (name, text) =>
+    set((state) => ({
+      tabs: [...state.tabs, name],
+      activeTab: name,
+      editingTab: name,
+      diagrams: {
+        ...state.diagrams,
+        [name]: unparsedDiagram({ text, diskText: text }),
+      },
+    })),
+
+  // Removes a deleted diagram and its tab. Removing the active tab makes the tab next to it the
+  // active one.
+  removeDiagram: (path) =>
     set((state) => {
-      name = state.activeDirectory
-        ? `${state.activeDirectory}/${fileName}`
-        : fileName;
+      const { [path]: _removed, ...diagrams } = state.diagrams;
       return {
-        tabs: [...state.tabs, name],
-        activeTab: name,
-        editingTab: name,
-        diagrams: {
-          ...state.diagrams,
-          [name]: unparsedDiagram({
-            type: "Flowchart",
-            isSyncedWithDisk: false,
-            source: NEW_DIAGRAM_SOURCE,
-          }),
-        },
+        ...withoutTab(state, path),
+        diagrams,
+        editingTab: state.editingTab === path ? null : state.editingTab,
       };
-    });
-    return name;
-  },
+    }),
 
   // Starts renaming a tab.
   startRename: (name) => set({ editingTab: name }),
 
-  // Renames a tab and stops renaming. The tab stays in its directory, the diagram file extension is
-  // added, and a blank name keeps the old one.
-  renameTab: (oldName, rawNewName) =>
-    set((state) => {
-      const base = stripExt(rawNewName.trim());
-      if (!base) return { editingTab: null };
-      const directory = directoryOf(oldName);
-      const fileName = `${base}${DIAGRAM_EXT}`;
-      const newName = directory ? `${directory}/${fileName}` : fileName;
-      if (newName === oldName) return { editingTab: null };
+  // Stops renaming a tab without renaming it.
+  stopRename: () => set({ editingTab: null }),
 
+  // Renames a tab and its diagram, and stops renaming.
+  renameTab: (oldName, newName) =>
+    set((state) => {
       const { [oldName]: diagram, ...restDiagrams } = state.diagrams;
       return {
         editingTab: null,

@@ -1,5 +1,5 @@
 import { useConfigStore } from "../stores/configStore";
-import { latestSource, useDiagramStore } from "../stores/diagramStore";
+import { useDiagramStore } from "../stores/diagramStore";
 import { commitOutcome } from "./commitOutcome";
 import { defaultParse, editSource } from "./editSource";
 import { startRun } from "./latestRun";
@@ -8,8 +8,8 @@ import { runPipeline } from "./runPipeline";
 /**
  * Parses and lays out source text for a tab and commits the outcome
  *
- * The outcome is written to the store in one go, and dropped when a newer run has started for the
- * same tab.
+ * The text becomes the tab's latest text at once. The outcome is written to the store in one go,
+ * and dropped when a newer run has started for the same tab.
  *
  * @param {string} tab Tab the text is for
  * @param {string} source Source text to apply
@@ -24,6 +24,7 @@ export async function applySource(
   { parse = defaultParse, type } = {},
 ) {
   const isLatest = startRun(tab);
+  useDiagramStore.getState().setText(tab, source);
   const preferredEngine = useConfigStore.getState().layoutEngine;
   const outcome = await runPipeline(editSource, {
     source,
@@ -47,7 +48,7 @@ export function applyAllSources(capabilities) {
   const { diagrams } = useDiagramStore.getState();
   return Promise.all(
     Object.entries(diagrams).map(([tab, diagram]) =>
-      applySource(tab, latestSource(diagram), capabilities),
+      applySource(tab, diagram.text, capabilities),
     ),
   );
 }

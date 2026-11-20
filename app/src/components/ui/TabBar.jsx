@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { idle as tabDragIdle, tabDrag } from "../../editing/gestures/tabDrag";
-import { applySource } from "../../pipeline/applySource";
+import { createDiagram } from "../../pipeline/createDiagram";
+import { renameDiagram } from "../../pipeline/renameDiagram";
 import {
-  NEW_DIAGRAM_SOURCE,
   directoryOf,
+  isSyncedWithDisk,
   fileNameOf,
   useDiagramStore,
   stripExt,
@@ -20,31 +21,33 @@ if (TRANSPARENT_DRAG_IMAGE) {
 }
 
 /**
- * Bar with a tab for each open diagram in the active directory and a button to add a diagram
+ * Bar with a tab for each open diagram and a button to add a diagram
  *
- * Clicking a tab opens it, double clicking its name renames it and dragging it reorders the tabs.
- * A dot marks tabs with uncommitted source edits.
+ * Clicking a tab opens it, double clicking its name edits its path and dragging it reorders the tabs.
+ * Tabs whose file names are the same also show their directory.
+ * A dot marks tabs whose file doesn't hold their latest text yet.
  *
  * @returns {JSX.Element}
  */
 export function TabBar() {
-  const tabs = useDiagramStore(
-    useShallow((state) =>
-      state.tabs.filter((tab) => directoryOf(tab) === state.activeDirectory),
-    ),
+  const tabs = useDiagramStore((state) => state.tabs);
+  // File names of more than one open tab. Those tabs also show their directory.
+  const fileNames = tabs.map(fileNameOf);
+  const sharedNames = new Set(
+    fileNames.filter((fileName, i) => fileNames.indexOf(fileName) !== i),
   );
   const activeTab = useDiagramStore((state) => state.activeTab);
-  const pendingTabs = useDiagramStore(
+  const unsavedTabs = useDiagramStore(
     useShallow((state) =>
-      state.tabs.filter((tab) => state.diagrams[tab]?.isSourcePending),
+      state.tabs.filter(
+        (tab) => state.diagrams[tab] && !isSyncedWithDisk(state.diagrams[tab]),
+      ),
     ),
   );
   const editingTab = useDiagramStore((state) => state.editingTab);
   const setActiveTab = useDiagramStore((state) => state.setActiveTab);
   const closeTab = useDiagramStore((state) => state.closeTab);
-  const newDiagram = useDiagramStore((state) => state.newDiagram);
   const startRename = useDiagramStore((state) => state.startRename);
-  const renameTab = useDiagramStore((state) => state.renameTab);
   const reorderTabs = useDiagramStore((state) => state.reorderTabs);
 
   // Sends a drag event to the tab drag gesture and runs the effect it returns (if any).
@@ -65,14 +68,16 @@ export function TabBar() {
             <span key={name} className="tab is-active tab-editing">
               <input
                 className="tab-rename-input"
-                defaultValue={stripExt(fileNameOf(name))}
+                defaultValue={stripExt(name)}
+                size={Math.max(stripExt(name).length + 2, 12)}
+                aria-label="Path of the diagram"
                 autoFocus
                 onFocus={(event) => event.target.select()}
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") event.target.blur();
                 }}
-                onBlur={(event) => renameTab(name, event.target.value)}
+                onBlur={(event) => renameDiagram(name, event.target.value)}
               />
             </span>
           );
@@ -87,6 +92,7 @@ export function TabBar() {
             key={name}
             type="button"
             className={className}
+            title={name}
             draggable
             onClick={() => setActiveTab(name)}
             onDragStart={(event) => {
@@ -107,12 +113,15 @@ export function TabBar() {
               sendDrag({ type: "dragEnter", tab: name });
             }}
           >
-            {pendingTabs.includes(name) && (
+            {unsavedTabs.includes(name) && (
               <span className="tab-dot" title="Unsaved changes"></span>
             )}
             <span className="tab-name" onDoubleClick={() => startRename(name)}>
               {stripExt(fileNameOf(name))}
             </span>
+            {sharedNames.has(fileNameOf(name)) && (
+              <span className="tab-directory">{directoryOf(name) || "/"}</span>
+            )}
             <span
               className="tab-close"
               onClick={(event) => {
@@ -129,7 +138,7 @@ export function TabBar() {
         className="tab tab-new"
         type="button"
         title="New diagram"
-        onClick={() => applySource(newDiagram(), NEW_DIAGRAM_SOURCE)}
+        onClick={() => createDiagram()}
       >
         +
       </button>

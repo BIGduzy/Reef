@@ -71,7 +71,7 @@ describe("applySource", () => {
   it("on success writes source, type, graph and positioned together and clears the error", async () => {
     useDiagramStore
       .getState()
-      .setDiagramError(TAB, { kind: "parse", message: "old", source: "x" });
+      .setDiagramError(TAB, { kind: "parse", message: "old" });
     await applySource(TAB, "nodes A B C", { parse });
     expect(diagram()).toMatchObject({
       source: "nodes A B C",
@@ -98,8 +98,8 @@ describe("applySource", () => {
     expect(diagram().error).toEqual({
       kind: "parse",
       message: "bad: oops",
-      source: "oops",
     });
+    expect(diagram().text).toBe("oops");
   });
 
   it("on a layout error keeps the previous matched set and records the error with the failed text", async () => {
@@ -122,8 +122,8 @@ describe("applySource", () => {
     expect(diagram().error).toEqual({
       kind: "layout",
       message: "no room",
-      source: "nodes A Z",
     });
+    expect(diagram().text).toBe("nodes A Z");
     expect(diagram().status).toBe("ready");
   });
 
@@ -184,8 +184,8 @@ describe("laying out again (layout engine or type changed)", () => {
     expect(diagram().error).toEqual({
       kind: "parse",
       message: "bad: oops",
-      source: "oops",
     });
+    expect(diagram().text).toBe("oops");
   });
 
   it("runs the latest text again: text that parses is laid out and clears the error", async () => {
@@ -220,7 +220,7 @@ describe("laying out again (layout engine or type changed)", () => {
     expect(diagram().error).toEqual({
       kind: "layout",
       message: "This text isn't a Flowchart diagram",
-      source: "pie",
     });
+    expect(diagram().text).toBe("pie");
   });
 });

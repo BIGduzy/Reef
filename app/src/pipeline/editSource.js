@@ -30,7 +30,7 @@ async function parseSource(ctx) {
   const parsed = await ctx.parse(ctx.source);
   if (parsed.error)
     return stop({
-      error: { kind: "parse", message: parsed.error, source: ctx.source },
+      error: { kind: "parse", message: parsed.error },
     });
   return {
     source: ctx.source,
@@ -83,5 +83,5 @@ function layOutGraph(ctx) {
  * @returns {Object}
  */
 function layoutError(ctx, message) {
-  return { error: { kind: "layout", message, source: ctx.source } };
+  return { error: { kind: "layout", message } };
 }

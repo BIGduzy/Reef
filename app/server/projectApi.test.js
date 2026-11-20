@@ -1,9 +1,17 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import { projectApi } from "./projectApi.js";
 import { readDiagramFiles } from "./readDiagramFiles.js";
 
@@ -23,24 +31,36 @@ async function writeProjectFile(path, text) {
 }
 
 /**
- * Responds to GET /api/project for a working directory
+ * Sends a request to the project API for a working directory
  *
  * @param {string} dir Working directory to serve
+ * @param {string} method HTTP method
+ * @param {string} url URL of the request
+ * @param {Object} [body] Body to send as JSON (if any)
  * @returns {Promise<{status: number, body: Object}>}
  */
-async function getProject(dir) {
+async function send(dir, method, url, body) {
   const app = express().use(projectApi({ workingDir: dir }));
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   try {
     const { port } = server.address();
-    const response = await fetch(`http://127.0.0.1:${port}/api/project`);
+    const init = body
+      ? {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : { method };
+    const response = await fetch(`http://127.0.0.1:${port}${url}`, init);
     return { status: response.status, body: await response.json() };
   } finally {
     server.close();
   }
 }
+
+const getProject = (dir) => send(dir, "GET", "/api/project");
 
 beforeAll(async () => {
   workingDir = await mkdtemp(join(tmpdir(), "reef-project-"));
@@ -89,5 +109,102 @@ describe("the project API", () => {
     const { status, body } = await getProject(join(workingDir, "missing"));
     expect(status).toBe(500);
     expect(body.error).toBeTruthy();
+  });
+});
+
+describe("writing diagram files", () => {
+  let dir;
+  const read = (path) => readFile(join(dir, path), "utf8");
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "reef-write-"));
+    await mkdir(join(dir, "flows"));
+    await writeFile(join(dir, "a.mmd"), "pie\n");
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it("writes the text of a diagram file", async () => {
+    const { status } = await send(dir, "PUT", "/api/diagram", {
+      path: "a.mmd",
+      source: "flowchart TD\n    A\n",
+    });
+    expect(status).toBe(200);
+    expect(await read("a.mmd")).toBe("flowchart TD\n    A\n");
+  });
+
+  it("creates a diagram file, and refuses one that exists", async () => {
+    const created = await send(dir, "POST", "/api/diagram", {
+      path: "flows/new.mmd",
+      source: "pie\n",
+    });
+    expect(created.status).toBe(200);
+    expect(await read("flows/new.mmd")).toBe("pie\n");
+    const again = await send(dir, "POST", "/api/diagram", {
+      path: "a.mmd",
+      source: "other\n",
+    });
+    expect(again).toEqual({
+      status: 409,
+      body: { error: "a.mmd already exists" },
+    });
+    expect(await read("a.mmd")).toBe("pie\n");
+  });
+
+  it("renames a diagram file, and refuses a name that is taken or a file that doesn't exist", async () => {
+    await writeFile(join(dir, "b.mmd"), "b\n");
+    const taken = await send(dir, "POST", "/api/diagram/rename", {
+      from: "a.mmd",
+      to: "b.mmd",
+    });
+    expect(taken.status).toBe(409);
+    expect(await read("b.mmd")).toBe("b\n");
+    const missing = await send(dir, "POST", "/api/diagram/rename", {
+      from: "gone.mmd",
+      to: "c.mmd",
+    });
+    expect(missing.status).toBe(404);
+    const renamed = await send(dir, "POST", "/api/diagram/rename", {
+      from: "a.mmd",
+      to: "flows/a.mmd",
+    });
+    expect(renamed.status).toBe(200);
+    expect(await read("flows/a.mmd")).toBe("pie\n");
+    const moved = await send(dir, "POST", "/api/diagram/rename", {
+      from: "flows/a.mmd",
+      to: "new/deeper/a.mmd",
+    });
+    expect(moved.status).toBe(200);
+    expect(await read("new/deeper/a.mmd")).toBe("pie\n");
+  });
+
+  it("deletes a diagram file, and refuses one that doesn't exist or isn't a diagram", async () => {
+    const deleted = await send(dir, "DELETE", "/api/diagram", {
+      path: "a.mmd",
+    });
+    expect(deleted.status).toBe(200);
+    await expect(read("a.mmd")).rejects.toThrow();
+    const missing = await send(dir, "DELETE", "/api/diagram", {
+      path: "a.mmd",
+    });
+    expect(missing.status).toBe(404);
+    const outside = await send(dir, "DELETE", "/api/diagram", {
+      path: "../a.mmd",
+    });
+    expect(outside.status).toBe(400);
+  });
+
+  it("refuses paths outside the working directory, files that aren't diagrams and missing text", async () => {
+    for (const [path, source] of [
+      ["../escape.mmd", "x"],
+      ["/tmp/escape.mmd", "x"],
+      ["notes.md", "x"],
+      ["a.mmd", undefined],
+    ]) {
+      const { status } = await send(dir, "PUT", "/api/diagram", {
+        path,
+        source,
+      });
+      expect(status).toBe(400);
+    }
+    expect(await read("a.mmd")).toBe("pie\n");
   });
 });

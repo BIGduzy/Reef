@@ -1,5 +1,5 @@
 import {
-  latestSource,
+  isSyncedWithDisk,
   useDiagramStore,
   stripExt,
 } from "../../stores/diagramStore";
@@ -43,7 +43,7 @@ export function StatusBar() {
 
   return (
     <footer className="statusbar">
-      <SyncStatus isSyncedWithDisk={diagram.isSyncedWithDisk} />
+      <SyncStatus isSyncedWithDisk={isSyncedWithDisk(diagram)} />
       <span className="statusbar-sep">·</span>
       <Dropdown
         value={layoutEngine}
@@ -57,9 +57,7 @@ export function StatusBar() {
       <Dropdown
         value={diagram.type}
         options={DIAGRAM_TYPE_OPTIONS}
-        onChange={(type) =>
-          applySource(activeTab, latestSource(diagram), { type })
-        }
+        onChange={(type) => applySource(activeTab, diagram.text, { type })}
       />
       <span className="statusbar-sep">·</span>
       <span>{stripExt(activeTab)}</span>

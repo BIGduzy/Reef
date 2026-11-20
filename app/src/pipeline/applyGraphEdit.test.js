@@ -94,8 +94,8 @@ describe("applyGraphEdit", () => {
     await applySource(TAB, "not a diagram", { parse });
     expect(diagram().error).toMatchObject({
       kind: "parse",
-      source: "not a diagram",
     });
+    expect(diagram().text).toBe("not a diagram");
     await applyGraphEdit(
       TAB,
       { kind: "setNodeLabel", node: "A", label: "Ace" },

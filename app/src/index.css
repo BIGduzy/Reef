@@ -11,7 +11,11 @@
   --good: #2f8f5b;
   --warn: #b4790a;
   --error: #c62828;
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family:
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,9 +35,13 @@
   }
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html, body, #root {
+html,
+body,
+#root {
   height: 100%;
   margin: 0;
 }
@@ -130,10 +138,209 @@ html, body, #root {
   flex-shrink: 0;
 }
 
-.appbar-path {
-  color: var(--ink-soft);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.breadcrumb-item {
+  display: flex;
+  align-items: center;
+}
+
+.breadcrumb-separator {
+  padding-inline: 4px;
+  opacity: 0.6;
+}
+
+.breadcrumb-anchor {
+  position: relative;
+}
+
+.breadcrumb-segment {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.breadcrumb-segment:hover,
+.breadcrumb-segment[aria-expanded="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.breadcrumb-segment.is-diagram {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.breadcrumb-delete {
+  display: flex;
+  margin-left: 6px;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.breadcrumb-delete:hover {
+  color: var(--error);
+  background: var(--surface);
+}
+
+.breadcrumb-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.diagram-browser {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  margin-top: 6px;
+  min-width: 200px;
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 4px;
+}
+
+.diagram-browser-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.diagram-browser-list .diagram-browser-list {
+  padding-left: 14px;
+}
+
+.diagram-browser-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.diagram-browser-item:hover {
+  background: var(--surface);
+}
+
+.diagram-browser-item.is-closed {
+  color: var(--ink-soft);
+}
+
+.diagram-browser-item.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.diagram-browser-directory {
+  color: var(--ink-soft);
+}
+
+/* Diagrams line up with the names of the directories above them, after the caret. */
+.diagram-browser-item:not(.diagram-browser-directory) {
+  padding-left: 22px;
+}
+
+.diagram-browser-caret {
+  width: 10px;
+  font-size: 9px;
+}
+
+.diagram-browser-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.diagram-browser-row .diagram-browser-item {
+  flex: 1;
+}
+
+.diagram-browser-delete {
+  display: flex;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.diagram-browser-row:hover .diagram-browser-delete,
+.diagram-browser-delete:focus-visible {
+  opacity: 1;
+}
+
+.diagram-browser-delete:hover {
+  color: var(--error);
+  background: var(--surface);
+}
+
+.diagram-browser-row.is-confirming {
+  gap: 6px;
+  padding: 3px 4px 3px 22px;
+}
+
+.diagram-browser-question {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.diagram-browser-confirm,
+.diagram-browser-cancel {
+  border: none;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.diagram-browser-confirm {
+  background: var(--error);
+  color: #ffffff;
+}
+
+.diagram-browser-cancel {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.diagram-browser-empty {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--ink-soft);
 }
 
 .appbar-path-input {
@@ -184,6 +391,10 @@ html, body, #root {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
+.tab-directory {
+  opacity: 0.6;
+}
+
 .tab-dot {
   width: 6px;
   height: 6px;
@@ -207,7 +418,6 @@ html, body, #root {
 }
 
 .tab-rename-input {
-  width: 110px;
   border: none;
   background: var(--surface-raised);
   color: var(--ink);
@@ -227,17 +437,6 @@ html, body, #root {
 
 .tab-new:hover {
   color: var(--accent);
-}
-
-/* Directory bar */
-
-.directorybar .tab {
-  padding: 6px 14px;
-  font-size: 12.5px;
-}
-
-.directory-parent {
-  opacity: 0.6;
 }
 
 /* Editor row (editor + source panel) */
@@ -419,7 +618,6 @@ html, body, #root {
   padding: 0 2px;
 }
 
-
 /* Opened by clicking a class's swatch — anchored to the legend panel itself
    (not the individual row) so it always appears in the same spot above the
    whole legend, regardless of which row's swatch was clicked. */
@@ -477,7 +675,7 @@ html, body, #root {
   color: var(--ink-soft);
 }
 
-.class-style-menu input[type='color'] {
+.class-style-menu input[type="color"] {
   width: 28px;
   height: 28px;
   padding: 0;
@@ -582,7 +780,9 @@ html, body, #root {
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out;
 }
 
 .node-type-button:hover {
@@ -609,7 +809,7 @@ html, body, #root {
 }
 
 .node-type-diamond::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: 1.5px;
   background: var(--page);
@@ -635,7 +835,9 @@ html, body, #root {
   color: var(--ink-soft);
   font-size: 12px;
   cursor: pointer;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out;
   white-space: nowrap;
 }
 
@@ -666,7 +868,9 @@ html, body, #root {
   background: transparent;
   color: var(--error);
   cursor: pointer;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out;
 }
 
 .inspector-delete:hover {
@@ -767,7 +971,7 @@ html, body, #root {
   --ring-gap: 2px;
   --ring-width: 3px;
   --ring-reach: calc(var(--ring-gap) + var(--ring-width));
-  content: '';
+  content: "";
   position: absolute;
   inset: calc(-1.144 * var(--ring-reach)) calc(-2.059 * var(--ring-reach));
   background: var(--accent);
@@ -816,7 +1020,7 @@ html, body, #root {
 }
 
 .graph-node-diamond::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: calc(var(--diamond-border) * 1.144) calc(var(--diamond-border) * 2.059);
   background: var(--node-fill, var(--surface-raised));
@@ -881,7 +1085,9 @@ html, body, #root {
    node: accent where releasing connects, error where it's refused. The node
    the drag started from is left alone — see handleClassName in GraphNode —
    unless releasing there would make a relation from that node to itself. */
-.react-flow__handle.graph-node-handle-overlay.connectingto:not(.graph-node-handle-origin) {
+.react-flow__handle.graph-node-handle-overlay.connectingto:not(
+    .graph-node-handle-origin
+  ) {
   opacity: 1;
   border-radius: inherit;
   background: color-mix(in srgb, var(--error) 18%, transparent);
@@ -971,6 +1177,14 @@ html, body, #root {
   color: var(--ink-soft);
   text-align: center;
   margin-top: 48px;
+}
+
+.editor-hint {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  opacity: 0.8;
 }
 
 .editor-loading {

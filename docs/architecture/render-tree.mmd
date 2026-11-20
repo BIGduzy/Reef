@@ -7,7 +7,8 @@ flowchart TD
 
     subgraph react [React]
         App --> AppBar
-        App --> DirectoryBar
+        AppBar -->|"onEditPath"| Breadcrumb
+        Breadcrumb -->|"directory, paths, onOpen"| DiagramBrowser
         App --> TabBar
         App --> SourcePanel
         App --> Editor
@@ -24,7 +25,7 @@ flowchart TD
         GraphView -->|"classes, onEdit"| Legend
         FallbackStrategy -->|"source"| MermaidView
     end
-    class App,AppBar,DirectoryBar,TabBar,SourcePanel,Editor,StatusBar,FlowchartClassStrategy,FallbackStrategy,Loading,Renderer,ErrorBanner,GraphView,NodeInspector,EdgeInspector,Legend,MermaidView component
+    class App,AppBar,Breadcrumb,DiagramBrowser,TabBar,SourcePanel,Editor,StatusBar,FlowchartClassStrategy,FallbackStrategy,Loading,Renderer,ErrorBanner,GraphView,NodeInspector,EdgeInspector,Legend,MermaidView component
 %% `Editor` routes on the diagram's `status`, then on its type:
 %% - `loading` (its first run hasn't finished): `Loading`, the spinner.
 %% - `failed` (every run so far failed to parse or lay out): only `ErrorBanner`.

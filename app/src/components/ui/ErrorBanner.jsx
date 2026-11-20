@@ -1,6 +1,11 @@
 import { useDiagramStore } from "../../stores/diagramStore";
 
-const ERROR_PREFIX = { parse: "Can't parse", layout: "Can't lay out" };
+const ERROR_PREFIX = {
+  parse: "Can't parse",
+  layout: "Can't lay out",
+  write: "Can't save",
+  delete: "Can't delete",
+};
 
 /**
  * Banner with the error of the active diagram (if any)

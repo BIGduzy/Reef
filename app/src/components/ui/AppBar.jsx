@@ -1,10 +1,12 @@
 import { useDiagramStore } from "../../stores/diagramStore";
+import { Breadcrumb } from "./Breadcrumb";
 import { Logo } from "./Logo";
 
 /**
- * Bar at the top of the app with the logo and the project path
+ * Bar at the top of the app with the logo and the path of the active diagram
  *
- * Double clicking the project path edits it. Enter or leaving the field saves it.
+ * Double clicking the working directory in the path edits the working directory's path. Enter or
+ * leaving the field saves it.
  *
  * @returns {JSX.Element}
  */
@@ -32,9 +34,7 @@ export function AppBar() {
           onBlur={(event) => setProjectPath(event.target.value)}
         />
       ) : (
-        <div className="appbar-path" onDoubleClick={startEditPath}>
-          {projectPath}
-        </div>
+        <Breadcrumb onEditPath={startEditPath} />
       )}
     </header>
   );

@@ -1,17 +1,6 @@
 import { useDiagramStore } from "../stores/diagramStore";
 import { applySource } from "./applySource";
-
-/**
- * Reads the working directory's diagrams from the local Reef server
- *
- * @returns {Promise<{path: string, files: {path: string, source: string}[]}>}
- */
-export async function readProjectFromServer() {
-  const response = await fetch("/api/project");
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? response.statusText);
-  return body;
-}
+import { projectFiles } from "./projectFiles";
 
 /**
  * Opens the diagrams of the working directory
@@ -20,27 +9,21 @@ export async function readProjectFromServer() {
  * read, the project gets that error instead.
  *
  * @param {Object} [options]
- * @param {() => Promise<Object>} [options.read] Reads the working directory, from the local Reef server by default
+ * @param {Object} [options.files] Diagram files to read, the app's diagram files by default
  * @param {(source: string) => Promise<Object>} [options.parse] Parses source text, Mermaid's parser by default
  * @returns {Promise<void>}
  */
-export async function openProject({
-  read = readProjectFromServer,
-  parse,
-} = {}) {
+export async function openProject({ files = projectFiles(), parse } = {}) {
   const { setProject, setProjectError } = useDiagramStore.getState();
   let project;
   try {
-    project = await read();
+    project = await files.read();
   } catch (error) {
     setProjectError(error.message);
     return;
   }
 
-  setProject(
-    project.path,
-    project.files.map((file) => file.path),
-  );
+  setProject(project.path, project.files);
   await Promise.all(
     project.files.map((file) => applySource(file.path, file.source, { parse })),
   );

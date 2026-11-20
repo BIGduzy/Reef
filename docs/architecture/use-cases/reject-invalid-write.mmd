@@ -30,5 +30,7 @@ sequenceDiagram
 %% dropped. A layout failure takes the same route: the banner says "Can't lay out:" and the previous
 %% diagram stays (`flows/layoutSteps.mmd`). A diagram whose first run fails has no previous diagram, so
 %% the editor shows only the banner.
+%% Text that doesn't parse is never written to the diagram's file, so the file keeps the last text
+%% that parsed and the status bar says "Out of sync" until the text is fixed.
 %% Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`. Banner:
 %% `app/src/components/ui/ErrorBanner.jsx`.

@@ -9,21 +9,36 @@ sequenceDiagram
         participant Editor
     end
     box rgb(30,64,110)  Pipeline
+        participant createDiagram
+        participant renameDiagram
         participant applySource
+    end
+    box rgb(60,60,60)   Server
+        participant projectApi
     end
     box rgb(70,40,110)  Stores
         participant diagramStore@{ "type": "database" }
     end
 
     User->>TabBar: clicks +
-    TabBar->>diagramStore: new diagram
-    diagramStore-->>TabBar: untitled-N added, active, name selected for editing
-    TabBar->>applySource: a flowchart with one Start node
+    TabBar->>createDiagram: new diagram
+    createDiagram->>projectApi: create untitled-N next to the active diagram
+    projectApi-->>createDiagram: created, or the name is taken so the next N is tried
+    createDiagram->>diagramStore: new tab, active, name selected for editing
+    createDiagram->>applySource: a flowchart with one Start node
     Note over applySource: editSource pipeline, see flows/editSource.mmd
     applySource->>diagramStore: matched set
     diagramStore-->>Editor: graph view with the Start node
-    User->>TabBar: types a name, Enter or clicks away
-    TabBar->>diagramStore: rename the tab
-%% N counts up with every new diagram. An empty or unchanged name keeps `untitled-N`; `.mmd` is added.
-%% Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`, called from
-%% `app/src/components/ui/TabBar.jsx`; `newDiagram` and `renameTab` in `app/src/stores/diagramStore.js`.
+    User->>TabBar: types a path, Enter or clicks away
+    TabBar->>renameDiagram: new path
+    renameDiagram->>projectApi: rename or move the file
+    renameDiagram->>diagramStore: rename the tab, or keep the name and show why
+    renameDiagram->>applySource: the text again, under the new name
+%% The file is created before the tab, so there is never a tab without a file. N is the first
+%% number not taken. The name field holds the path from the working directory, so typing another
+%% directory, such as use-cases/new-idea, moves the diagram there and creates the directory when
+%% needed. An empty or unchanged path keeps the old one, and a path that is taken or not valid keeps
+%% the old one with a "Can't save" message. `.mmd` is added.
+%% Entry points: `createDiagram()` in `app/src/pipeline/createDiagram.js` and
+%% `renameDiagram(tab, name)` in `app/src/pipeline/renameDiagram.js`, called from
+%% `app/src/components/ui/TabBar.jsx`.

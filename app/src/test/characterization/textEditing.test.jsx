@@ -6,6 +6,7 @@ import {
   applyEdit,
   readDiagram,
   renderApp,
+  sampleFiles,
   settle,
   useDiagramStore,
   waitForStartup,
@@ -57,7 +58,7 @@ describe("typing and committing", () => {
     );
   });
 
-  it("commits 300 ms after the last keystroke; the unsaved dot shows until then", async () => {
+  it("commits 300 ms after the last keystroke; the unsaved dot shows until the text is saved", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     type("flowchart TD\n    A[Alpha] --> C\n");
     expect(readDiagram(TAB).pending).toBe(true);
@@ -70,13 +71,18 @@ describe("typing and committing", () => {
 
     act(() => vi.advanceTimersByTime(1));
     expect(readDiagram(TAB).pending).toBe(false);
-    expect(tabButton("text").querySelector(".tab-dot")).toBe(null);
 
     vi.useRealTimers();
     await waitFor(() =>
       expect(readDiagram(TAB).source).toBe(
         "flowchart TD\n    A[Alpha] --> C[Gamma]\n",
       ),
+    );
+    await waitFor(() =>
+      expect(tabButton("text").querySelector(".tab-dot")).toBe(null),
+    );
+    expect(sampleFiles.contents.get(TAB)).toBe(
+      "flowchart TD\n    A[Alpha] --> C[Gamma]\n",
     );
   });
 
