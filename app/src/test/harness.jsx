@@ -10,6 +10,8 @@ import { FlowchartClassStrategy } from "../components/editor/FlowchartClassStrat
 import { nextClassName } from "../editing/applyEditToGraph";
 import { applySource } from "../pipeline/applySource";
 import { startDiskSync } from "../pipeline/diskSync";
+import { startFileWatch } from "../pipeline/fileWatch";
+import { startReviewDiff } from "../pipeline/review";
 import { openProject } from "../pipeline/openProject";
 import { setProjectFiles } from "../pipeline/projectFiles";
 import { SAMPLE_PROJECT } from "./fixtures/sampleProject";
@@ -176,8 +178,8 @@ let samplesOpened = false;
 /**
  * Runs startup and waits for it to finish
  *
- * Startup opens the sample project from files in memory, parses every diagram and starts writing
- * changed diagrams to those files. Then every sample diagram is opened in a tab, with the first one
+ * Startup opens the sample project from files in memory, parses every diagram, starts writing
+ * changed diagrams to those files and starts bringing in changes made to them outside Reef. Then every sample diagram is opened in a tab, with the first one
  * active. It counts as finished once the two
  * sample diagrams that have a graph are parsed.
  *
@@ -189,6 +191,8 @@ export async function waitForStartup() {
     setProjectFiles(sampleFiles);
     openProject();
     startDiskSync();
+    startFileWatch();
+    startReviewDiff();
   }
   await waitFor(() => {
     expect(readDiagram("TextBasedEditFlow.mmd")?.graph).toBeTruthy();

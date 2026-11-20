@@ -47,6 +47,19 @@ if (typeof window !== "undefined") {
     configurable: true,
     get: () => 50,
   });
+  // jsdom has no layout for text either, and the source editor measures text ranges.
+  Range.prototype.getClientRects ??= () => [];
+  Range.prototype.getBoundingClientRect ??= () => ({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    toJSON() {},
+  });
   // jsdom has no hit testing, and React Flow asks for the element under the pointer while a
   // connection is dragged.
   document.elementFromPoint ??= () => null;

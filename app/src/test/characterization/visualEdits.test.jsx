@@ -34,21 +34,21 @@ beforeEach(async () => {
 });
 
 describe("node edits", () => {
-  it("roles come from shape and incoming relations", () => {
+  it("roles come from the node type and incoming relations", () => {
     expect(node(TAB, "Start").role).toBe("Start");
     expect(node(TAB, "Step").role).toBe("Process");
     expect(node(TAB, "Check").role).toBe("Decision");
     expect(node(TAB, "Done").role).toBe("End");
   });
 
-  it("setNodeShape changes the shape through the text", async () => {
+  it("setNodeType changes the node type through the text", async () => {
     await applyEdit(TAB, {
-      kind: "setNodeShape",
+      kind: "setNodeType",
       node: "Step",
-      shape: "diamond",
+      type: "Decision",
     });
     expect(readDiagram(TAB).source).toContain("    Step{Do it}:::Warn");
-    expect(node(TAB, "Step").shape).toBe("diamond");
+    expect(node(TAB, "Step").type).toBe("Decision");
   });
 
   it("setNodeClass assigns a class and null clears it", async () => {
@@ -100,7 +100,7 @@ describe("relation edits", () => {
     expect(added).toMatchObject({
       id: "Node5",
       label: "New step",
-      shape: "squareRect",
+      type: "Process",
       role: "Process",
     });
     expect(edge(TAB, "Check", "Node5")).toMatchObject({

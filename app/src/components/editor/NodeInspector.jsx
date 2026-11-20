@@ -1,8 +1,8 @@
 import { NodeToolbar, Position } from "@xyflow/react";
 import { TrashIcon } from "../ui/icons";
-import { NODE_TYPES } from "../../domain/flowchart";
+import { NODE_TYPES, PICKABLE_NODE_TYPES } from "../../domain/flowchart";
 
-// Shape class for each node type, so each button is drawn in the shape it picks.
+// Shape class for each node type, so each button is drawn in the shape of the type it picks.
 const NODE_TYPE_SHAPE_CLASSES = {
   [NODE_TYPES.Process]: "",
   [NODE_TYPES.Decision]: "node-type-diamond",
@@ -24,7 +24,7 @@ const INSPECTOR_STYLE = { zIndex: 20 };
  * @param {boolean} props.isVisible Whether the inspector is shown
  * @param {Object[]} props.classDefs Classes defined in the diagram
  * @param {string|null} props.currentClassName Class assigned to the node (if any)
- * @param {(shape: string) => void} props.onSetShape Called with the shape of the picked node type
+ * @param {(type: string) => void} props.onSetType Called with the picked node type
  * @param {(className: string|null) => void} props.onSetClass Called with the picked class, or null to remove it
  * @param {() => void} props.onDelete Called when the user deletes the node
  * @returns {JSX.Element}
@@ -34,7 +34,7 @@ export function NodeInspector({
   isVisible,
   classDefs,
   currentClassName,
-  onSetShape,
+  onSetType,
   onSetClass,
   onDelete,
 }) {
@@ -48,17 +48,14 @@ export function NodeInspector({
     >
       <div className="node-inspector-row">
         <div className="node-inspector-types">
-          {Object.entries(NODE_TYPES).map(([type, typeShape]) => (
+          {PICKABLE_NODE_TYPES.map((type) => (
             <button
               key={type}
               type="button"
-              className={[
-                "node-type-button",
-                NODE_TYPE_SHAPE_CLASSES[typeShape],
-              ]
+              className={["node-type-button", NODE_TYPE_SHAPE_CLASSES[type]]
                 .filter(Boolean)
                 .join(" ")}
-              onClick={() => onSetShape(typeShape)}
+              onClick={() => onSetType(type)}
             >
               {type}
             </button>

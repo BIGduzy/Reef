@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { serializeFlowchart } from "./serializeFlowchart";
 
-const node = (id, label, shape, extra = {}) => ({
+const node = (id, label, type, extra = {}) => ({
   id,
   label,
-  shape,
+  type,
   role: null,
   style: null,
   className: null,
@@ -29,9 +29,9 @@ describe("serializeFlowchart", () => {
         },
       ],
       nodes: [
-        node("Start", "Start", "stadium"),
-        node("Check", "Check", "diamond", { className: "warm" }),
-        node("Done", "Done", "stadium"),
+        node("Start", "Start", "Terminator"),
+        node("Check", "Check", "Decision", { className: "warm" }),
+        node("Done", "Done", "Terminator"),
       ],
       edges: [edge("Start", "Check"), edge("Check", "Done", "yes")],
     };
@@ -50,7 +50,7 @@ describe("serializeFlowchart", () => {
   it("skips an empty section instead of leaving a blank gap for it", () => {
     const graph = {
       classDefs: [],
-      nodes: [node("Start", "Start", "stadium")],
+      nodes: [node("Start", "Start", "Terminator")],
       edges: [],
     };
     expect(serializeFlowchart(graph)).toBe(
@@ -68,9 +68,9 @@ describe("subgraphs and line breaks", () => {
         { id: "inner", label: "inner", parent: "outer" },
       ],
       nodes: [
-        node("a", "A", "squareRect", { parent: "outer" }),
-        node("b", "B", "squareRect", { parent: "inner" }),
-        node("c", "C", "squareRect"),
+        node("a", "A", "Process", { parent: "outer" }),
+        node("b", "B", "Process", { parent: "inner" }),
+        node("c", "C", "Process"),
       ],
       edges: [edge("a", "b")],
     };
@@ -91,12 +91,42 @@ describe("subgraphs and line breaks", () => {
     const graph = {
       classDefs: [],
       subgraphs: [{ id: "box", label: "One\nbox", parent: null }],
-      nodes: [node("a", "A\ntwo", "squareRect", { parent: "box" })],
+      nodes: [node("a", "A\ntwo", "Process", { parent: "box" })],
       edges: [edge("a", "a", "x\ny")],
     };
     const text = serializeFlowchart(graph);
     expect(text).toContain("subgraph box [One<br/>box]");
     expect(text).toContain("a[A<br/>two]");
     expect(text).toContain("a -->|x<br/>y| a");
+  });
+});
+
+describe("node types", () => {
+  it("writes every node type with the brackets Mermaid has for it", () => {
+    const written = {
+      Process: "s[S]",
+      Decision: "s{S}",
+      Terminator: "s([S])",
+      PredefinedProcess: "s[[S]]",
+      StoredData: "s[(S)]",
+      Data: "s[/S/]",
+      Preparation: "s{{S}}",
+      ManualOperation: "s[/S\\]",
+      Connector: "s((S))",
+      Reserved0: "s(S)",
+      Reserved1: "s[\\S\\]",
+      Reserved2: "s[\\S/]",
+      Reserved3: "s>S]",
+      Reserved4: "s(((S)))",
+    };
+    for (const [type, text] of Object.entries(written)) {
+      const graph = {
+        classDefs: [],
+        subgraphs: [],
+        nodes: [node("s", "S", type)],
+        edges: [],
+      };
+      expect(serializeFlowchart(graph)).toContain(`    ${text}\n`);
+    }
   });
 });

@@ -104,9 +104,9 @@ describe("node sizes", () => {
   it("width from the label, minimum 160; height 56; diamonds 1.6× wider at 1.8 : 1", () => {
     const sizes = drawnSizes({
       nodes: [
-        { id: "short", label: "Hi", shape: "squareRect" },
-        { id: "long", label: "A much longer label here", shape: "squareRect" },
-        { id: "diamond", label: "Hi", shape: "diamond" },
+        { id: "short", label: "Hi", type: "Process" },
+        { id: "long", label: "A much longer label here", type: "Process" },
+        { id: "diamond", label: "Hi", type: "Decision" },
       ],
       edges: [{ id: "e", source: "short", target: "long", label: "yes" }],
     });
@@ -124,8 +124,8 @@ describe("drawn routes", () => {
   it("an unlabelled relation gets its label spot halfway along the drawn line", () => {
     const graph = {
       nodes: [
-        { id: "A", shape: "squareRect" },
-        { id: "B", shape: "squareRect" },
+        { id: "A", type: "Process" },
+        { id: "B", type: "Process" },
       ],
       edges: [{ id: "e", source: "A", target: "B" }],
     };

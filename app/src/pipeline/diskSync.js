@@ -17,13 +17,15 @@ export function whenWritten(tab) {
 /**
  * Whether a diagram's latest text should be written to its file
  *
- * Only text that parsed and laid out is written, and only when the file holds something else.
+ * Only text that parsed and laid out is written, and only when the file holds something else. A
+ * diagram under review isn't written until the review is closed.
  *
  * @param {Object} diagram Diagram to check
  * @returns {boolean}
  */
 function needsWrite(diagram) {
   return (
+    !diagram.review &&
     diagram.status === "ready" &&
     diagram.source === diagram.text &&
     diagram.text !== diagram.diskText

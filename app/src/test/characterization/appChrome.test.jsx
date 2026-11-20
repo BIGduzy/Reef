@@ -544,3 +544,87 @@ describe("read-only and failing views", () => {
     expect(q(".read-only-view")).toBe(null);
   });
 });
+
+describe("reviewing changes made outside Reef", () => {
+  const tab = "TextBasedEditFlow.mmd";
+
+  it("a changed file shows the diagram on the left and the changes on the right; one change can be accepted, then all", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    const incoming = `${before}    Extra[Extra]\n    Other[Other]\n`;
+    act(() =>
+      sampleFiles.changeOutside({
+        kind: "changed",
+        path: tab,
+        source: incoming,
+      }),
+    );
+    await waitFor(() => expect(q(".review-bar")).not.toBe(null));
+    expect(q(".review-bar-title").textContent).toBe("Changed outside Reef");
+    expect(statusText()).toContain("Changes to review");
+    expect(
+      tabButton("TextBasedEditFlow").querySelector(".review-marker"),
+    ).not.toBe(null);
+    const [diagramPane, changesPane] = qa(".review-pane");
+    await waitFor(() =>
+      expect(changesPane.querySelectorAll(".diff-added")).toHaveLength(2),
+    );
+    expect(diagramPane.querySelector(".diff-added")).toBe(null);
+    expect(readDiagram(tab).source).toBe(before);
+
+    const extra = [...changesPane.querySelectorAll(".diff-added")].find((n) =>
+      n.textContent.includes("Extra"),
+    );
+    fireEvent.click(extra.querySelector(".diff-accept"));
+    await waitFor(() =>
+      expect(readDiagram(tab).graph.nodes.map((n) => n.id)).toContain("Extra"),
+    );
+    await waitFor(() =>
+      expect(changesPane.querySelectorAll(".diff-added")).toHaveLength(1),
+    );
+
+    fireEvent.click(q(".review-accept"));
+    expect(q(".review-bar")).toBe(null);
+    expect(readDiagram(tab).source).toBe(incoming);
+  });
+
+  it("the source panel shows the changed file's lines inline; a change taken there goes into the source", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    act(() =>
+      sampleFiles.changeOutside({
+        kind: "changed",
+        path: tab,
+        source: `${before}    Extra[Extra]\n`,
+      }),
+    );
+    await waitFor(() =>
+      expect(q(".source-editor .cm-diff-incoming")?.textContent).toContain(
+        "Extra[Extra]",
+      ),
+    );
+    expect(readDiagram(tab).source).toBe(before);
+    fireEvent.click(q(".source-editor .source-diff-accept"));
+    await waitFor(() => expect(q(".review-bar")).toBe(null));
+    expect(readDiagram(tab).source).toBe(`${before}    Extra[Extra]\n`);
+  });
+
+  it("rejecting a change writes the text from before it back", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    act(() =>
+      sampleFiles.changeOutside({
+        kind: "changed",
+        path: tab,
+        source: `${before}    Extra[Extra]\n`,
+      }),
+    );
+    await waitFor(() => expect(q(".review-bar")).not.toBe(null));
+    fireEvent.click(q(".review-reject"));
+    await waitFor(() => expect(sampleFiles.contents.get(tab)).toBe(before));
+    expect(q(".review-bar")).toBe(null);
+  });
+});

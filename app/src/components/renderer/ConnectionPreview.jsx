@@ -128,7 +128,9 @@ export function ConnectionPreview({
       <path
         d={path}
         className="connection-preview-path"
-        markerEnd={showsArrow ? `url(#${markerId("arrow", true)})` : undefined}
+        markerEnd={
+          showsArrow ? `url(#${markerId("arrow", "selected")})` : undefined
+        }
       />
       {outcome === "new" && (
         <g className="connection-preview-ghost">

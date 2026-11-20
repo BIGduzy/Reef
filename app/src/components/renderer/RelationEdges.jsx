@@ -2,8 +2,80 @@ import { BaseEdge, EdgeLabelRenderer, useReactFlow } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { RELATIONS } from "./relationStyles";
 import { routePath } from "../../domain/geometry/routePath";
+import { AcceptChangeButton } from "./AcceptChangeButton";
 import { useDoubleClick } from "./useDoubleClick";
 import { useReconnectDrag } from "./useReconnectDrag";
+
+/**
+ * Class name of a relation's line for a relation style
+ *
+ * @param {Object} style Relation style
+ * @returns {string}
+ */
+function lineClassName({ dashed, thick }) {
+  return [
+    "relation-edge",
+    dashed && "relation-dashed",
+    thick && "relation-thick",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Colour of a relation's marker: selected, added, removed, or the relation colour
+ *
+ * @param {Object} data Data of the edge
+ * @returns {string|undefined}
+ */
+function markerTone(data) {
+  if (data.selected) return "selected";
+  if (data.mark === "removed") return "removed";
+  if (data.mark) return "added";
+  return undefined;
+}
+
+/**
+ * How far the base version of a changed relation is drawn beside it, across the line's direction
+ *
+ * @param {Object[]} points Points of the relation's route
+ * @returns {{x: number, y: number}}
+ */
+function besideOffset(points) {
+  const BESIDE = 6;
+  const first = points[0];
+  const last = points.at(-1);
+  const length = Math.hypot(last.x - first.x, last.y - first.y) || 1;
+  return {
+    x: (-(last.y - first.y) / length) * BESIDE,
+    y: ((last.x - first.x) / length) * BESIDE,
+  };
+}
+
+/**
+ * Base version of a changed relation, drawn in red beside it with its own line and marker
+ *
+ * @param {Object} props
+ * @param {string} props.path SVG path of the relation
+ * @param {Object[]} props.points Points of the relation's route
+ * @param {string} props.relation Relation before the change
+ * @returns {JSX.Element}
+ */
+function RelationBefore({ path, points, relation }) {
+  const style = RELATIONS[relation] ?? {};
+  const offset = besideOffset(points);
+  return (
+    <path
+      d={path}
+      className={`${lineClassName(style)} relation-edge-before`}
+      transform={`translate(${offset.x} ${offset.y})`}
+      markerEnd={
+        style.marker ? `url(#${markerId(style.marker, "removed")})` : undefined
+      }
+      fill="none"
+    />
+  );
+}
 
 /**
  * Creates the edge component for a relation style
@@ -15,13 +87,7 @@ import { useReconnectDrag } from "./useReconnectDrag";
  * @returns {Function} Edge component
  */
 function relationEdge({ marker, dashed, thick }) {
-  const baseClassName = [
-    "relation-edge",
-    dashed && "relation-dashed",
-    thick && "relation-thick",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const baseClassName = lineClassName({ dashed, thick });
 
   return function RelationEdge({ id, source, target, data }) {
     const inputRef = useRef(null);
@@ -30,7 +96,7 @@ function relationEdge({ marker, dashed, thick }) {
       .filter(Boolean)
       .join(" ");
     const markerEnd = marker
-      ? `url(#${markerId(marker, data.selected)})`
+      ? `url(#${markerId(marker, markerTone(data))})`
       : undefined;
     // Where the label sits, or its placeholder in an editable diagram.
     const anchor = data.labelPos;
@@ -71,8 +137,20 @@ function relationEdge({ marker, dashed, thick }) {
 
     const path = routePath(data.points, data.curve);
 
+    const relationBefore = data.before?.relation;
+    const labelBefore = data.before ? (data.before.label ?? "") : undefined;
+    const hasNewLabel =
+      labelBefore !== undefined && labelBefore !== (data.label ?? "");
+
     return (
       <>
+        {relationBefore && relationBefore !== data.relation && (
+          <RelationBefore
+            path={path}
+            points={data.points}
+            relation={relationBefore}
+          />
+        )}
         <BaseEdge
           id={id}
           path={path}
@@ -120,23 +198,30 @@ function relationEdge({ marker, dashed, thick }) {
             />
           </EdgeLabelRenderer>
         ) : (
-          (data.label || data.editing) && (
+          (data.label || data.editing || hasNewLabel || data.accept) && (
             <EdgeLabelRenderer>
               <div
                 className={[
                   "relation-edge-label",
-                  !data.label && "relation-edge-label-empty",
+                  !data.label && data.editing && "relation-edge-label-empty",
                   data.entering && "relation-edge-label-entering",
+                  data.mark && `relation-edge-label-diff-${data.mark}`,
                 ]
                   .filter(Boolean)
                   .join(" ")}
                 style={{
                   ...labelStyle,
-                  pointerEvents: data.editing ? "all" : "none",
+                  pointerEvents: data.editing || data.accept ? "all" : "none",
                 }}
                 onClick={handleLabelClick}
               >
-                {data.label || "+ Label"}
+                {hasNewLabel && labelBefore && (
+                  <span className="relation-edge-label-before">
+                    {labelBefore}
+                  </span>
+                )}
+                {data.label || (data.editing ? "+ Label" : "")}
+                {data.accept && <AcceptChangeButton onAccept={data.accept} />}
               </div>
             </EdgeLabelRenderer>
           )
@@ -199,18 +284,21 @@ const MARKERS = [
  * Id of the SVG marker for a marker shape
  *
  * An SVG marker can't take its colour from the line using it, so each shape has a marker in the
- * relation colour and one in the selected colour.
+ * relation colour and one in each other colour a relation can have.
  *
  * @param {string} name Marker shape
- * @param {boolean} selected Whether the relation is selected
+ * @param {string} [tone] Colour of the marker, `selected`, `added` or `removed`, the relation colour without it
  * @returns {string}
  */
-export function markerId(name, selected) {
-  return selected ? `relation-${name}-selected` : `relation-${name}`;
+export function markerId(name, tone) {
+  return tone ? `relation-${name}-${tone}` : `relation-${name}`;
 }
 
+// Colours a marker can have besides the relation colour.
+const MARKER_TONES = [undefined, "selected", "added", "removed"];
+
 /**
- * SVG definitions of every relation marker, in the relation colour and the selected colour
+ * SVG definitions of every relation marker, in every colour a relation can have
  *
  * @returns {JSX.Element}
  */
@@ -219,10 +307,10 @@ export function RelationMarkers() {
     <svg className="relation-markers" aria-hidden="true">
       <defs>
         {MARKERS.flatMap(({ name, width, height, refX, refY, look, d }) =>
-          [false, true].map((selected) => (
+          MARKER_TONES.map((tone) => (
             <marker
-              key={markerId(name, selected)}
-              id={markerId(name, selected)}
+              key={markerId(name, tone)}
+              id={markerId(name, tone)}
               viewBox={`0 0 ${width} ${height}`}
               refX={refX}
               refY={refY}
@@ -233,8 +321,8 @@ export function RelationMarkers() {
             >
               <path
                 className={
-                  selected
-                    ? `relation-marker-${look} relation-marker-selected`
+                  tone
+                    ? `relation-marker-${look} relation-marker-${tone}`
                     : `relation-marker-${look}`
                 }
                 d={d}

@@ -43,7 +43,10 @@ export function StatusBar() {
 
   return (
     <footer className="statusbar">
-      <SyncStatus isSyncedWithDisk={isSyncedWithDisk(diagram)} />
+      <SyncStatus
+        isSyncedWithDisk={isSyncedWithDisk(diagram)}
+        isUnderReview={!!diagram.review}
+      />
       <span className="statusbar-sep">·</span>
       <Dropdown
         value={layoutEngine}

@@ -1,11 +1,4 @@
-import { NODE_TYPES } from "../flowchart/nodeTypes";
-
-// Mermaid brackets around the label of each node shape.
-const SHAPE_BRACKETS = {
-  [NODE_TYPES.Process]: ["[", "]"],
-  [NODE_TYPES.Decision]: ["{", "}"],
-  [NODE_TYPES.Terminator]: ["([", "])"],
-};
+import { bracketsOfNodeType } from "./mermaidShapes";
 
 // Mermaid arrow of each flowchart relation.
 const RELATION_ARROWS = {
@@ -30,8 +23,7 @@ function labelText(label) {
 }
 
 function serializeNode(node, indent) {
-  const [open, close] =
-    SHAPE_BRACKETS[node.shape] ?? SHAPE_BRACKETS[NODE_TYPES.Process];
+  const [open, close] = bracketsOfNodeType(node.type);
   const classSuffix = node.className ? `:::${node.className}` : "";
   return `${indent}${node.id}${open}${labelText(node.label)}${close}${classSuffix}`;
 }

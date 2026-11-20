@@ -1,6 +1,9 @@
 import { useDiagramStore } from "../../stores/diagramStore";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { Loading } from "../ui/Loading";
+import { IncomingChanges } from "../review/IncomingChanges";
+import { ReviewBar } from "../review/ReviewBar";
+import { ViewportSync } from "../renderer/viewportSync";
 import { FallbackStrategy } from "./FallbackStrategy";
 import { FlowchartClassStrategy } from "./FlowchartClassStrategy";
 
@@ -8,6 +11,34 @@ const editorRegistry = {
   Flowchart: FlowchartClassStrategy,
   Class: FlowchartClassStrategy,
 };
+
+/**
+ * Class name of the editor area around a diagram
+ *
+ * @param {Object} diagram Diagram that is shown
+ * @returns {string}
+ */
+function diagramViewClassName(diagram) {
+  if (diagram.status === "ready") return "editor-wrap editor-wrap-flow";
+  return "editor-wrap";
+}
+
+/**
+ * Diagram with its editor, or the spinner or error while it has no matched set
+ *
+ * @param {Object} props
+ * @param {Object} props.diagram Diagram to show
+ * @param {string} props.tabName Tab the diagram is open in
+ * @returns {JSX.Element}
+ */
+function DiagramView({ diagram, tabName }) {
+  if (diagram.status === "loading") return <Loading />;
+  if (diagram.status === "failed") return <ErrorBanner />;
+  // A diagram type with no registered strategy isn't supported and resolves to the read-only
+  // fallback, so every diagram still opens.
+  const Strategy = editorRegistry[diagram.type] ?? FallbackStrategy;
+  return <Strategy key={tabName} diagram={diagram} tabName={tabName} />;
+}
 
 export function Editor() {
   const activeTab = useDiagramStore((state) => state.activeTab);
@@ -42,29 +73,37 @@ export function Editor() {
     );
   }
 
-  if (diagram.status === "loading") {
+  // A diagram with changes made outside Reef to review shows the diagram on the left, where it can
+  // be edited, and the changes on the right. Both sides share one camera.
+  if (diagram.review) {
+    // The diagram is drawn on the layout of the changes, so the two line up.
+    const diff = diagram.review.diff;
+    const shown =
+      diff?.currentPositioned && diff.inputs.graph === diagram.graph
+        ? { ...diagram, positioned: diff.currentPositioned }
+        : diagram;
     return (
-      <main className="editor-wrap">
-        <Loading />
+      <main className="editor-wrap editor-wrap-flow editor-wrap-review">
+        <ReviewBar diagram={diagram} tabName={activeTab} />
+        <ViewportSync className="review-panes">
+          <section className="review-pane" aria-label="Diagram">
+            <DiagramView diagram={shown} tabName={activeTab} />
+          </section>
+          <section className="review-pane" aria-label="Changes">
+            <IncomingChanges
+              key={activeTab}
+              diagram={diagram}
+              tabName={activeTab}
+            />
+          </section>
+        </ViewportSync>
       </main>
     );
   }
-
-  if (diagram.status === "failed") {
-    return (
-      <main className="editor-wrap">
-        <ErrorBanner />
-      </main>
-    );
-  }
-
-  // A diagram type with no registered strategy isn't supported and resolves to the read-only
-  // fallback, so every diagram still opens.
-  const Strategy = editorRegistry[diagram.type] ?? FallbackStrategy;
 
   return (
-    <main className="editor-wrap editor-wrap-flow">
-      <Strategy key={activeTab} diagram={diagram} tabName={activeTab} />
+    <main className={diagramViewClassName(diagram)}>
+      <DiagramView diagram={diagram} tabName={activeTab} />
     </main>
   );
 }

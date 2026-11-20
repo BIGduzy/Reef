@@ -1,2 +1,6 @@
-export { NODE_TYPES, NODE_TYPE_BY_SHAPE, nodeTypeForShape } from "./nodeTypes";
+export {
+  flowchartNodeRole,
+  NODE_TYPES,
+  PICKABLE_NODE_TYPES,
+} from "./nodeTypes";
 export { nodeBehaviorFor } from "./nodeBehavior";

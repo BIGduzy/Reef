@@ -50,6 +50,7 @@ function unparsedDiagram(fields) {
     graph: null,
     positioned: null,
     error: null,
+    review: null,
     ...fields,
   };
 }
@@ -68,6 +69,19 @@ export const NEW_DIAGRAM_SOURCE = "flowchart TD\n    Start([Start])\n";
  */
 export function isSyncedWithDisk(diagram) {
   return !diagram.isSourcePending && diagram.text === diagram.diskText;
+}
+
+/**
+ * Whether the incoming side of a diagram's review can be accepted
+ *
+ * A deleted file can always be accepted. Changed text can be accepted once it has parsed.
+ *
+ * @param {Object} diagram Diagram with a review
+ * @returns {boolean}
+ */
+export function canAcceptReview(diagram) {
+  if (diagram.review?.removed) return true;
+  return diagram.review?.incoming?.source !== undefined;
 }
 
 /**
@@ -310,6 +324,97 @@ export const useDiagramStore = create((set) => ({
         ...withoutTab(state, path),
         diagrams,
         editingTab: state.editingTab === path ? null : state.editingTab,
+      };
+    }),
+
+  // Opens a review of a change made outside Reef. The diagram stays as it is, and the changed file
+  // becomes the incoming side once it's parsed. A diagram that already has a review keeps it.
+  startReview: (path) =>
+    set((state) => {
+      const diagram = state.diagrams[path];
+      if (!diagram || diagram.review) return {};
+      return {
+        diagrams: {
+          ...state.diagrams,
+          [path]: {
+            ...diagram,
+            review: { incoming: null, removed: false, diff: null },
+          },
+        },
+      };
+    }),
+
+  // Records the incoming side of a review: the changed file's text, and its matched set or error.
+  setReviewIncoming: (path, incoming) =>
+    set((state) => {
+      const diagram = state.diagrams[path];
+      if (!diagram?.review) return {};
+      return {
+        diagrams: {
+          ...state.diagrams,
+          [path]: { ...diagram, review: { ...diagram.review, incoming } },
+        },
+      };
+    }),
+
+  // Marks whether the file of a diagram under review was deleted outside Reef.
+  setReviewRemoved: (path, removed) =>
+    set((state) => {
+      const diagram = state.diagrams[path];
+      if (!diagram?.review) return {};
+      return {
+        diagrams: {
+          ...state.diagrams,
+          [path]: { ...diagram, review: { ...diagram.review, removed } },
+        },
+      };
+    }),
+
+  // Records the differences between the diagram and the incoming side of its review.
+  setReviewDiff: (path, diff) =>
+    set((state) => {
+      const diagram = state.diagrams[path];
+      if (!diagram?.review) return {};
+      return {
+        diagrams: {
+          ...state.diagrams,
+          [path]: { ...diagram, review: { ...diagram.review, diff } },
+        },
+      };
+    }),
+
+  // Makes the incoming side of a review the diagram, and closes the review.
+  acceptIncoming: (path) =>
+    set((state) => {
+      const diagram = state.diagrams[path];
+      const incoming = diagram?.review?.incoming;
+      if (!incoming || incoming.source === undefined) return {};
+      return {
+        diagrams: {
+          ...state.diagrams,
+          [path]: {
+            ...diagram,
+            text: incoming.text,
+            source: incoming.source,
+            type: incoming.type,
+            graph: incoming.graph,
+            positioned: incoming.positioned,
+            error: null,
+            status: "ready",
+            isSourcePending: false,
+            review: null,
+          },
+        },
+      };
+    }),
+
+  // Closes a review and keeps the diagram as it is.
+  closeReview: (path) =>
+    set((state) => {
+      const diagram = state.diagrams[path];
+      if (!diagram?.review) return {};
+      return {
+        diagrams: { ...state.diagrams, [path]: { ...diagram, review: null } },
       };
     }),
 

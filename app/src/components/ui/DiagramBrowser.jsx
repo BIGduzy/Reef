@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DIAGRAM_EXT, stripExt } from "../../stores/diagramStore";
 import { TrashIcon } from "./icons";
+import { ReviewMarker } from "./ReviewMarker";
 
 const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" });
 
@@ -47,7 +48,14 @@ const lastPart = (path) => path.slice(path.lastIndexOf("/") + 1);
  * @param {(path: string) => void} [props.onDelete] Called with the path when the user confirms deleting the diagram (if any)
  * @returns {JSX.Element}
  */
-function DiagramRow({ path, isOpen, isActive, onOpen, onDelete }) {
+function DiagramRow({
+  path,
+  isOpen,
+  isActive,
+  isUnderReview,
+  onOpen,
+  onDelete,
+}) {
   const [isConfirming, setConfirming] = useState(false);
   const name = stripExt(lastPart(path));
 
@@ -88,6 +96,7 @@ function DiagramRow({ path, isOpen, isActive, onOpen, onDelete }) {
         onClick={() => onOpen(path)}
       >
         {name}
+        {isUnderReview && <ReviewMarker />}
       </button>
       {onDelete && (
         <button
@@ -111,6 +120,7 @@ function DiagramRow({ path, isOpen, isActive, onOpen, onDelete }) {
  * @param {string} props.directory Directory to list
  * @param {string[]} props.paths Paths of every diagram
  * @param {string[]} props.openPaths Paths of the diagrams that are open in a tab
+ * @param {string[]} props.reviewPaths Paths of the diagrams with changes to review
  * @param {string} [props.activePath] Path of the active diagram (if any)
  * @param {(path: string) => void} props.onOpen Called with the path of the diagram the user picks
  * @param {(path: string) => void} [props.onDelete] Called with the path of the diagram the user deletes (if any)
@@ -120,6 +130,7 @@ function DirectoryList({
   directory,
   paths,
   openPaths,
+  reviewPaths,
   activePath,
   onOpen,
   onDelete,
@@ -148,12 +159,16 @@ function DirectoryList({
               {expanded.has(path) ? "▾" : "▸"}
             </span>
             {lastPart(path)}
+            {reviewPaths.some((p) => p.startsWith(`${path}/`)) && (
+              <ReviewMarker />
+            )}
           </button>
           {expanded.has(path) && (
             <DirectoryList
               directory={path}
               paths={paths}
               openPaths={openPaths}
+              reviewPaths={reviewPaths}
               activePath={activePath}
               onOpen={onOpen}
               onDelete={onDelete}
@@ -167,6 +182,7 @@ function DirectoryList({
             path={path}
             isOpen={openPaths.includes(path)}
             isActive={path === activePath}
+            isUnderReview={reviewPaths.includes(path)}
             onOpen={onOpen}
             onDelete={onDelete}
           />
@@ -180,7 +196,8 @@ function DirectoryList({
  * Dropdown with the subdirectories and diagrams of a directory
  *
  * Subdirectories open in place. Diagrams that aren't open in a tab are muted, and the active
- * diagram is marked. Picking a diagram opens it. When deleting is offered, each diagram has a
+ * diagram is marked. Diagrams with changes to review, and the directories they are in, get a
+ * marker. Picking a diagram opens it. When deleting is offered, each diagram has a
  * delete button that asks for confirmation first. Clicking outside the dropdown and the element
  * it opened from, or pressing Escape, closes it.
  *
@@ -188,6 +205,7 @@ function DirectoryList({
  * @param {string} props.directory Directory to list, empty for the working directory itself
  * @param {string[]} props.paths Paths of every diagram, relative to the working directory
  * @param {string[]} props.openPaths Paths of the diagrams that are open in a tab
+ * @param {string[]} [props.reviewPaths] Paths of the diagrams with changes to review
  * @param {string} [props.activePath] Path of the active diagram (if any)
  * @param {(path: string) => void} props.onOpen Called with the path of the diagram the user picks
  * @param {(path: string) => void} [props.onDelete] Called with the path of the diagram the user deletes (if any)
@@ -198,6 +216,7 @@ export function DiagramBrowser({
   directory,
   paths,
   openPaths,
+  reviewPaths = [],
   activePath,
   onOpen,
   onDelete,
@@ -226,6 +245,7 @@ export function DiagramBrowser({
       directory={directory}
       paths={paths}
       openPaths={openPaths}
+      reviewPaths={reviewPaths}
       activePath={activePath}
       onOpen={onOpen}
       onDelete={onDelete}

@@ -15,7 +15,7 @@ async function parse(source) {
     ([, id, label]) => ({
       id,
       label,
-      shape: "squareRect",
+      type: "Process",
       role: "Process",
       style: null,
       className: null,

@@ -1,10 +1,13 @@
 import { Handle, Position, useConnection } from "@xyflow/react";
 import { useEffect, useRef } from "react";
+import { NODE_TYPES } from "../../domain/flowchart";
+import { AcceptChangeButton } from "./AcceptChangeButton";
 import { useDoubleClick } from "./useDoubleClick";
 
+// How each node type is drawn, for the types not drawn as a box.
 const SHAPE_CLASSES = {
-  stadium: "graph-node-stadium",
-  diamond: "graph-node-diamond",
+  [NODE_TYPES.Terminator]: "graph-node-stadium",
+  [NODE_TYPES.Decision]: "graph-node-diamond",
 };
 
 /**
@@ -53,11 +56,12 @@ function handleClassName(editing, type, activeType, isOrigin) {
 /**
  * Node of a graph diagram with its label and connection handles
  *
- * Double-clicking the node renames it when the diagram is editable.
+ * Double-clicking the node renames it when the diagram is editable. A node that is a change in a
+ * diff can have a button that accepts the change.
  *
  * @param {Object} props
  * @param {string} props.id Id of the node
- * @param {Object} props.data Label, shape, style, rename state and editor callbacks of the node
+ * @param {Object} props.data Label, node type, style, rename state and editor callbacks of the node
  * @returns {JSX.Element}
  */
 export function GraphNode({ id, data }) {
@@ -93,7 +97,7 @@ export function GraphNode({ id, data }) {
     "graph-node",
     "nopan",
     data.core && "graph-node-core",
-    SHAPE_CLASSES[data.shape],
+    SHAPE_CLASSES[data.type],
     data.entering && "graph-node-entering",
   ]
     .filter(Boolean)
@@ -103,56 +107,133 @@ export function GraphNode({ id, data }) {
   const canConnectIncoming = !!data.editing && !!data.canConnectIncoming;
   const canConnectOutgoing = !!data.editing && !!data.canConnectOutgoing;
 
+  // The accept button sits outside the node itself, because a diamond's clip-path would hide it.
   return (
-    <div
-      className={className}
-      style={nodeStyle(data.style)}
-      onClick={handleNodeClick}
-    >
-      <Handle
-        type="target"
-        position={Position.Top}
-        className={handleClassName(
-          data.editing,
-          "target",
-          activeHandleType,
-          isOrigin,
-        )}
-        isConnectable={!!data.editing}
-        isConnectableStart={false}
-        isConnectableEnd={canConnectIncoming}
-      />
-      {renaming ? (
-        <input
-          ref={inputRef}
-          className="graph-node-label-input nodrag"
-          defaultValue={data.label}
-          autoFocus
-          onFocus={(event) => event.target.select()}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.target.blur();
-          }}
-          onBlur={(event) => {
-            data.commitRename(event.target.value);
-          }}
+    <>
+      {data.accept && (
+        <AcceptChangeButton
+          onAccept={data.accept}
+          className="diff-accept-node"
         />
-      ) : (
-        <span className="graph-node-label">{data.label}</span>
       )}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        className={handleClassName(
-          data.editing,
-          "source",
-          activeHandleType,
-          isOrigin,
+      <div
+        className={className}
+        style={nodeStyle(data.style)}
+        onClick={handleNodeClick}
+      >
+        <Handle
+          type="target"
+          position={Position.Top}
+          className={handleClassName(
+            data.editing,
+            "target",
+            activeHandleType,
+            isOrigin,
+          )}
+          isConnectable={!!data.editing}
+          isConnectableStart={false}
+          isConnectableEnd={canConnectIncoming}
+        />
+        {renaming ? (
+          <input
+            ref={inputRef}
+            className="graph-node-label-input nodrag"
+            defaultValue={data.label}
+            autoFocus
+            onFocus={(event) => event.target.select()}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.target.blur();
+            }}
+            onBlur={(event) => {
+              data.commitRename(event.target.value);
+            }}
+          />
+        ) : (
+          <span className="graph-node-label">{data.label}</span>
         )}
-        isConnectable={!!data.editing}
-        isConnectableStart={canConnectOutgoing}
-        isConnectableEnd={canConnectOutgoing}
-      />
+        <Handle
+          type="source"
+          position={Position.Bottom}
+          className={handleClassName(
+            data.editing,
+            "source",
+            activeHandleType,
+            isOrigin,
+          )}
+          isConnectable={!!data.editing}
+          isConnectableStart={canConnectOutgoing}
+          isConnectableEnd={canConnectOutgoing}
+        />
+      </div>
+    </>
+  );
+}
+
+/**
+ * Outline of the shape a node type is drawn as, as an SVG element that fills its box
+ *
+ * @param {Object} props
+ * @param {string} props.type Node type of the node
+ * @param {number} props.width Width of the node's box
+ * @param {number} props.height Height of the node's box
+ * @returns {JSX.Element}
+ */
+function ShapeOutline({ type, width, height }) {
+  const inset = 1.5;
+  const common = { className: "graph-node-before-shape", fill: "none" };
+  if (type === NODE_TYPES.Decision) {
+    const points = [
+      [width / 2, inset],
+      [width - inset, height / 2],
+      [width / 2, height - inset],
+      [inset, height / 2],
+    ];
+    return (
+      <polygon {...common} points={points.map((p) => p.join(",")).join(" ")} />
+    );
+  }
+  const radius = type === NODE_TYPES.Terminator ? height / 2 : 10;
+  return (
+    <rect
+      {...common}
+      x={inset}
+      y={inset}
+      width={width - 2 * inset}
+      height={height - 2 * inset}
+      rx={radius}
+    />
+  );
+}
+
+/**
+ * What changed about a node, drawn in red over the node
+ *
+ * A node type that changed is drawn as a dashed outline of the old type's shape, and a label that changed is
+ * shown struck through above the node.
+ *
+ * @param {Object} props
+ * @param {Object} props.data Label, node type and size of the base version, and what changed
+ * @returns {JSX.Element}
+ */
+export function NodeBefore({ data }) {
+  const { changed } = data;
+  return (
+    <div className="graph-node-before" aria-hidden="true">
+      {changed.label && (
+        <span className="graph-node-before-caption">
+          <span className="graph-node-label-before">{data.label}</span>
+        </span>
+      )}
+      {changed.type && (
+        <svg width={data.width} height={data.height}>
+          <ShapeOutline
+            type={data.type}
+            width={data.width}
+            height={data.height}
+          />
+        </svg>
+      )}
     </div>
   );
 }

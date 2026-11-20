@@ -11,20 +11,31 @@ import {
   canTakeEdge,
   withoutEdge,
 } from "../../editing/rules/canConnect";
+import { isOwnChange } from "../../domain/diff";
+import { NODE_TYPES } from "../../domain/flowchart";
 import { MIN_ZOOM } from "./viewport";
-import { drawnRoutes } from "../../domain/geometry/drawnGeometry";
+import { drawnRoutes, drawnSizes } from "../../domain/geometry/drawnGeometry";
 import { useLayoutTransition } from "./useLayoutTransition";
 import { Legend } from "../ui/Legend";
 import { ConnectionPreview } from "./ConnectionPreview";
 import { FitViewControl } from "./FitViewControl";
-import { GraphNode } from "./GraphNode";
+import { GraphNode, NodeBefore } from "./GraphNode";
 import { SubgraphBox } from "./SubgraphBox";
 import { RelationMarkers, relationEdgeTypes } from "./RelationEdges";
 import { useCreateRelation } from "./useCreateRelation";
 import { useInlineRename } from "./useInlineRename";
 import { useReconnectRelation } from "./useReconnectRelation";
+import { CameraFollower, useSharedCamera } from "./viewportSync";
 
-const nodeTypes = { graphNode: GraphNode, subgraph: SubgraphBox };
+const nodeTypes = {
+  graphNode: GraphNode,
+  nodeBefore: NodeBefore,
+  subgraph: SubgraphBox,
+};
+
+// How far the base version of a changed node sits up and to the left of the node, so its outline
+// stays visible next to the node's own.
+const BEFORE_OFFSET = 8;
 
 /**
  * Calls onLeave once the drag in progress has left the node it started from
@@ -43,6 +54,104 @@ function OriginLeaveWatcher({ onLeave }) {
     if (hasLeft) onLeave();
   }, [hasLeft, onLeave]);
   return null;
+}
+
+/**
+ * Class name that shows a node, edge or subgraph as added, removed or changed
+ *
+ * @param {string} [mark] Mark of the item (if any)
+ * @returns {string|undefined}
+ */
+function diffClassName(mark) {
+  return mark ? `diff-${mark}` : undefined;
+}
+
+/**
+ * Accepts one marked change of a diff (if it can be accepted on its own)
+ *
+ * An edge that comes or goes with one of its nodes is accepted with that node.
+ *
+ * @param {Object} [changes] Differences shown on the graph (if any)
+ * @param {string} kind Kind of the item, `node`, `edge` or `subgraph`
+ * @param {string} id Id of the item
+ * @returns {(() => void)|undefined}
+ */
+function acceptFor(changes, kind, id) {
+  if (!changes?.onAccept || !isOwnChange(changes, { kind, id }))
+    return undefined;
+  return () => changes.onAccept({ kind, id });
+}
+
+/**
+ * Graph without the nodes, edges and subgraphs a diff marks as removed
+ *
+ * Removed items are only shown, so edits and their rules work on the rest.
+ *
+ * @param {Object} graph Graph model that holds both versions of a diff
+ * @param {Object} [changes] Differences shown on the graph (if any)
+ * @returns {Object}
+ */
+function withoutRemoved(graph, changes) {
+  if (!changes) return graph;
+  const isKept = (marks) => (item) => marks.get(item.id) !== "removed";
+  return {
+    ...graph,
+    nodes: graph.nodes.filter(isKept(changes.marks.nodes)),
+    edges: graph.edges.filter(isKept(changes.marks.edges)),
+    subgraphs: (graph.subgraphs ?? []).filter(isKept(changes.marks.subgraphs)),
+  };
+}
+
+/**
+ * React Flow nodes for what changed about each changed node, drawn over the node
+ *
+ * A node type that changed is drawn as an outline of the base version, at its own size and centered on
+ * the node, moved up and to the left so it stays visible next to the node's own outline. A label
+ * that changed is shown above the node.
+ *
+ * @param {Object} graph Diagram's graph model
+ * @param {Map<string, Object>} layoutById Position and size of each node as drawn
+ * @param {Object} [changes] Differences shown on the graph (if any)
+ * @returns {Object[]}
+ */
+function beforeNodes(graph, layoutById, changes) {
+  if (!changes) return [];
+  return graph.nodes.flatMap((n) => {
+    const before = changes.before.nodes.get(n.id);
+    if (!before) return [];
+    const changed = changes.parts.nodes.get(n.id);
+    if (!changed.type && !changed.label) return [];
+    const box = layoutById.get(n.id);
+    // Only an outline of another node type needs its own size and room beside the node.
+    const { width, height } = changed.type
+      ? drawnSizes({ nodes: [before], edges: [] }).nodes.get(before.id)
+      : box;
+    const offset = changed.type ? BEFORE_OFFSET : 0;
+    return [
+      {
+        id: `before:${n.id}`,
+        type: "nodeBefore",
+        position: {
+          x: box.x + (box.width - width) / 2 - offset,
+          y: box.y + (box.height - height) / 2 - offset,
+        },
+        data: {
+          label: before.label,
+          type: before.type,
+          width,
+          height,
+          changed,
+        },
+        zIndex: 1,
+        selectable: false,
+        draggable: false,
+        connectable: false,
+        focusable: false,
+        style: { width, height, pointerEvents: "none" },
+        measured: { width, height },
+      },
+    ];
+  });
 }
 
 /**
@@ -65,9 +174,10 @@ function subgraphDepth(subgraphs, subgraph) {
  *
  * @param {Object} graph Diagram's graph model
  * @param {Object} drawnModel Positions of the subgraph boxes as drawn
+ * @param {Object} [changes] Differences shown on the graph (if any)
  * @returns {Object[]}
  */
-function subgraphNodes(graph, drawnModel) {
+function subgraphNodes(graph, drawnModel, changes) {
   const subgraphs = graph.subgraphs ?? [];
   const boxById = new Map((drawnModel.subgraphs ?? []).map((s) => [s.id, s]));
   return subgraphs
@@ -78,7 +188,12 @@ function subgraphNodes(graph, drawnModel) {
         id: subgraph.id,
         type: "subgraph",
         position: { x, y },
-        data: { label: subgraph.label },
+        className: diffClassName(changes?.marks.subgraphs.get(subgraph.id)),
+        data: {
+          label: subgraph.label,
+          labelBefore: changes?.before.subgraphs.get(subgraph.id)?.label,
+          accept: acceptFor(changes, "subgraph", subgraph.id),
+        },
         zIndex: subgraphDepth(subgraphs, subgraph) - 100,
         selectable: false,
         draggable: false,
@@ -93,7 +208,8 @@ function subgraphNodes(graph, drawnModel) {
 /**
  * Builds React Flow nodes and edges from the graph model and the drawn model
  *
- * Editor features and gesture state are passed to every node and edge as data.
+ * Editor features and gesture state are passed to every node and edge as data. With differences,
+ * each item gets its mark and each changed item its base version. Removed items can't be edited.
  *
  * @param {Object} graph Diagram's graph model
  * @param {Object} drawnModel Positions of the nodes and routes of the edges as drawn
@@ -103,6 +219,7 @@ function subgraphNodes(graph, drawnModel) {
  * @param {Object} rename Inline rename gesture
  * @param {string} [movingEdgeId] Edge whose end is being moved (if any)
  * @param {Object} reconnect Gesture for moving the end of a relation
+ * @param {Object} [changes] Differences shown on the graph (if any)
  * @returns {{nodes: Object[], edges: Object[]}}
  */
 function toFlow(
@@ -114,13 +231,19 @@ function toFlow(
   rename,
   movingEdgeId,
   reconnect,
+  changes,
 ) {
-  const capacityModel = withoutEdge(graph, movingEdgeId);
+  const capacityModel = withoutEdge(
+    withoutRemoved(graph, changes),
+    movingEdgeId,
+  );
   const layoutById = new Map(drawnModel.nodes.map((n) => [n.id, n]));
   const routeById = new Map(drawnModel.edges.map((e) => [e.id, e]));
 
   const nodes = graph.nodes.map((n) => {
     const { x, y, width, height } = layoutById.get(n.id);
+    const mark = changes?.marks.nodes.get(n.id);
+    const isRemoved = mark === "removed";
     // The selection ring goes on React Flow's node wrapper, because a diamond's clip-path hides
     // anything drawn around the node itself.
     return {
@@ -129,21 +252,22 @@ function toFlow(
       position: { x, y },
       className:
         [
-          n.shape === "diamond" && "graph-node-wrapper-diamond",
-          n.shape === "stadium" && "graph-node-wrapper-stadium",
+          n.type === NODE_TYPES.Decision && "graph-node-wrapper-diamond",
+          n.type === NODE_TYPES.Terminator && "graph-node-wrapper-stadium",
           open?.kind === "node" &&
             open.id === n.id &&
             "graph-node-wrapper-selected",
+          diffClassName(mark),
         ]
           .filter(Boolean)
           .join(" ") || undefined,
       data: {
         label: n.label,
         core: n.core,
-        shape: n.shape,
+        type: n.type,
         role: n.role,
         style: n.style,
-        editing,
+        editing: isRemoved ? undefined : editing,
         selected: open?.kind === "node" && open.id === n.id,
         // Rename state is kept outside the node, because React Flow remounts nodes when the
         // selection changes.
@@ -156,13 +280,15 @@ function toFlow(
         canConnectOutgoing: canTakeEdge(capacityModel, n.id, "outgoing"),
         canConnectIncoming: canTakeEdge(capacityModel, n.id, "incoming"),
         entering: entering.nodes.has(n.id),
+        accept: acceptFor(changes, "node", n.id),
       },
+      ...(isRemoved && { selectable: false, connectable: false }),
       // A diamond only fills part of its box, so its wrapper lets the pointer through to the
       // diamond itself. Clicks on the diamond still bubble up and select the node.
       style: {
         width,
         height,
-        ...(n.shape === "diamond" && { pointerEvents: "none" }),
+        ...(n.type === NODE_TYPES.Decision && { pointerEvents: "none" }),
       },
       // The nodes are rebuilt on every change. Without measured, React Flow hides a rebuilt node
       // until it measures it again, which drops fast clicks, breaks autoFocus and unmounts its
@@ -173,18 +299,23 @@ function toFlow(
 
   const edges = graph.edges.map((e) => {
     const route = routeById.get(e.id);
+    const mark = changes?.marks.edges.get(e.id);
     return {
       id: e.id,
       type: e.relation,
       source: e.source,
       target: e.target,
-      className: entering.edges.has(e.id) ? "relation-entering" : undefined,
+      className:
+        [entering.edges.has(e.id) && "relation-entering", diffClassName(mark)]
+          .filter(Boolean)
+          .join(" ") || undefined,
       data: {
         points: route.points,
         curve: drawnModel.edgeCurve,
         label: e.label,
+        relation: e.relation,
         labelPos: route.labelPos,
-        editing,
+        editing: mark === "removed" ? undefined : editing,
         selected: open?.kind === "edge" && open.id === e.id,
         labelEditing: isRenaming(rename.current, "edge", e.id),
         startRename: () =>
@@ -193,18 +324,31 @@ function toFlow(
         moving: e.id === movingEdgeId,
         reconnect,
         entering: entering.edges.has(e.id),
+        mark,
+        before: changes?.before.edges.get(e.id),
+        accept: acceptFor(changes, "edge", e.id),
       },
+      ...(mark === "removed" && { selectable: false }),
     };
   });
 
-  return { nodes: [...subgraphNodes(graph, drawnModel), ...nodes], edges };
+  return {
+    nodes: [
+      ...subgraphNodes(graph, drawnModel, changes),
+      ...beforeNodes(graph, layoutById, changes),
+      ...nodes,
+    ],
+    edges,
+  };
 }
 
 /**
  * View of a graph diagram with editor features (if any)
  *
  * Each inspector is rendered once and moved to the selected node or edge, so it slides there
- * instead of popping in.
+ * instead of popping in. Differences (if any) are drawn on the graph: added items in green, removed
+ * items in red, and a changed item in green with its base version in red. Removed items can't be
+ * edited.
  *
  * @param {Object} props
  * @param {Object} props.graph Diagram's graph model
@@ -213,14 +357,27 @@ function toFlow(
  * @param {(command: Object) => void} props.editing.apply Applies an edit command to the diagram
  * @param {Function} props.editing.NodeInspector Inspector shown for a selected node
  * @param {Function} props.editing.EdgeInspector Inspector shown for a selected edge
+ * @param {Object} [props.changes] Differences to draw on the graph (if any)
+ * @param {Object} props.changes.graph Graph the differences were made on, the same as props.graph
+ * @param {Object} props.changes.marks Mark of each added, removed or changed node, edge and subgraph by id
+ * @param {Object} props.changes.before Base version of each changed node, edge, subgraph and class
+ * @param {Object} props.changes.parts What differs about each changed node by id
+ * @param {(change: Object) => void} [props.changes.onAccept] Accepts one change, as `{ kind, id }` (if changes can be accepted)
  * @returns {JSX.Element}
  */
-export function GraphView({ graph, positioned, editing }) {
+export function GraphView({ graph, positioned, editing, changes }) {
   const [open, setOpen] = useState(null); // Selected node or edge as { kind, id }, or null.
+  // Camera, shared with the other views of a review (if any).
+  const camera = useSharedCamera();
   // Gestures for renaming a label, moving the end of a relation and dragging out a new relation.
   const rename = useInlineRename(editing?.apply);
-  const reconnect = useReconnectRelation(graph, editing?.apply);
-  const create = useCreateRelation(graph, editing?.apply);
+  // Graph the edits and their rules work on.
+  const editedGraph = useMemo(
+    () => withoutRemoved(graph, changes),
+    [graph, changes],
+  );
+  const reconnect = useReconnectRelation(editedGraph, editing?.apply);
+  const create = useCreateRelation(editedGraph, editing?.apply);
   const movingEdgeId = reconnect.movingEdgeId;
 
   // The view moves to each new layout instead of jumping to it.
@@ -241,6 +398,7 @@ export function GraphView({ graph, positioned, editing }) {
         rename,
         movingEdgeId,
         reconnect,
+        changes,
       ),
     [
       graph,
@@ -251,28 +409,33 @@ export function GraphView({ graph, positioned, editing }) {
       rename,
       movingEdgeId,
       reconnect,
+      changes,
     ],
   );
-  const classDefs = graph.classDefs ?? [];
+  const classDefs = editedGraph.classDefs ?? [];
 
   const openNode =
-    open?.kind === "node" ? graph.nodes.find((n) => n.id === open.id) : null;
+    open?.kind === "node"
+      ? editedGraph.nodes.find((n) => n.id === open.id)
+      : null;
   const openEdge =
-    open?.kind === "edge" ? graph.edges.find((e) => e.id === open.id) : null;
+    open?.kind === "edge"
+      ? editedGraph.edges.find((e) => e.id === open.id)
+      : null;
   const openEdgeRoute =
     openEdge && shownModel.edges.find((e) => e.id === open.id);
   const openEdgeAnchor = openEdgeRoute?.labelPos;
 
   const isValidConnection = useCallback(
     (connection) =>
-      canConnect(graph, connection.source, connection.target, {
+      canConnect(editedGraph, connection.source, connection.target, {
         movingEdgeId:
           reconnect.gesture.current.state === "moving"
             ? reconnect.gesture.current.edge
             : null,
         hasLeftOrigin: hasLeftOrigin(create.gesture.current),
       }),
-    [graph, reconnect.gesture, create.gesture],
+    [editedGraph, reconnect.gesture, create.gesture],
   );
   const onConnectStart = useCallback(
     (_, params) => create.send({ type: "start", nodeId: params?.nodeId }),
@@ -312,7 +475,7 @@ export function GraphView({ graph, positioned, editing }) {
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={relationEdgeTypes}
-      fitView
+      {...camera.flowProps}
       minZoom={MIN_ZOOM}
       nodesDraggable={false}
       nodesConnectable={!!editing}
@@ -343,10 +506,15 @@ export function GraphView({ graph, positioned, editing }) {
       proOptions={{ hideAttribution: true }}
     >
       <RelationMarkers />
+      <CameraFollower viewId={camera.viewId} />
       <OriginLeaveWatcher onLeave={onLeaveOrigin} />
       <Background gap={22} />
       <Panel position="bottom-left" className="canvas-controls">
-        <Legend classDefs={classDefs} onEdit={editing?.apply} />
+        <Legend
+          classDefs={changes ? (graph.classDefs ?? []) : classDefs}
+          onEdit={editing?.apply}
+          changes={changes}
+        />
         <FitViewControl />
       </Panel>
       {editing && (
@@ -355,8 +523,8 @@ export function GraphView({ graph, positioned, editing }) {
           isVisible={!!openNode}
           classDefs={classDefs}
           currentClassName={openNode?.className ?? null}
-          onSetShape={(shape) =>
-            editing.apply({ kind: "setNodeShape", node: open.id, shape })
+          onSetType={(type) =>
+            editing.apply({ kind: "setNodeType", node: open.id, type })
           }
           onSetClass={(className) =>
             editing.apply({ kind: "setNodeClass", node: open.id, className })

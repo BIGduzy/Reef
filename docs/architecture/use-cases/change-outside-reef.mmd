@@ -24,17 +24,18 @@ sequenceDiagram
     projectApi->>projectApi: ignore text Reef already knows, such as its own write
     projectApi->>applyFileChange: the change, as a server-sent event
     alt a changed or added file
-        applyFileChange->>diagramStore: what the file holds, and a new file loaded without a tab
+        applyFileChange->>diagramStore: what the file holds, a review for a loaded diagram, or a new file loaded without a tab
         applyFileChange->>applySource: the file's text
         Note over applySource: editSource pipeline, see flows/editSource.mmd
         applySource->>diagramStore: matched set, or error
         diagramStore-->>Editor: the diagram redrawn, or the last good one with the error
     else a deleted file
-        applyFileChange->>diagramStore: remove the diagram and its tab
+        applyFileChange->>diagramStore: a review where everything is removed
     end
-%% Text that doesn't parse keeps the last good diagram (D4). The newest write wins (D3), also over
-%% text the user changed in Reef but that isn't saved yet. The working directory is only watched
-%% while the app listens.
+%% A change to a loaded diagram opens a review, see review-outside-change.mmd. Text that doesn't
+%% parse keeps the last good diagram (D4). The newest write wins (D3), also over text the user
+%% changed in Reef but that isn't saved yet. The working directory is only watched while the app
+%% listens.
 %% Entry points: `startFileWatch()` and `applyFileChange(change)` in `app/src/pipeline/fileWatch.js`,
 %% started from `app/src/main.jsx`. Server: `watchDiagramFiles` in `app/server/watchDiagramFiles.js`
 %% and the `/api/changes` stream in `app/server/projectApi.js`.

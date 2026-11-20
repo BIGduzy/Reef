@@ -16,18 +16,23 @@
     "check:architecture": "depcruise src --config .dependency-cruiser.cjs && vitest run src/architecture src/pipeline src/editing src/domain"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
     "@dagrejs/dagre": "3.1.1",
+    "@lezer/highlight": "^1.2.5",
     "@mermaid-js/parser": "^2.0.1",
     "@parcel/watcher": "^2.6.0",
     "@xyflow/react": "^12.12.0",
     "@xyflow/system": "0.0.83",
     "d3-shape": "^3.2.0",
+    "diff": "^9.0.0",
     "express": "^5.3.0",
     "fast-glob": "^3.3.3",
     "mermaid": "12.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-syntax-highlighter": "^16.1.2",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

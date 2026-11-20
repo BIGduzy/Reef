@@ -1,3 +1,9 @@
+import { flowchartNodeRole } from "../flowchart/nodeTypes";
+import { nodeTypeOfShape } from "./mermaidShapes";
+
+// Node type of every node of a class diagram.
+const CLASS_NODE_TYPE = "Class";
+
 // Diagram type of each Mermaid diagram id.
 const TYPE_LABELS = {
   "flowchart-v2": "Flowchart",
@@ -132,24 +138,6 @@ function className(node) {
 }
 
 /**
- * Role of a flowchart node (Start, Process, Decision or End)
- *
- * Start and End share the stadium shape. A stadium with an incoming edge is an End, any other
- * stadium is a Start.
- *
- * @param {string} nodeId Id of the node
- * @param {string} shape Mermaid shape of the node
- * @param {Object[]} graphEdges Edges of the graph model
- * @returns {string}
- */
-function flowchartNodeRole(nodeId, shape, graphEdges) {
-  if (shape === "diamond") return "Decision";
-  if (shape !== "stadium") return "Process";
-  const hasIncoming = graphEdges.some((e) => e.target === nodeId);
-  return hasIncoming ? "End" : "Start";
-}
-
-/**
  * Label text with Mermaid's line breaks as newlines
  *
  * @param {string} [label] Label as Mermaid returns it (if any)
@@ -188,17 +176,22 @@ function extractGraphModel(mermaidType, db) {
   return {
     nodes: nodes
       .filter((node) => !node.isGroup)
-      .map((node) => ({
-        id: node.id,
-        label: plainLabel(node.label) ?? node.id,
-        shape: node.shape,
-        role: isFlowchart
-          ? flowchartNodeRole(node.id, node.shape, graphEdges)
-          : null,
-        style: parseNodeStyle(node),
-        className: className(node),
-        parent: node.parentId ?? null,
-      })),
+      .map((node) => {
+        const type = isFlowchart
+          ? nodeTypeOfShape(node.shape)
+          : CLASS_NODE_TYPE;
+        return {
+          id: node.id,
+          label: plainLabel(node.label) ?? node.id,
+          type,
+          role: isFlowchart
+            ? flowchartNodeRole(node.id, type, graphEdges)
+            : null,
+          style: parseNodeStyle(node),
+          className: className(node),
+          parent: node.parentId ?? null,
+        };
+      }),
     subgraphs: nodes
       .filter((node) => node.isGroup)
       .map((group) => ({

@@ -10,6 +10,7 @@ import {
   useDiagramStore,
   stripExt,
 } from "../../stores/diagramStore";
+import { ReviewMarker } from "./ReviewMarker";
 
 // Transparent image used as the drag image, so the browser doesn't show a copy of the tab while
 // the user drags it.
@@ -37,6 +38,11 @@ export function TabBar() {
     fileNames.filter((fileName, i) => fileNames.indexOf(fileName) !== i),
   );
   const activeTab = useDiagramStore((state) => state.activeTab);
+  const reviewTabs = useDiagramStore(
+    useShallow((state) =>
+      state.tabs.filter((tab) => state.diagrams[tab]?.review),
+    ),
+  );
   const unsavedTabs = useDiagramStore(
     useShallow((state) =>
       state.tabs.filter(
@@ -113,7 +119,8 @@ export function TabBar() {
               sendDrag({ type: "dragEnter", tab: name });
             }}
           >
-            {unsavedTabs.includes(name) && (
+            {reviewTabs.includes(name) && <ReviewMarker />}
+            {!reviewTabs.includes(name) && unsavedTabs.includes(name) && (
               <span className="tab-dot" title="Unsaved changes"></span>
             )}
             <span className="tab-name" onDoubleClick={() => startRename(name)}>

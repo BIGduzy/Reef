@@ -1,3 +1,4 @@
+import { takeChange } from "../domain/diff";
 import { NODE_TYPES } from "../domain/flowchart/nodeTypes";
 
 /**
@@ -85,10 +86,13 @@ const mapEdges = (graph, id, change) =>
  */
 export function applyEditToGraph(graph, command) {
   switch (command.kind) {
-    case "setNodeShape":
+    case "takeChange":
+      return takeChange(graph, command.incoming, command.change);
+
+    case "setNodeType":
       return {
         ...graph,
-        nodes: mapNodes(graph, command.node, { shape: command.shape }),
+        nodes: mapNodes(graph, command.node, { type: command.type }),
       };
 
     case "setNodeLabel":
@@ -124,7 +128,7 @@ export function applyEditToGraph(graph, command) {
           {
             id,
             label: "New step",
-            shape: NODE_TYPES.Process,
+            type: NODE_TYPES.Process,
             style: null,
             className: null,
             ...(sourceParent && { parent: sourceParent }),

@@ -10,3 +10,9 @@ export { startDiskSync, whenWritten } from "./diskSync";
 export { applyFileChange, startFileWatch } from "./fileWatch";
 export { serverFiles, projectFiles, setProjectFiles } from "./projectFiles";
 export { applyGraphEdit } from "./applyGraphEdit";
+export {
+  acceptChange,
+  acceptReview,
+  rejectReview,
+  startReviewDiff,
+} from "./review";

@@ -43,7 +43,7 @@ const edge = (start, end, extra = {}) => ({
 });
 
 describe("reading a flowchart", () => {
-  it("gives each node its role: diamonds decide, stadiums start or end by their relations, the rest are steps", async () => {
+  it("gives each node its role: decisions decide, terminators start or end by their relations, the rest are steps", async () => {
     const diagram = flowchartDiagram({
       nodes: [
         node("Start", "stadium"),
@@ -63,6 +63,15 @@ describe("reading a flowchart", () => {
       mermaidReturning(diagram),
     );
     expect({ type, error }).toEqual({ type: "Flowchart", error: null });
+    expect(
+      Object.fromEntries(graphModel.nodes.map((n) => [n.id, n.type])),
+    ).toEqual({
+      Start: "Terminator",
+      Step: "Process",
+      Check: "Decision",
+      Done: "Terminator",
+      Alone: "Terminator",
+    });
     expect(
       Object.fromEntries(graphModel.nodes.map((n) => [n.id, n.role])),
     ).toEqual({

@@ -1,4 +1,5 @@
 // Tests for editing the source text in the app.
+import { EditorView } from "@codemirror/view";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,9 +17,13 @@ const TAB = "text.mmd";
 const SOURCE = "flowchart TD\n    A[Alpha] --> B[Beta]\n";
 
 let app;
-const textarea = () => app.container.querySelector(".source-editor-input");
-const highlighted = () =>
-  app.container.querySelector(".source-editor-highlight").textContent;
+const editorView = () =>
+  EditorView.findFromDOM(
+    app.container.querySelector(".source-editor .cm-editor"),
+  );
+const panelText = () => editorView().state.doc.toString();
+const shownText = () =>
+  app.container.querySelector(".source-editor .cm-content").textContent;
 const tabButton = (label) =>
   [...app.container.querySelectorAll(".tab")].find(
     (t) => t.querySelector(".tab-name")?.textContent === label,
@@ -28,7 +33,15 @@ const nodeLabels = () =>
     .map((l) => l.textContent)
     .sort();
 
-const type = (value) => fireEvent.change(textarea(), { target: { value } });
+// Replaces the panel's text the way typing does.
+const type = (value) =>
+  act(() => {
+    const view = editorView();
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      userEvent: "input",
+    });
+  });
 const clickTab = (label) => fireEvent.click(tabButton(label));
 
 beforeEach(async () => {
@@ -45,17 +58,17 @@ afterEach(() => {
 describe("typing and committing", () => {
   it("typed text shows in the panel and its highlighting at once", () => {
     type("flowchart TD\n    A[Alpha] --> C[Gamma]\n");
-    expect(textarea().value).toBe("flowchart TD\n    A[Alpha] --> C[Gamma]\n");
-    expect(highlighted()).toContain("C[Gamma]");
+    expect(panelText()).toBe("flowchart TD\n    A[Alpha] --> C[Gamma]\n");
+    expect(shownText()).toContain("C[Gamma]");
   });
 
   it("Tab inserts four spaces at the caret", () => {
-    const el = textarea();
-    el.selectionStart = el.selectionEnd = "flowchart TD\n".length;
-    fireEvent.keyDown(el, { key: "Tab" });
-    expect(textarea().value).toBe(
-      "flowchart TD\n        A[Alpha] --> B[Beta]\n",
+    const view = editorView();
+    act(() =>
+      view.dispatch({ selection: { anchor: "flowchart TD\n".length } }),
     );
+    fireEvent.keyDown(view.contentDOM, { key: "Tab" });
+    expect(panelText()).toBe("flowchart TD\n        A[Alpha] --> B[Beta]\n");
   });
 
   it("commits 300 ms after the last keystroke; the unsaved dot shows until the text is saved", async () => {
@@ -111,7 +124,7 @@ describe("typing and committing", () => {
   it("switching tabs commits a pending edit for the tab left and loads the other source", async () => {
     type("flowchart TD\n    A[Alpha] --> Z[Zeta]\n");
     clickTab("pie");
-    expect(textarea().value).toBe(
+    expect(panelText()).toBe(
       useDiagramStore.getState().diagrams["pie.mmd"].source,
     );
     await waitFor(() =>
@@ -148,7 +161,7 @@ describe("text that does not parse", () => {
     );
     clickTab("pie");
     clickTab("text");
-    expect(textarea().value).toBe("flowchart TD\n    A[Alpha] -->\n");
+    expect(panelText()).toBe("flowchart TD\n    A[Alpha] -->\n");
   });
 
   it("fixing the text clears the error and redraws", async () => {
@@ -169,13 +182,13 @@ describe("text that does not parse", () => {
 describe("changes made elsewhere", () => {
   it("a visual edit replaces the panel text when nothing is pending", async () => {
     await applyEdit(TAB, { kind: "setNodeLabel", node: "B", label: "Bravo" });
-    await waitFor(() => expect(textarea().value).toContain("B[Bravo]"));
+    await waitFor(() => expect(panelText()).toContain("B[Bravo]"));
   });
 
   it("a visual edit while text is pending is overwritten by the typed text when the debounce fires", async () => {
     type("flowchart TD\n    A[Alpha] --> B[Typed]\n");
     await applyEdit(TAB, { kind: "setNodeLabel", node: "A", label: "Visual" });
-    expect(textarea().value).toBe("flowchart TD\n    A[Alpha] --> B[Typed]\n");
+    expect(panelText()).toBe("flowchart TD\n    A[Alpha] --> B[Typed]\n");
     await settle(350);
     await waitFor(() =>
       expect(

@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { PrismLight as SyntaxHighlighter } from "react-syntax-highlighter";
-import mermaid from "react-syntax-highlighter/dist/esm/languages/prism/mermaid";
-import { mermaidEditorTheme } from "./mermaidEditorTheme";
 import { applySource } from "../../pipeline/applySource";
 import { useDiagramStore } from "../../stores/diagramStore";
 import { useConfigStore } from "../../stores/configStore";
+import { SourceEditor } from "./SourceEditor";
 
-const INDENT = "    ";
 const COMMIT_DEBOUNCE_MS = 300;
 // Extra width added to the measured text width, so a vertical scrollbar never causes a
 // horizontal one.
 const SCROLLBAR_ALLOWANCE = 18;
-
-SyntaxHighlighter.registerLanguage("mermaid", mermaid);
 
 // Icon and title of the panel toggle for each panel mode, showing the mode a click switches to.
 const TOGGLE_BY_MODE = {
@@ -36,8 +31,10 @@ function panelClassName(mode) {
 /**
  * Panel with the Mermaid source of the active diagram
  *
- * Highlights the source and shows line numbers. Edits are committed after a short pause. The
- * panel can be closed, shown at a fixed width or fitted to its longest line.
+ * Highlights the source and shows line numbers. Edits are committed after a short pause. A diagram
+ * with changes made outside Reef to review shows the changed file's lines inline in its source,
+ * which stays editable, each block with a button that takes it into the source.
+ * The panel can be closed, shown at a fixed width or fitted to its longest line.
  *
  * @returns {JSX.Element}
  */
@@ -49,10 +46,15 @@ export function SourcePanel() {
   const source = useDiagramStore(
     (state) => state.diagrams[state.activeTab]?.text,
   );
+  // Text of the changed file under review (if any), empty for a deleted file.
+  const incoming = useDiagramStore((state) => {
+    const review = state.diagrams[state.activeTab]?.review;
+    if (!review) return null;
+    if (review.removed) return "";
+    return review.incoming?.text ?? null;
+  });
   const setSourcePending = useDiagramStore((state) => state.setSourcePending);
-  const highlightRef = useRef(null);
-  const gutterRef = useRef(null);
-  const textareaRef = useRef(null);
+  const panelRef = useRef(null);
   // Off-screen copy of the text, to measure its full width.
   const measureRef = useRef(null);
   // Edit that isn't committed yet (if any), as { tab, value, timer }.
@@ -63,7 +65,6 @@ export function SourcePanel() {
   const fitWidth = mode === "fit";
 
   const [text, setText] = useState(source ?? "");
-  const [editorWidth, setEditorWidth] = useState(null);
   const [panelWidth, setPanelWidth] = useState(null);
 
   // Fit mode sizes the panel to its longest line. The width is measured on the off-screen copy,
@@ -71,9 +72,9 @@ export function SourcePanel() {
   useEffect(() => {
     if (!fitWidth) return;
     const width = (measureRef.current?.scrollWidth ?? 0) + SCROLLBAR_ALLOWANCE;
-    setEditorWidth(width);
-    setPanelWidth(width + (gutterRef.current?.offsetWidth ?? 0));
-  }, [fitWidth, text]);
+    const gutters = panelRef.current?.querySelector(".cm-gutters");
+    setPanelWidth(width + (gutters?.offsetWidth ?? 0));
+  }, [fitWidth, text, incoming]);
 
   // Loads the source of the newly active tab and commits the pending edit (if any) of the tab
   // that was left. It only depends on activeTab, so the panel's own commits don't reset the text.
@@ -101,8 +102,6 @@ export function SourcePanel() {
     return <aside className={panelClassName(mode)}></aside>;
   }
 
-  const lineCount = text.split("\n").length;
-
   // Shows the edit right away and commits it after a short pause, so quick keystrokes become one
   // commit.
   const applyEdit = (value) => {
@@ -118,68 +117,18 @@ export function SourcePanel() {
     pendingRef.current = { tab: activeTab, value, timer };
   };
 
-  const syncScroll = (event) => {
-    const { scrollTop, scrollLeft } = event.target;
-    if (highlightRef.current) {
-      highlightRef.current.scrollTop = scrollTop;
-      highlightRef.current.scrollLeft = scrollLeft;
-    }
-    if (gutterRef.current) {
-      gutterRef.current.scrollTop = scrollTop;
-    }
-  };
-
-  const handleKeyDown = (event) => {
-    if (event.key !== "Tab") return;
-    event.preventDefault();
-
-    const el = event.target;
-    const { selectionStart, selectionEnd, value } = el;
-    const next = `${value.slice(0, selectionStart)}${INDENT}${value.slice(selectionEnd)}`;
-    applyEdit(next);
-
-    const caret = selectionStart + INDENT.length;
-    requestAnimationFrame(() => {
-      el.selectionStart = el.selectionEnd = caret;
-    });
-  };
-
-  const editorStyle =
-    fitWidth && editorWidth
-      ? { flex: "none", width: `${editorWidth}px` }
-      : undefined;
   const panelStyle =
     fitWidth && panelWidth ? { width: `${panelWidth}px` } : undefined;
   const toggle = TOGGLE_BY_MODE[mode];
 
   return (
-    <aside className={panelClassName(mode)} style={panelStyle}>
-      <div className="source-gutter" ref={gutterRef} aria-hidden="true">
-        {Array.from({ length: lineCount }, (_, i) => (
-          <div key={i}>{i + 1}</div>
-        ))}
-      </div>
-      <div className="source-editor" style={editorStyle}>
-        <div className="source-editor-highlight" ref={highlightRef}>
-          <SyntaxHighlighter
-            language="mermaid"
-            style={mermaidEditorTheme}
-            customStyle={{ margin: 0, padding: 0, background: "transparent" }}
-            codeTagProps={{ style: { fontFamily: "inherit" } }}
-          >
-            {text}
-          </SyntaxHighlighter>
-        </div>
-        <textarea
-          ref={textareaRef}
-          className="source-editor-input"
-          value={text}
-          spellCheck={false}
-          onScroll={syncScroll}
-          onKeyDown={handleKeyDown}
-          onChange={(event) => applyEdit(event.target.value)}
-        />
-      </div>
+    <aside className={panelClassName(mode)} style={panelStyle} ref={panelRef}>
+      <SourceEditor
+        key={activeTab}
+        value={text}
+        onChange={applyEdit}
+        incoming={incoming}
+      />
       <pre className="source-measure" ref={measureRef} aria-hidden="true">
         {text}
       </pre>

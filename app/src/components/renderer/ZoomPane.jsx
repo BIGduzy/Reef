@@ -3,6 +3,7 @@ import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
 import { MIN_ZOOM } from "./viewport";
 import { FitViewPanel } from "./FitViewControl";
+import { CameraFollower, useSharedCamera } from "./viewportSync";
 
 const DEFAULT_SIZE = { width: 800, height: 600 };
 
@@ -41,11 +42,14 @@ const nodeTypes = { content: ContentNode };
 /**
  * View of pre-rendered SVG markup that can be panned and zoomed
  *
+ * Shares its camera with the other views of a review (if any).
+ *
  * @param {Object} props
  * @param {string} props.html SVG markup to show
  * @returns {JSX.Element}
  */
 export function ZoomPane({ html }) {
+  const camera = useSharedCamera();
   const nodes = useMemo(() => {
     const { width, height } = readSvgSize(html);
     return [
@@ -63,13 +67,14 @@ export function ZoomPane({ html }) {
     <ReactFlow
       nodes={nodes}
       nodeTypes={nodeTypes}
-      fitView
+      {...camera.flowProps}
       minZoom={MIN_ZOOM}
       nodesDraggable={false}
       nodesConnectable={false}
       elementsSelectable={false}
       proOptions={{ hideAttribution: true }}
     >
+      <CameraFollower viewId={camera.viewId} />
       <FitViewPanel />
     </ReactFlow>
   );

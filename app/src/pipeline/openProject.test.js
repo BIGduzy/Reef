@@ -13,7 +13,7 @@ const graphOf = (...ids) => ({
   nodes: ids.map((id) => ({
     id,
     label: id,
-    shape: "squareRect",
+    type: "Process",
     role: "Process",
     style: null,
     className: null,

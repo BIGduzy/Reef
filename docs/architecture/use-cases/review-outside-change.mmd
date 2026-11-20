@@ -1,0 +1,59 @@
+---
+title: Review a change made outside Reef
+---
+%% What happens when the user accepts or rejects a change an agent made to a diagram file?
+sequenceDiagram
+    actor Agent
+    actor User
+    box rgb(30,64,110)  Pipeline
+        participant applyFileChange
+        participant review
+        participant diskSync
+    end
+    box rgb(70,40,110)  Stores
+        participant diagramStore@{ "type": "database" }
+    end
+    box rgb(15,80,60)   Components
+        participant Editor
+        participant SourcePanel
+    end
+
+    Agent->>applyFileChange: changes or deletes a .mmd file
+    applyFileChange->>diagramStore: open a review, the diagram stays as it is
+    applyFileChange->>diagramStore: the changed text, parsed and laid out, as the incoming side
+    diagramStore-->>review: the diagram or the incoming side changed
+    review->>diagramStore: the changes, laid out as one graph with the diagram
+    diagramStore-->>Editor: left the diagram, editable, right the changes with a ✓ each, one camera
+    diagramStore-->>SourcePanel: the diagram's text, editable, with the changed file's lines inline and a ✓ per block
+    opt the user edits the diagram on the left
+        User->>diagramStore: the edit, the changes on the right follow
+        Note over diskSync: nothing is written during a review
+    end
+    opt the user accepts one change
+        User->>review: ✓ on a change on the canvas
+        review->>diagramStore: the change taken into the diagram
+        User->>SourcePanel: ✓ on a change in the text
+        SourcePanel->>diagramStore: the changed lines taken into the diagram's text
+        Note over review: once the diagram matches, the changed file is taken as it is
+    end
+    alt accept all
+        User->>review: accept all
+        review->>diagramStore: the changed file becomes the diagram, or a deleted diagram is removed
+    else reject all
+        User->>review: reject all
+        review->>diagramStore: close the review, the diagram stays
+        diskSync->>diskSync: write the diagram, which also brings back a deleted file
+    end
+%% A later change from the agent replaces the incoming side, and a change to the text the diagram
+%% already has closes the review, as does editing the diagram's text into the changed file's text. Changed text that doesn't parse shows its error and can't be
+%% accepted. A new file is loaded without a review.
+%% Entry points: `acceptChange(path, change)`, `acceptReview(path)`, `rejectReview(path)` and
+%% `startReviewDiff()` in `app/src/pipeline/review.js`, `applyFileChange(change)` in
+%% `app/src/pipeline/fileWatch.js`. One change is taken by `takeChange` in
+%% `app/src/domain/diff/takeChange.js`, as the `takeChange` edit command.
+%% Views: `ReviewBar` and `IncomingChanges` in `app/src/components/review/`, sharing one camera
+%% through `ViewportSync` and `useSharedCamera` in `app/src/components/renderer/viewportSync.jsx`,
+%% for graph views and read-only views alike. Text: `SourceEditor`
+%% in `app/src/components/ui/SourceEditor.jsx`, with the inline diff from `inlineDiff` in
+%% `app/src/components/ui/inlineDiff.js` (line hunks from `diffHunks`, jsdiff). The left side is
+%% drawn on the diff's layout by `layoutOnDiff` in `app/src/domain/diff/layoutOnDiff.js`.

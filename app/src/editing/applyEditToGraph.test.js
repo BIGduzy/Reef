@@ -4,9 +4,9 @@ import { applyEditToGraph, nextClassName } from "./applyEditToGraph";
 
 const graph = {
   nodes: [
-    { id: "A", label: "A", shape: "squareRect", className: "Warn" },
-    { id: "B", label: "B", shape: "squareRect", className: null },
-    { id: "Node3", label: "C", shape: "squareRect", className: "Warn" },
+    { id: "A", label: "A", type: "Process", className: "Warn" },
+    { id: "B", label: "B", type: "Process", className: null },
+    { id: "Node3", label: "C", type: "Process", className: "Warn" },
   ],
   edges: [
     { id: "Edge1", source: "A", target: "B", relation: "arrow", label: null },
@@ -31,9 +31,8 @@ const apply = (command) => applyEditToGraph(graph, command);
 describe("applyEditToGraph", () => {
   it("node commands change one node", () => {
     expect(
-      apply({ kind: "setNodeShape", node: "B", shape: "diamond" }).nodes[1]
-        .shape,
-    ).toBe("diamond");
+      apply({ kind: "setNodeType", node: "B", type: "Decision" }).nodes[1].type,
+    ).toBe("Decision");
     expect(
       apply({ kind: "setNodeLabel", node: "B", label: "Bee" }).nodes[1].label,
     ).toBe("Bee");
@@ -54,7 +53,7 @@ describe("applyEditToGraph", () => {
     expect(next.nodes.at(-1)).toEqual({
       id: "Node4",
       label: "New step",
-      shape: "squareRect",
+      type: "Process",
       style: null,
       className: null,
     });

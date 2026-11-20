@@ -121,7 +121,7 @@ export function NodeInspector({ tab, node }) {
   return (
     <ShapePicker
       value={node.shape}
-      onChange={(shape) => applyGraphEdit(tab, { kind: 'setNodeShape', node: node.id, shape })}
+      onChange={(type) => applyGraphEdit(tab, { kind: 'setNodeType', node: node.id, type })}
     />
   )
 }
@@ -422,7 +422,7 @@ export function useCreateRelation(tab, graph) {
 // src/editor.js
 export { usePositionedModel } from './usePositionedModel'
 export { useFlowchartEditing } from './useFlowchartEditing'
-export { NODE_TYPES, nodeTypeForShape } from './nodeTypes'
+export { NODE_TYPES, PICKABLE_NODE_TYPES, flowchartNodeRole } from './nodeTypes'
 export { nodeBehaviorFor } from './nodeBehavior'
 ```
 
@@ -553,7 +553,7 @@ flowchart TD
 
 | Command | Triggered from | Rule |
 | ---| ---| ---|
-| `setNodeShape` | NodeInspector: Process, Decision, Terminator | – |
+| `setNodeType` | NodeInspector: Process, Decision, Terminator | – |
 | `setNodeClass` | NodeInspector: class swatch | Same class again clears it |
 | `deleteNode` | NodeInspector: delete | Also deletes its relations |
 | `setNodeLabel` | Double - click node, type, Enter or click away | – |

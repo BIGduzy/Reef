@@ -1,3 +1,4 @@
+import { NODE_TYPES } from "../flowchart/nodeTypes";
 import { sampleRoute } from "./routePath";
 
 const MIN_NODE_WIDTH = 160;
@@ -47,7 +48,7 @@ function nodeSize(node) {
     lines.longest * CHAR_WIDTH + NODE_CHROME,
   );
   const height = NODE_HEIGHT + (lines.count - 1) * NODE_LINE_HEIGHT;
-  if (node.shape === "diamond") {
+  if (node.type === NODE_TYPES.Decision) {
     const diamondWidth = width * DIAMOND_WIDTH_FACTOR;
     return {
       width: diamondWidth,
@@ -93,15 +94,15 @@ export function drawnSizes(graphModel) {
  * the point where the outline is crossed. Growing a diamond evenly by the gap grows each
  * half-diagonal by gap × side length / the other half-diagonal. Other shapes use their box.
  *
- * @param {string} shape Mermaid shape of the node
+ * @param {string} type Node type of the node
  * @param {number} halfWidth Half the width of the node's box
  * @param {number} halfHeight Half the height of the node's box
  * @param {number} dx Horizontal offset from the node's center
  * @param {number} dy Vertical offset from the node's center
  * @returns {number}
  */
-function outlineReach(shape, halfWidth, halfHeight, dx, dy) {
-  if (shape === "diamond") {
+function outlineReach(type, halfWidth, halfHeight, dx, dy) {
+  if (type === NODE_TYPES.Decision) {
     const side = Math.hypot(halfWidth, halfHeight);
     const grownHalfWidth = halfWidth + (RELATION_GAP * side) / halfHeight;
     const grownHalfHeight = halfHeight + (RELATION_GAP * side) / halfWidth;
@@ -119,18 +120,18 @@ function outlineReach(shape, halfWidth, halfHeight, dx, dy) {
  * Keeps the direction from the node's center to the route's next point.
  *
  * @param {Object} node Node the route ends at
- * @param {string} node.shape Mermaid shape of the node
+ * @param {string} node.type Node type of the node
  * @param {Object} node.box Node's box, anchored at its top-left corner
  * @param {{x: number, y: number}} end End of the route
  * @param {{x: number, y: number}} toward Next point of the route
  * @returns {{x: number, y: number}}
  */
-function endOutsideOutline({ shape, box }, end, toward) {
+function endOutsideOutline({ type, box }, end, toward) {
   const centerX = box.x + box.width / 2;
   const centerY = box.y + box.height / 2;
   const dx = toward.x - centerX;
   const dy = toward.y - centerY;
-  const reach = outlineReach(shape, box.width / 2, box.height / 2, dx, dy);
+  const reach = outlineReach(type, box.width / 2, box.height / 2, dx, dy);
   if (reach === 0) return end;
   return { x: centerX + dx / reach, y: centerY + dy / reach };
 }
@@ -140,7 +141,7 @@ function endOutsideOutline({ shape, box }, end, toward) {
  *
  * @param {Array<{x: number, y: number}>} points Points of the route
  * @param {Object} source Source node
- * @param {string} source.shape Mermaid shape of the node
+ * @param {string} source.type Node type of the node
  * @param {Object} source.box Node's box, anchored at its top-left corner
  * @param {Object} target Target node, with the same fields as the source node
  * @returns {Array<{x: number, y: number}>}
@@ -168,11 +169,11 @@ export function drawnRoutes(graphModel, positionedModel) {
   const outlineById = new Map([
     ...graphModel.nodes.map((n) => [
       n.id,
-      { shape: n.shape, box: boxById.get(n.id) },
+      { type: n.type, box: boxById.get(n.id) },
     ]),
     ...(positionedModel.subgraphs ?? []).map((box) => [
       box.id,
-      { shape: "rect", box },
+      { type: null, box },
     ]),
   ]);
   const edgeById = new Map(graphModel.edges.map((e) => [e.id, e]));

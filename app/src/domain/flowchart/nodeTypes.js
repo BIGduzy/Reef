@@ -1,27 +1,46 @@
 /**
- * Mermaid shape of each flowchart node type
+ * Flowchart node types, by name
+ *
+ * Named after ISO 5807 flowchart symbols. Mermaid shapes without a standard meaning get a Reserved
+ * type, so they're kept as written until they get one.
  */
 export const NODE_TYPES = {
-  Process: "squareRect",
-  Decision: "diamond",
-  Terminator: "stadium",
+  Process: "Process",
+  Decision: "Decision",
+  Terminator: "Terminator",
+  PredefinedProcess: "PredefinedProcess",
+  StoredData: "StoredData",
+  Data: "Data",
+  Preparation: "Preparation",
+  ManualOperation: "ManualOperation",
+  Connector: "Connector",
+  Reserved0: "Reserved0",
+  Reserved1: "Reserved1",
+  Reserved2: "Reserved2",
+  Reserved3: "Reserved3",
+  Reserved4: "Reserved4",
 };
 
-/**
- * Flowchart node type of each Mermaid shape
- */
-export const NODE_TYPE_BY_SHAPE = Object.fromEntries(
-  Object.entries(NODE_TYPES).map(([type, shape]) => [shape, type]),
-);
+// Node types the node inspector offers to pick.
+export const PICKABLE_NODE_TYPES = [
+  NODE_TYPES.Process,
+  NODE_TYPES.Decision,
+  NODE_TYPES.Terminator,
+];
 
 /**
- * Flowchart node type drawn with a Mermaid shape
+ * Role of a flowchart node, which its connection rules depend on
  *
- * Shapes without a node type are read as a Process.
+ * A Decision is a Decision. A Terminator with an incoming relation is an End, otherwise a Start.
+ * Every other node type is a Process.
  *
- * @param {string} shape Mermaid shape of the node
- * @returns {string}
+ * @param {string} nodeId Id of the node
+ * @param {string} type Node type of the node
+ * @param {Object[]} edges Edges of the graph model
+ * @returns {string} Start, End, Process or Decision
  */
-export function nodeTypeForShape(shape) {
-  return NODE_TYPE_BY_SHAPE[shape] ?? "Process";
+export function flowchartNodeRole(nodeId, type, edges) {
+  if (type === NODE_TYPES.Decision) return "Decision";
+  if (type !== NODE_TYPES.Terminator) return "Process";
+  return edges.some((e) => e.target === nodeId) ? "End" : "Start";
 }

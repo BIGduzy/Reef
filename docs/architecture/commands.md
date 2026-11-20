@@ -4,7 +4,7 @@ Which edit commands exist, what triggers them, which rule applies?
 
 | Command | Triggered from | Rule |
 | --- | --- | --- |
-| `setNodeShape` | NodeInspector: Process, Decision, Terminator | – |
+| `setNodeType` | NodeInspector: Process, Decision, Terminator | – |
 | `setNodeClass` | NodeInspector: class swatch | The node's own class again clears it |
 | `deleteNode` | NodeInspector: delete | Also deletes its relations; the inspector closes |
 | `setNodeLabel` | Double-click node, type, Enter, click away or select something else | – |
@@ -18,6 +18,7 @@ Which edit commands exist, what triggers them, which rule applies?
 | `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened |
 | `renameClass` | Legend: double-click class name | Empty or unchanged does nothing; nodes using it follow |
 | `deleteClass` | Legend: × | Nodes using it lose the class |
+| `takeChange` | Review: ✓ on a change, or on a class in the legend | Copies one node, relation, subgraph or class from the changed file (a removed class leaves its nodes without it), with the nodes, subgraph and class it needs; a new node brings its relations to the nodes the diagram has; a removed node goes with its relations. A relation of a new or removed node has no ✓ of its own (`isOwnChange`) |
 
 The connection rule, `canConnect`, answers for the preview while dragging and for the drop:
 

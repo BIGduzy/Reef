@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { layoutEngineFor } from "../layout";
 import { drawnSizes, RELATION_GAP, routeToOutlines } from "./drawnGeometry";
 
-const node = (id, label, shape) => ({
+const node = (id, label, type) => ({
   id,
   label,
-  shape,
-  role: shape === "diamond" ? "Decision" : "Process",
+  type,
+  role: type === "Decision" ? "Decision" : "Process",
   style: null,
   className: null,
 });
@@ -43,10 +43,10 @@ describe("relations meeting a node", () => {
   it("end just outside the shape drawn in its box, clear of the selection ring", () => {
     const graphModel = {
       nodes: [
-        node("A", "Start here", "squareRect"),
-        node("B", "Decide?", "diamond"),
-        node("C", "Left", "squareRect"),
-        node("D", "Right", "squareRect"),
+        node("A", "Start here", "Process"),
+        node("B", "Decide?", "Decision"),
+        node("C", "Left", "Process"),
+        node("D", "Right", "Process"),
       ],
       edges: [
         edge("A", "B"),
@@ -63,12 +63,12 @@ describe("relations meeting a node", () => {
     const outlines = new Map(
       graphModel.nodes.map((n) => [
         n.id,
-        { shape: n.shape, box: positioned.nodes.find((p) => p.id === n.id) },
+        { type: n.type, box: positioned.nodes.find((p) => p.id === n.id) },
       ]),
     );
     const distanceTo = (id, point) => {
-      const { shape, box } = outlines.get(id);
-      return shape === "diamond"
+      const { type, box } = outlines.get(id);
+      return type === "Decision"
         ? distanceToDiamond(box, point)
         : distanceToBox(box, point);
     };
@@ -85,7 +85,7 @@ describe("relations meeting a node", () => {
         [edge.source, drawn[0]],
         [edge.target, drawn.at(-1)],
       ]) {
-        if (outlines.get(id).shape === "diamond")
+        if (outlines.get(id).type === "Decision")
           expect(distanceTo(id, end)).toBeCloseTo(RELATION_GAP, 6);
         else
           expect(distanceTo(id, end)).toBeGreaterThanOrEqual(
@@ -99,11 +99,11 @@ describe("relations meeting a node", () => {
 describe("labels with line breaks", () => {
   it("size by their longest line and grow with every extra line", () => {
     const one = drawnSizes({
-      nodes: [node("a", "A label that is long", "squareRect")],
+      nodes: [node("a", "A label that is long", "Process")],
       edges: [edge("a", "a", "go")],
     });
     const two = drawnSizes({
-      nodes: [node("a", "A label that is long\nshort", "squareRect")],
+      nodes: [node("a", "A label that is long\nshort", "Process")],
       edges: [edge("a", "a", "go\non")],
     });
     expect(two.nodes.get("a").width).toBe(one.nodes.get("a").width);

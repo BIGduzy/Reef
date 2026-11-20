@@ -4,10 +4,10 @@ import { nodeBehaviorFor } from "../flowchart";
 import { drawnSizes } from "../geometry/drawnGeometry";
 import { DagreAdapter } from "./DagreAdapter";
 
-const graphNode = (id, label, shape, role) => ({
+const graphNode = (id, label, type, role) => ({
   id,
   label,
-  shape,
+  type,
   role,
   style: null,
   className: null,
@@ -23,13 +23,13 @@ const edge = (source, target, label = null) => ({
 // Two separate flows from a Start to an End and a Decision, which cover all four node roles.
 const GRAPH = {
   nodes: [
-    graphNode("Start", "Start", "stadium", "Start"),
-    graphNode("Node2", "New step", "squareRect", "Process"),
-    graphNode("Node3", "New step", "stadium", "Start"),
-    graphNode("Node4", "New step", "stadium", "End"),
-    graphNode("Node5", "New step", "squareRect", "Process"),
-    graphNode("Node6", "New step", "stadium", "End"),
-    graphNode("Node7", "Check", "diamond", "Decision"),
+    graphNode("Start", "Start", "Terminator", "Start"),
+    graphNode("Node2", "New step", "Process", "Process"),
+    graphNode("Node3", "New step", "Terminator", "Start"),
+    graphNode("Node4", "New step", "Terminator", "End"),
+    graphNode("Node5", "New step", "Process", "Process"),
+    graphNode("Node6", "New step", "Terminator", "End"),
+    graphNode("Node7", "Check", "Decision", "Decision"),
   ],
   edges: [
     edge("Start", "Node2"),
@@ -90,8 +90,8 @@ describe("a relation from a node to itself", () => {
   it("leaves through the node's bottom, passes its right side and enters through its top", () => {
     const graphModel = {
       nodes: [
-        graphNode("A", "Alpha", "squareRect", "Process"),
-        graphNode("B", "Beta", "squareRect", "Process"),
+        graphNode("A", "Alpha", "Process", "Process"),
+        graphNode("B", "Beta", "Process", "Process"),
       ],
       edges: [edge("A", "A", "again"), edge("A", "B")],
       classDefs: [],
@@ -117,9 +117,9 @@ describe("a relation from a node to itself", () => {
 describe("subgraphs", () => {
   const subgraphGraph = {
     nodes: [
-      { ...graphNode("a", "A", "squareRect", "Process"), parent: "outer" },
-      { ...graphNode("b", "B", "squareRect", "Process"), parent: "inner" },
-      graphNode("c", "C", "squareRect", "Process"),
+      { ...graphNode("a", "A", "Process", "Process"), parent: "outer" },
+      { ...graphNode("b", "B", "Process", "Process"), parent: "inner" },
+      graphNode("c", "C", "Process", "Process"),
     ],
     subgraphs: [
       { id: "outer", label: "Outer", parent: null },

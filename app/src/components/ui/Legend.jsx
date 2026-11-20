@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { nextClassName } from "../../editing/applyEditToGraph";
 import { isRenaming } from "../../editing/gestures/inlineRename";
+import { AcceptChangeButton } from "../renderer/AcceptChangeButton";
 import { useInlineRename } from "../renderer/useInlineRename";
 import { CloseIcon } from "./icons";
 
@@ -87,10 +88,16 @@ function ClassStyleMenu({ style, onChangeStyle, onClose }) {
  * @param {() => void} props.onStartRename Called when the user double clicks the class name
  * @param {(value: string) => void} props.onCommitRename Called with the new class name
  * @param {() => void} props.onDelete Called when the user deletes the class
+ * @param {string} [props.mark] Whether a diff added, removed or changed the class (if any)
+ * @param {Object} [props.before] The class before a diff changed it (if any)
+ * @param {() => void} [props.onAccept] Accepts the diff's change to the class (if any)
  * @returns {JSX.Element}
  */
 function LegendRow({
   classDef,
+  mark,
+  before,
+  onAccept,
   onEdit,
   styleMenuOpen,
   onOpenStyleMenu,
@@ -101,7 +108,17 @@ function LegendRow({
   onDelete,
 }) {
   return (
-    <div className="legend-row">
+    <div className={mark ? `legend-row legend-row-${mark}` : "legend-row"}>
+      {before && (
+        <span
+          className="legend-swatch legend-swatch-before"
+          title="Style before the change"
+          style={{
+            backgroundColor: before.style?.fill,
+            borderColor: before.style?.stroke,
+          }}
+        />
+      )}
       <span
         className="legend-swatch"
         style={{
@@ -129,6 +146,7 @@ function LegendRow({
           {classDef.name}
         </span>
       )}
+      {onAccept && <AcceptChangeButton onAccept={onAccept} />}
       {onEdit && (
         <button
           type="button"
@@ -162,14 +180,17 @@ function LegendRow({
  * Legend with the classes of a diagram
  *
  * Shows every class the diagram defines, also the ones no node uses. With editing, classes can be
- * restyled, renamed and deleted, and a "New" row at the bottom adds a class.
+ * restyled, renamed and deleted, and a "New" row at the bottom adds a class. With differences, each
+ * added, removed or changed class is marked, a changed class shows its style from before, and each
+ * class change can be accepted on its own.
  *
  * @param {Object} props
  * @param {Object[]} props.classDefs Classes defined in the diagram
  * @param {(command: Object) => void} [props.onEdit] Applies an edit command (if any), read-only without it
+ * @param {Object} [props.changes] Differences shown on the diagram (if any)
  * @returns {JSX.Element|null}
  */
-export function Legend({ classDefs, onEdit }) {
+export function Legend({ classDefs, onEdit, changes }) {
   const [openStyleMenuFor, setOpenStyleMenuFor] = useState(null);
   const rename = useInlineRename(onEdit);
 
@@ -193,6 +214,13 @@ export function Legend({ classDefs, onEdit }) {
         <LegendRow
           key={classDef.name}
           classDef={classDef}
+          mark={changes?.marks.classDefs?.get(classDef.name)}
+          before={changes?.before.classDefs?.get(classDef.name)}
+          onAccept={
+            changes?.onAccept && changes.marks.classDefs?.has(classDef.name)
+              ? () => changes.onAccept({ kind: "classDef", id: classDef.name })
+              : undefined
+          }
           onEdit={onEdit}
           styleMenuOpen={openStyleMenuFor === classDef.name}
           onOpenStyleMenu={() => setOpenStyleMenuFor(classDef.name)}

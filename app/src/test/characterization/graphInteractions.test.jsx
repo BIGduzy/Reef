@@ -94,7 +94,7 @@ describe("node inspector", () => {
     );
   });
 
-  it("a type button sets the node shape", async () => {
+  it("a type button sets the node type", async () => {
     fireEvent.click(nodeEl("Step"));
     const decision = [
       ...document.querySelectorAll(".node-inspector .node-type-button"),
@@ -195,7 +195,7 @@ describe("creating relations", () => {
     await waitFor(() => expect(graph().nodes).toHaveLength(6));
     expect(graph().nodes.at(-1)).toMatchObject({
       label: "New step",
-      shape: "squareRect",
+      type: "Process",
     });
     expect(edgeOf("Extra", graph().nodes.at(-1).id)).toBeTruthy();
   });

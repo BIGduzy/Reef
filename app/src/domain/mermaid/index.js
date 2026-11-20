@@ -20,6 +20,16 @@ export function parse(source, mermaid) {
 }
 
 /**
+ * Whether graph models of a diagram type can be written back as Mermaid source text
+ *
+ * @param {string} type Diagram type
+ * @returns {boolean}
+ */
+export function canSerialize(type) {
+  return type in SERIALIZERS;
+}
+
+/**
  * Serializes a graph model to Mermaid source text
  *
  * Throws for diagram types without a serializer.

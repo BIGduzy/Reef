@@ -1315,7 +1315,6 @@ body,
   border-right: none;
 }
 
-.source-panel-closed .source-gutter,
 .source-panel-closed .source-editor {
   display: none;
 }
@@ -1324,44 +1323,100 @@ body,
   right: -20px;
 }
 
-.source-gutter {
-  flex-shrink: 0;
-  width: 3em;
-  padding: 12px 0;
-  overflow: hidden;
-  text-align: right;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  color: var(--ink-soft);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 12.5px;
-  line-height: 1.6;
-  user-select: none;
-}
-
-.source-gutter div {
-  padding-right: 8px;
-}
-
+/* CodeMirror editor (SourceEditor.jsx) */
 .source-editor {
-  position: relative;
   flex: 1;
+  min-width: 0;
   overflow: hidden;
-  transition: width 100ms ease-out;
 }
 
-.source-editor-highlight,
-.source-editor-input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  white-space: pre;
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+.source-editor .cm-editor {
+  height: 100%;
+  background: transparent;
+  color: var(--ink);
   font-size: 12.5px;
+}
+
+.source-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.source-editor .cm-scroller {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   line-height: 1.6;
+}
+
+.source-editor .cm-content {
+  padding: 12px 0;
+  caret-color: var(--ink);
+}
+
+.source-editor .cm-line {
+  padding: 0 12px;
+}
+
+.source-editor .cm-cursor {
+  border-left-color: var(--ink);
+}
+
+.source-editor .cm-selectionBackground,
+.source-editor .cm-focused .cm-selectionBackground {
+  background: var(--accent-soft) !important;
+}
+
+.source-editor .cm-gutters {
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+
+.source-editor .cm-lineNumbers .cm-gutterElement {
+  padding: 0 8px 0 12px;
+}
+
+.source-editor .cm-activeLineGutter {
+  background: transparent;
+}
+
+/* With incoming text: the lines the change replaces are red, and the incoming
+   lines are shown green below them, each block with a button that takes it. */
+.source-editor .cm-diff-replaced {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--error);
+}
+
+.cm-diff-incoming {
+  position: relative;
+  padding: 0 12px 0 36px;
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--good);
+  white-space: pre;
+}
+
+.cm-diff-incoming-removal {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.cm-diff-incoming .source-diff-accept {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--good);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--good);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cm-diff-incoming .source-diff-accept:hover {
+  background: var(--good);
+  color: var(--page);
 }
 
 /* Off-screen, unconstrained twin of the text — exists only so fit mode can
@@ -1378,26 +1433,6 @@ body,
   font-size: 12.5px;
   line-height: 1.6;
   visibility: hidden;
-}
-
-/* Fit mode: the panel is sized to the longest line, so nothing needs clipping
-   or scrolling horizontally. Vertical scroll is unaffected either way. */
-.source-panel-fit .source-editor-highlight,
-.source-panel-fit .source-editor-input {
-  overflow-x: visible;
-}
-
-.source-editor-highlight {
-  pointer-events: none;
-}
-
-.source-editor-input {
-  border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--ink);
 }
 
 /* Status bar */
@@ -1534,4 +1569,334 @@ body,
   .relation-edge-label-entering {
     animation: none;
   }
+}
+
+/* Review of changes made outside Reef (ReviewBar.jsx) */
+
+/* Half green, half red: the diagram has added and removed parts to review. */
+.review-marker {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--good) 50%, var(--error) 50%);
+  flex-shrink: 0;
+}
+
+.diagram-browser-item .review-marker {
+  margin-left: auto;
+}
+
+.statusbar-review {
+  background: linear-gradient(135deg, var(--good) 50%, var(--error) 50%);
+}
+
+.review-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-raised);
+  font-size: 13px;
+}
+
+.review-bar-title {
+  font-weight: 600;
+}
+
+.review-bar-counts {
+  display: inline-flex;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.review-count-added {
+  color: var(--good);
+}
+
+.review-count-removed {
+  color: var(--error);
+}
+
+.review-bar-actions {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.review-accept,
+.review-reject {
+  padding: 4px 14px;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.review-reject {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.review-reject:hover {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.review-accept {
+  border: 1px solid var(--good);
+  background: var(--good);
+  color: var(--page);
+}
+
+.review-accept:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The diagram on the left and the changes on the right, below the bar. */
+.review-panes {
+  position: absolute;
+  inset: 45px 0 0 0;
+  display: flex;
+}
+
+.review-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.review-pane + .review-pane {
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* Accepts one change on the changes side. */
+.diff-accept {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--good);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--good);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: all;
+  vertical-align: middle;
+}
+
+.diff-accept:hover {
+  background: var(--good);
+  color: var(--page);
+}
+
+.diff-accept-node {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  z-index: 5;
+  margin: 0;
+}
+
+/* A diamond's box corner is empty space, so the button sits at its right tip. */
+.graph-node-wrapper-diamond .diff-accept-node {
+  top: calc(50% - 10px);
+  right: -26px;
+}
+
+/* Diagram differences: added in green, removed in red. A changed item is
+   drawn in green with its version from before the change in red. The outline
+   is a ring of drop shadows on React Flow's node wrapper, so it follows every
+   node shape, a diamond's clip-path too. */
+.react-flow__node.diff-added,
+.react-flow__node.diff-changed {
+  filter: drop-shadow(2px 0 0 var(--good)) drop-shadow(-2px 0 0 var(--good))
+    drop-shadow(0 2px 0 var(--good)) drop-shadow(0 -2px 0 var(--good));
+}
+
+.react-flow__node.diff-removed {
+  filter: drop-shadow(2px 0 0 var(--error)) drop-shadow(-2px 0 0 var(--error))
+    drop-shadow(0 2px 0 var(--error)) drop-shadow(0 -2px 0 var(--error));
+}
+
+.react-flow__node.diff-removed {
+  opacity: 0.6;
+}
+
+.react-flow__node.diff-removed .graph-node-label {
+  text-decoration: line-through;
+  text-decoration-color: var(--error);
+}
+
+/* The version from before a change, as a dashed red outline over the node. */
+.graph-node-before {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.graph-node-before svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.graph-node-before-shape {
+  stroke: var(--error);
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+}
+
+/* A label that changed, above the node. */
+.graph-node-before-caption {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px dashed var(--error);
+  border-radius: 4px;
+  background: var(--page);
+}
+
+.graph-node-label-before {
+  min-width: 0;
+  color: var(--error);
+  font-size: 11px;
+  text-decoration: line-through;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.react-flow__node.diff-added:has(.subgraph-box),
+.react-flow__node.diff-changed:has(.subgraph-box),
+.react-flow__node.diff-removed:has(.subgraph-box) {
+  filter: none;
+}
+
+.react-flow__node.diff-added .subgraph-box,
+.react-flow__node.diff-changed .subgraph-box {
+  border: 2px solid var(--good);
+}
+
+.react-flow__node.diff-removed .subgraph-box {
+  border: 2px dashed var(--error);
+  opacity: 0.6;
+}
+
+.subgraph-title-before {
+  margin-right: 6px;
+  color: var(--error);
+  text-decoration: line-through;
+}
+
+.react-flow__edge.diff-added .react-flow__edge-path.relation-edge,
+.react-flow__edge.diff-changed .react-flow__edge-path.relation-edge {
+  stroke: var(--good);
+  stroke-width: 2.5px;
+}
+
+.react-flow__edge.diff-removed .react-flow__edge-path.relation-edge {
+  stroke: var(--error);
+  stroke-width: 2px;
+  opacity: 0.6;
+}
+
+/* The relation from before a change, beside the relation. */
+.relation-edge.relation-edge-before {
+  stroke: var(--error);
+  stroke-width: 2px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.relation-dashed.relation-edge-before {
+  stroke-dasharray: 6 4;
+}
+
+.relation-thick.relation-edge-before {
+  stroke-width: 3.5px;
+}
+
+.relation-marker-solid.relation-marker-added {
+  fill: var(--good);
+}
+
+.relation-marker-hollow.relation-marker-added {
+  stroke: var(--good);
+}
+
+.relation-marker-solid.relation-marker-removed {
+  fill: var(--error);
+}
+
+.relation-marker-hollow.relation-marker-removed {
+  stroke: var(--error);
+}
+
+.relation-edge-label-diff-added,
+.relation-edge-label-diff-changed {
+  outline: 1.5px solid var(--good);
+}
+
+.relation-edge-label-diff-removed {
+  outline: 1.5px solid var(--error);
+  color: var(--error);
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.relation-edge-label-before {
+  margin-right: 6px;
+  color: var(--error);
+  text-decoration: line-through;
+}
+
+/* Class changes in the legend of the changes side. */
+.legend-row-added .legend-label,
+.legend-row-changed .legend-label {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.legend-row-added .legend-swatch,
+.legend-row-changed .legend-swatch:not(.legend-swatch-before) {
+  outline: 2px solid var(--good);
+  outline-offset: 1px;
+}
+
+.legend-row-removed .legend-label {
+  color: var(--error);
+  text-decoration: line-through;
+}
+
+.legend-row-removed .legend-swatch {
+  outline: 2px dashed var(--error);
+  outline-offset: 1px;
+}
+
+.legend-swatch.legend-swatch-before {
+  outline: 2px dashed var(--error);
+  outline-offset: 1px;
+  margin-right: 2px;
 }

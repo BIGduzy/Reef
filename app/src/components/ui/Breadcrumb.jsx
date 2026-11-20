@@ -107,6 +107,11 @@ export function Breadcrumb({ onEditPath }) {
   const paths = useDiagramStore(
     useShallow((state) => Object.keys(state.diagrams)),
   );
+  const reviewPaths = useDiagramStore(
+    useShallow((state) =>
+      Object.keys(state.diagrams).filter((path) => state.diagrams[path].review),
+    ),
+  );
   const openDiagram = useDiagramStore((state) => state.openDiagram);
   // Segment whose directory is shown (if any).
   const [browsing, setBrowsing] = useState(null);
@@ -143,6 +148,7 @@ export function Breadcrumb({ onEditPath }) {
                 directory={segment.directory}
                 paths={paths}
                 openPaths={tabs}
+                reviewPaths={reviewPaths}
                 activePath={activeTab}
                 onOpen={(path) => {
                   openDiagram(path);
