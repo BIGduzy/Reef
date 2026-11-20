@@ -4,7 +4,9 @@ import { join, relative } from "node:path";
 import * as prettier from "prettier";
 import { describe, expect, it } from "vitest";
 
-const SOURCE_DIR = join(process.cwd(), "src");
+// Folders and files with the app's own code.
+const SOURCE_DIRS = ["src", "server", "bin"];
+const SOURCE_FILES = ["vite.config.js"];
 
 /**
  * Every JavaScript and JSX file in a folder and its subfolders
@@ -20,14 +22,14 @@ function sourceFiles(dir) {
   });
 }
 
-// Each source file must be formatted the way Prettier formats it, with the project's Prettier
+// Each file of the app's own code must be formatted the way Prettier formats it, with the project's Prettier
 // settings (if any).
 describe("formatting", () => {
   it.each(
-    sourceFiles(SOURCE_DIR).map((file) => [
-      relative(process.cwd(), file),
-      file,
-    ]),
+    [
+      ...SOURCE_DIRS.flatMap((dir) => sourceFiles(join(process.cwd(), dir))),
+      ...SOURCE_FILES.map((file) => join(process.cwd(), file)),
+    ].map((file) => [relative(process.cwd(), file), file]),
   )("%s is formatted with Prettier", async (_, file) => {
     const options = await prettier.resolveConfig(file);
     const text = readFileSync(file, "utf8");

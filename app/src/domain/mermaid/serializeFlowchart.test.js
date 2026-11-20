@@ -58,3 +58,45 @@ describe("serializeFlowchart", () => {
     );
   });
 });
+
+describe("subgraphs and line breaks", () => {
+  it("writes each subgraph with its nodes and nested subgraphs indented below it", () => {
+    const graph = {
+      classDefs: [],
+      subgraphs: [
+        { id: "outer", label: "Outer box", parent: null },
+        { id: "inner", label: "inner", parent: "outer" },
+      ],
+      nodes: [
+        node("a", "A", "squareRect", { parent: "outer" }),
+        node("b", "B", "squareRect", { parent: "inner" }),
+        node("c", "C", "squareRect"),
+      ],
+      edges: [edge("a", "b")],
+    };
+    expect(serializeFlowchart(graph)).toBe(`flowchart TD
+    c[C]
+    subgraph outer [Outer box]
+        a[A]
+        subgraph inner
+            b[B]
+        end
+    end
+
+    a --> b
+`);
+  });
+
+  it("writes newlines in labels as line breaks", () => {
+    const graph = {
+      classDefs: [],
+      subgraphs: [{ id: "box", label: "One\nbox", parent: null }],
+      nodes: [node("a", "A\ntwo", "squareRect", { parent: "box" })],
+      edges: [edge("a", "a", "x\ny")],
+    };
+    const text = serializeFlowchart(graph);
+    expect(text).toContain("subgraph box [One<br/>box]");
+    expect(text).toContain("a[A<br/>two]");
+    expect(text).toContain("a -->|x<br/>y| a");
+  });
+});

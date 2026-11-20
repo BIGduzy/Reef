@@ -229,6 +229,17 @@ html, body, #root {
   color: var(--accent);
 }
 
+/* Directory bar */
+
+.directorybar .tab {
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.directory-parent {
+  opacity: 0.6;
+}
+
 /* Editor row (editor + source panel) */
 
 .editor-row {
@@ -313,7 +324,7 @@ html, body, #root {
   background: var(--page);
   color: var(--ink-soft);
   font-size: 11px;
-  white-space: nowrap;
+  white-space: pre;
 }
 
 /* Square icon button (Button.jsx), e.g. fit view on the graph and read-only views */
@@ -665,6 +676,25 @@ html, body, #root {
 
 /* Graph node (GraphNode.jsx; React Flow's own wrapper handles position/size) */
 
+.subgraph-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+.subgraph-title {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: pre;
+}
+
 .graph-node {
   width: 100%;
   height: 100%;
@@ -680,6 +710,7 @@ html, body, #root {
   font-weight: 500;
   font-size: 14px;
   color: var(--ink);
+  white-space: pre-line;
 }
 
 .graph-node-core {

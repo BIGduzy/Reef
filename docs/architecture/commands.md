@@ -29,7 +29,7 @@ The connection rule, `canConnect`, answers for the preview while dragging and fo
 | Relation to itself | Only after the pointer has left the node and come back, or by moving a relation's end onto the node at its other end |
 | Moving an end | The relation being moved doesn't count for duplicates or limits; dropping on empty canvas does nothing |
 
-Every command goes through `applyGraphEdit(tab, command)` (`flows/graphEdit.md`).
+Every command goes through `applyGraphEdit(tab, command)` (`flows/graphEdit.mmd`).
 Code: `app/src/editing/applyEditToGraph.js`; rules in `app/src/editing/rules/canConnect.js`;
 triggers in `app/src/components/renderer/GraphView.jsx`, `GraphNode.jsx`, `RelationEdges.jsx`,
 `app/src/components/editor/NodeInspector.jsx`, `EdgeInspector.jsx`, `app/src/components/ui/Legend.jsx`.

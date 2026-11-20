@@ -67,6 +67,17 @@ describe("applyEditToGraph", () => {
     });
   });
 
+  it("addNodeFrom adds the new node to the source's subgraph", () => {
+    const inBox = {
+      ...graph,
+      nodes: graph.nodes.map((n) =>
+        n.id === "B" ? { ...n, parent: "box" } : n,
+      ),
+    };
+    const next = applyEditToGraph(inBox, { kind: "addNodeFrom", source: "B" });
+    expect(next.nodes.at(-1).parent).toBe("box");
+  });
+
   it("relation commands", () => {
     expect(
       apply({ kind: "addEdge", source: "A", target: "Node3" }).edges.at(-1),

@@ -76,8 +76,8 @@ const mapEdges = (graph, id, change) =>
  * A command is plain data with a kind and the fields that kind needs. The graph passed in stays
  * unchanged. Deleting a node also deletes its relations. Renaming a class renames it on every node
  * using it, and deleting a class removes it from those nodes. A class's border always follows its
- * fill. Adding a node from a source adds a new step with a relation to it from that source. Throws
- * for an unknown command kind.
+ * fill. Adding a node from a source adds a new step in the source's subgraph (if any), with a
+ * relation to it from that source. Throws for an unknown command kind.
  *
  * @param {Object} graph Graph to edit
  * @param {Object} command Edit command to apply
@@ -114,6 +114,9 @@ export function applyEditToGraph(graph, command) {
 
     case "addNodeFrom": {
       const id = nextNodeId(graph.nodes);
+      const sourceParent = graph.nodes.find(
+        (node) => node.id === command.source,
+      )?.parent;
       return {
         ...graph,
         nodes: [
@@ -124,6 +127,7 @@ export function applyEditToGraph(graph, command) {
             shape: NODE_TYPES.Process,
             style: null,
             className: null,
+            ...(sourceParent && { parent: sourceParent }),
           },
         ],
         edges: [

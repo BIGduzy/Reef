@@ -113,3 +113,51 @@ describe("a relation from a node to itself", () => {
     expect(loop.labelPos.x).toBeGreaterThan(node.x + node.width);
   });
 });
+
+describe("subgraphs", () => {
+  const subgraphGraph = {
+    nodes: [
+      { ...graphNode("a", "A", "squareRect", "Process"), parent: "outer" },
+      { ...graphNode("b", "B", "squareRect", "Process"), parent: "inner" },
+      graphNode("c", "C", "squareRect", "Process"),
+    ],
+    subgraphs: [
+      { id: "outer", label: "Outer", parent: null },
+      { id: "inner", label: "Inner", parent: "outer" },
+      { id: "empty", label: "Empty", parent: null },
+    ],
+    edges: [edge("a", "b"), edge("b", "c"), edge("c", "empty")],
+    classDefs: [],
+  };
+  const contains = (outer, inner) =>
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height;
+
+  it("draws a box around each subgraph's nodes and nested subgraphs, with room for its title", () => {
+    const positioned = DagreAdapter.layout(
+      subgraphGraph,
+      drawnSizes(subgraphGraph),
+    );
+    const box = (id) =>
+      positioned.subgraphs.find((s) => s.id === id) ??
+      positioned.nodes.find((n) => n.id === id);
+    expect(contains(box("outer"), box("a"))).toBe(true);
+    expect(contains(box("outer"), box("inner"))).toBe(true);
+    expect(contains(box("inner"), box("b"))).toBe(true);
+    expect(contains(box("outer"), box("c"))).toBe(false);
+    expect(box("b").y - box("inner").y).toBeGreaterThanOrEqual(28);
+    expect(box("empty").width).toBeGreaterThan(0);
+  });
+
+  it("routes a relation to a subgraph straight between the box centers", () => {
+    const positioned = DagreAdapter.layout(
+      subgraphGraph,
+      drawnSizes(subgraphGraph),
+    );
+    const route = positioned.edges.find((e) => e.id === "c-empty");
+    expect(route.points).toHaveLength(2);
+    expect(route.labelPos).toBe(null);
+  });
+});

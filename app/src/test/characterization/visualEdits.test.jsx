@@ -224,3 +224,29 @@ describe("text round trip", () => {
     expect(readDiagram(TAB).source).not.toContain("Start([Begin]) -->\n");
   });
 });
+
+describe("subgraphs and line breaks", () => {
+  it("a visual edit keeps subgraphs and line breaks in the source", async () => {
+    await addDiagram(
+      "boxes.mmd",
+      "flowchart TD\n    subgraph outer [Outer box]\n        a[A<br/>two]\n    end\n    b[B]\n    a --> b\n",
+    );
+    expect(node("boxes.mmd", "a").label).toBe("A\ntwo");
+    await applyEdit("boxes.mmd", {
+      kind: "setNodeLabel",
+      node: "b",
+      label: "Bee",
+    });
+    expect(readDiagram("boxes.mmd").source).toBe(`flowchart TD
+    b[Bee]
+    subgraph outer [Outer box]
+        a[A<br/>two]
+    end
+
+    a --> b
+`);
+    expect(readDiagram("boxes.mmd").graph.subgraphs).toEqual([
+      { id: "outer", label: "Outer box", parent: null },
+    ]);
+  });
+});

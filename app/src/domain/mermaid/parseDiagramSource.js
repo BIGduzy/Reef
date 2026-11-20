@@ -51,7 +51,7 @@ function classRelation(arrowType, pattern) {
  * @returns {Object}
  */
 function toGraphEdge(rawEdge, relation) {
-  const label = rawEdge.label || null;
+  const label = plainLabel(rawEdge.label) || null;
   if (rawEdge.arrowTypeEnd !== "none" || rawEdge.arrowTypeStart === "none") {
     return {
       id: rawEdge.id,
@@ -150,7 +150,20 @@ function flowchartNodeRole(nodeId, shape, graphEdges) {
 }
 
 /**
+ * Label text with Mermaid's line breaks as newlines
+ *
+ * @param {string} [label] Label as Mermaid returns it (if any)
+ * @returns {string|undefined}
+ */
+function plainLabel(label) {
+  return label?.replace(/<br\s*\/?>/gi, "\n");
+}
+
+/**
  * Graph model of a flowchart or class diagram
+ *
+ * Subgraphs are listed apart from the nodes. Each node and subgraph knows the subgraph it is in
+ * (if any).
  *
  * @param {string} mermaidType Mermaid diagram id
  * @param {Object} db Mermaid diagram db
@@ -173,16 +186,26 @@ function extractGraphModel(mermaidType, db) {
   });
 
   return {
-    nodes: nodes.map((node) => ({
-      id: node.id,
-      label: node.label ?? node.id,
-      shape: node.shape,
-      role: isFlowchart
-        ? flowchartNodeRole(node.id, node.shape, graphEdges)
-        : null,
-      style: parseNodeStyle(node),
-      className: className(node),
-    })),
+    nodes: nodes
+      .filter((node) => !node.isGroup)
+      .map((node) => ({
+        id: node.id,
+        label: plainLabel(node.label) ?? node.id,
+        shape: node.shape,
+        role: isFlowchart
+          ? flowchartNodeRole(node.id, node.shape, graphEdges)
+          : null,
+        style: parseNodeStyle(node),
+        className: className(node),
+        parent: node.parentId ?? null,
+      })),
+    subgraphs: nodes
+      .filter((node) => node.isGroup)
+      .map((group) => ({
+        id: group.id,
+        label: plainLabel(group.label) ?? group.id,
+        parent: group.parentId ?? null,
+      })),
     edges: graphEdges,
     classDefs: isFlowchart ? extractClassDefs(db) : [],
   };

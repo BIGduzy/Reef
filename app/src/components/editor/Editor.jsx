@@ -12,6 +12,26 @@ const editorRegistry = {
 export function Editor() {
   const activeTab = useDiagramStore((state) => state.activeTab);
   const diagram = useDiagramStore((state) => state.diagrams[state.activeTab]);
+  const projectStatus = useDiagramStore((state) => state.projectStatus);
+  const projectError = useDiagramStore((state) => state.projectError);
+
+  if (projectStatus === "opening") {
+    return (
+      <main className="editor-wrap">
+        <Loading />
+      </main>
+    );
+  }
+
+  if (projectStatus === "failed") {
+    return (
+      <main className="editor-wrap">
+        <p className="editor-empty">
+          Can't read the working directory: {projectError}
+        </p>
+      </main>
+    );
+  }
 
   if (!activeTab || !diagram) {
     return (

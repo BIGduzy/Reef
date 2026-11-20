@@ -1,8 +1,7 @@
-# Change layout engine
-
-What happens across layers when the user picks a layout engine?
-
-```mermaid
+---
+title: Change layout engine
+---
+%% What happens across layers when the user picks a layout engine?
 sequenceDiagram
     actor User
     box rgb(15,80,60)   Components
@@ -20,13 +19,10 @@ sequenceDiagram
     User->>StatusBar: picks a layout engine
     StatusBar->>configStore: preferred engine
     StatusBar->>applyAllSources: every diagram's latest text
-    Note over applyAllSources: editSource pipeline, see flows/editSource.md
+    Note over applyAllSources: editSource pipeline, see flows/editSource.mmd
     applyAllSources->>diagramStore: matched set, or error, per diagram
     diagramStore-->>Editor: diagram changed
-```
-
-Only Dagre is enabled today (D2 is listed, disabled). Text that doesn't parse fails again, so its
-error and the previous diagram stay.
-
-Entry point: `applyAllSources()` in `app/src/pipeline/applySource.js`, called from
-`app/src/components/ui/StatusBar.jsx`.
+%% Only Dagre is enabled today (D2 is listed, disabled). Text that doesn't parse fails again, so its
+%% error and the previous diagram stay.
+%% Entry point: `applyAllSources()` in `app/src/pipeline/applySource.js`, called from
+%% `app/src/components/ui/StatusBar.jsx`.

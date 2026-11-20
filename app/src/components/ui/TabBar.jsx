@@ -4,6 +4,8 @@ import { idle as tabDragIdle, tabDrag } from "../../editing/gestures/tabDrag";
 import { applySource } from "../../pipeline/applySource";
 import {
   NEW_DIAGRAM_SOURCE,
+  directoryOf,
+  fileNameOf,
   useDiagramStore,
   stripExt,
 } from "../../stores/diagramStore";
@@ -18,7 +20,7 @@ if (TRANSPARENT_DRAG_IMAGE) {
 }
 
 /**
- * Bar with a tab for each open diagram and a button to add a diagram
+ * Bar with a tab for each open diagram in the active directory and a button to add a diagram
  *
  * Clicking a tab opens it, double clicking its name renames it and dragging it reorders the tabs.
  * A dot marks tabs with uncommitted source edits.
@@ -26,7 +28,11 @@ if (TRANSPARENT_DRAG_IMAGE) {
  * @returns {JSX.Element}
  */
 export function TabBar() {
-  const tabs = useDiagramStore((state) => state.tabs);
+  const tabs = useDiagramStore(
+    useShallow((state) =>
+      state.tabs.filter((tab) => directoryOf(tab) === state.activeDirectory),
+    ),
+  );
   const activeTab = useDiagramStore((state) => state.activeTab);
   const pendingTabs = useDiagramStore(
     useShallow((state) =>
@@ -59,7 +65,7 @@ export function TabBar() {
             <span key={name} className="tab is-active tab-editing">
               <input
                 className="tab-rename-input"
-                defaultValue={stripExt(name)}
+                defaultValue={stripExt(fileNameOf(name))}
                 autoFocus
                 onFocus={(event) => event.target.select()}
                 onClick={(event) => event.stopPropagation()}
@@ -105,7 +111,7 @@ export function TabBar() {
               <span className="tab-dot" title="Unsaved changes"></span>
             )}
             <span className="tab-name" onDoubleClick={() => startRename(name)}>
-              {stripExt(name)}
+              {stripExt(fileNameOf(name))}
             </span>
             <span
               className="tab-close"

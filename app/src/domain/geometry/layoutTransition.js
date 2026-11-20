@@ -24,16 +24,17 @@ export const NOTHING_ENTERING = { nodes: new Set(), edges: new Set() };
 export const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 
 /**
- * Frame of a drawn model, with node boxes and routes by id
+ * Frame of a drawn model, with node boxes, subgraph boxes and routes by id
  *
  * Each route is resampled evenly along its curve, so any two routes pair up point for point.
  *
  * @param {Object} model Drawn model
- * @returns {{nodes: Map<string, Object>, edges: Map<string, Object>}}
+ * @returns {{nodes: Map<string, Object>, subgraphs: Map<string, Object>, edges: Map<string, Object>}}
  */
 function frameOf(model) {
   return {
     nodes: new Map(model.nodes.map((n) => [n.id, n])),
+    subgraphs: new Map((model.subgraphs ?? []).map((s) => [s.id, s])),
     edges: new Map(
       model.edges.map((e) => [
         e.id,
@@ -52,30 +53,38 @@ const mixPoint = (a, b, t) => ({ x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) });
 /**
  * Frame part of the way between two frames
  *
- * Nodes and relations only in `to` are already where they land.
+ * Nodes, subgraphs and relations only in `to` are already where they land.
  *
  * @param {Object} from Frame to start from
  * @param {Object} to Frame to end at
  * @param {number} t Progress from 0 to 1
- * @returns {{nodes: Map<string, Object>, edges: Map<string, Object>}}
+ * @returns {{nodes: Map<string, Object>, subgraphs: Map<string, Object>, edges: Map<string, Object>}}
  */
 export function frameBetween(from, to, t) {
-  const nodes = new Map();
-  for (const [id, box] of to.nodes) {
-    const start = from.nodes.get(id);
-    nodes.set(
-      id,
-      start
-        ? {
-            id,
-            x: mix(start.x, box.x, t),
-            y: mix(start.y, box.y, t),
-            width: mix(start.width, box.width, t),
-            height: mix(start.height, box.height, t),
-          }
-        : box,
-    );
-  }
+  const boxesBetween = (fromBoxes, toBoxes) => {
+    const boxes = new Map();
+    for (const [id, box] of toBoxes) {
+      const start = fromBoxes.get(id);
+      boxes.set(
+        id,
+        start
+          ? {
+              id,
+              x: mix(start.x, box.x, t),
+              y: mix(start.y, box.y, t),
+              width: mix(start.width, box.width, t),
+              height: mix(start.height, box.height, t),
+            }
+          : box,
+      );
+    }
+    return boxes;
+  };
+  const nodes = boxesBetween(from.nodes, to.nodes);
+  const subgraphs = boxesBetween(
+    from.subgraphs ?? new Map(),
+    to.subgraphs ?? new Map(),
+  );
   const edges = new Map();
   for (const [id, route] of to.edges) {
     const start = from.edges.get(id);
@@ -93,7 +102,7 @@ export function frameBetween(from, to, t) {
           : route.labelPos,
     });
   }
-  return { nodes, edges };
+  return { nodes, subgraphs, edges };
 }
 
 // Smallest change in position or size that counts as a move.
@@ -136,6 +145,7 @@ function hasMoved(from, to) {
 export function toModel(frame) {
   return {
     nodes: [...frame.nodes.values()],
+    subgraphs: [...(frame.subgraphs?.values() ?? [])],
     edges: [...frame.edges.entries()].map(([id, route]) => ({ id, ...route })),
     edgeCurve: null,
   };

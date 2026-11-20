@@ -1,0 +1,10 @@
+classDiagram
+    class EditorRegistry
+    class EditorStrategy
+    class FlowchartClassStrategy
+    class SequenceStrategy
+    class FallbackStrategy
+    EditorRegistry o-- EditorStrategy
+    EditorStrategy <|.. FlowchartClassStrategy
+    EditorStrategy <|.. SequenceStrategy
+    EditorStrategy <|.. FallbackStrategy

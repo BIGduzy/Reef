@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor Agent as AI agent
+    participant Watcher as File watcher
+    participant Bridge as Mermaid bridge
+    participant Store as Diagram store
+    participant Editor
+    participant Renderer
+
+    Agent-)Watcher: writes flow.mmd
+    activate Watcher
+    Watcher->>Watcher: compare with our last write
+    Watcher->>Bridge: changed source
+    deactivate Watcher
+    activate Bridge
+    alt parses cleanly
+        Bridge->>Store: type + graph model
+        Store-->>Editor: diagram changed
+        activate Editor
+        Editor->>Editor: lay out graph model
+        Editor->>Renderer: graph + positioned model
+        deactivate Editor
+    else parse error
+        Bridge-->>Store: error, keep last good model
+        Note over Store,Renderer: view keeps the last good render
+    end
+    deactivate Bridge
+    loop until it passes
+        Agent->>Agent: reef validate flow.mmd
+    end

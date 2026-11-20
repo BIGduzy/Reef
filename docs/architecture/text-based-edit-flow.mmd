@@ -1,0 +1,23 @@
+flowchart TD
+    classDef Bridge fill:#8fb8fb,stroke:#2f6fed,color:#102040
+    classDef Editor fill:#7fd6ad,stroke:#1f9d7c,color:#0e3324
+    classDef Renderer fill:#f9c877,stroke:#b4790a,color:#402a05
+    classDef LayoutEngine fill:#6fd0d9,stroke:#1b8a93,color:#0b3335
+
+    Start([Edit source text]) --> Parse[Diagram bridge parses source]:::Bridge
+    Parse --> ParsedOK{Parsed without error?}:::Bridge
+    ParsedOK -->|No| KeepLast[Record parse error]:::Bridge
+    KeepLast --> ErrorBanner[Show error banner]:::Renderer
+    ErrorBanner --> KeepOldView([Keep old view])
+    ParsedOK -->|Yes| UpdateStore[Update diagram type, graph model and clear parse error]:::Bridge
+    UpdateStore --> GraphShaped{Supported diagram type?}:::Editor
+    GraphShaped -->|No| MermaidFallback[Mermaid fallback read-only view]:::Renderer
+    MermaidFallback --> UpdateView([Update view])
+    GraphShaped -->|Yes| RunLayout[Convert graph to positioned model]:::LayoutEngine
+    RunLayout --> LayoutOK{Layout succeeded?}:::Editor
+    LayoutOK -->|No| ErrorBanner
+    LayoutOK -->|Yes| StrategyRegistered{Edit strategy registered?}:::Editor
+    StrategyRegistered -->|Yes| EditableView[Editable view]:::Renderer
+    StrategyRegistered -->|No| FallbackGraphView[Read-only view]:::Renderer
+    EditableView --> UpdateView
+    FallbackGraphView --> UpdateView

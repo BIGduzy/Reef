@@ -486,32 +486,29 @@ Each diagram answers one question.This is the complete set:
 
 | File | Diagram type | Question it answers | How many |
 | ---| ---| ---| ---|
-| `overview.md` | Flowchart with layers | What are the layers and which way do dependencies point ? | 1 |
-| `render-tree.md` | Flowchart, top to bottom | What renders what, and with which props ? | 1(top levels only) |
+| `overview.mmd` | Flowchart with layers | What are the layers and which way do dependencies point ? | 1 |
+| `render-tree.mmd` | Flowchart, top to bottom | What renders what, and with which props ? | 1(top levels only) |
 | `stores.md` | Tables | What does each store hold, and which component reads or writes what ? | 1 |
-| `flows/<pipeline>.md` | Flowchart | Which steps does this data pass through, and where can it stop ? | 1 per exported pipeline |
-| `use-cases/<use-case>.md` | Sequence diagram | What happens across layers when the user does X ? | 1 per use case |
-| `gestures/<gesture>.md` | State diagram | Which states does this interaction go through ? | 1 per gesture machine |
+| `flows/<pipeline>.mmd` | Flowchart | Which steps does this data pass through, and where can it stop ? | 1 per exported pipeline |
+| `use-cases/<use-case>.mmd` | Sequence diagram | What happens across layers when the user does X ? | 1 per use case |
+| `gestures/<gesture>.mmd` | State diagram | Which states does this interaction go through ? | 1 per gesture machine |
 | `commands.md` | Table | Which edit commands exist, what triggers them, which rule applies ? | 1 |
 | `features.md` | Table | Which single - step features exist, and which store action and rule do they use ? | 1 |
 
 ** Example : a diagram file(H7) **
 
-  ~~~md
-# Edit source pipeline
-
-Which steps does committed source text pass through, and where can it stop ?
-
-  ```mermaid
+  ~~~
+---
+title: Edit source pipeline
+---
+%% Which steps does committed source text pass through, and where can it stop?
 flowchart TD
     ...
-```
-
-Entry point: `applySource(tab, source)` in `src/pipeline/applySource.js`.
-  Steps: `src/pipeline/editSource.js`.Used by: `use-cases/edit-diagram-as-text.md`, `flows/graphEdit.md`.
+%% Entry point: `applySource(tab, source)` in `src/pipeline/applySource.js`.
+%% Steps: `src/pipeline/editSource.js`. Used by: `use-cases/edit-diagram-as-text.mmd`, `flows/graphEdit.mmd`.
 ~~~
 
-** Example: `render-tree.md` **
+** Example: `render-tree.mmd` **
 
   ```mermaid
 flowchart TD
@@ -590,10 +587,10 @@ flowchart TD
 - In a pipeline flowchart, each step node's ID is the step function's name: `parseSource[Parse source]`.Steps are declared one per line, in order, inside`subgraph <pipelineName>`.A pipeline included by spreading appears as one subroutine node whose ID is that pipeline's name: `editSource[[Edit source pipeline]]`.
   - In a gesture state diagram, state names are the machine's state names.
     - In a sequence diagram, participant names are component, store or entry - function names.
-- ** H4 ** Don't draw anything twice. When a use case reaches a pipeline, show one message to the entry function plus a note pointing to `flows/<pipeline>.md`.
+- ** H4 ** Don't draw anything twice. When a use case reaches a pipeline, show one message to the entry function plus a note pointing to `flows/<pipeline>.mmd`.
   - ** H5 ** Every flow that crosses into React shows the boundary: a`subgraph` in flowcharts, a`box` in sequence diagrams.
 - ** H6 ** Size limits: about 15 nodes in a flowchart, about 20 messages in a sequence diagram.Beyond that, split.
-- ** H7 ** Each diagram file starts with one sentence stating its question.Below the diagram, it lists the code entry points.Code names are fine in that prose, outside the diagram.
+- ** H7 ** Each diagram is a `.mmd` file with its name as the `title`. Below the title, a `%%` comment states its question in one sentence. Below the diagram, `%%` comments list the code entry points. Code names are fine in that prose, outside the diagram.
 - ** H8 ** A diagram changes in the same commit as the code it describes.
 - ** H9 ** Layer colours are the same everywhere.Copy these definitions exactly:
 
@@ -638,7 +635,7 @@ Editor->>layoutEngine: layout(engine, graphModel, sizes)
 
 %% Good: one message, one pointer
 SourcePanel->>applySource: source text
-Note over applySource: editSource pipeline, see flows/editSource.md
+Note over applySource: editSource pipeline, see flows/editSource.mmd
 applySource->>diagramStore: matched set, or error
 ```
 
@@ -650,7 +647,7 @@ starts a pipeline, like changing the layout engine, gets its own short use case 
 
 ### Diagram examples
 
-  ** Pipeline flowchart ** (`flows/editSource.md`):
+  ** Pipeline flowchart ** (`flows/editSource.mmd`):
 
 ```mermaid
 flowchart TD
@@ -672,7 +669,7 @@ flowchart TD
     layOutGraph -->|error| failed
 ```
 
-  ** Use case sequence diagram ** (`use-cases/edit-diagram-as-text.md`):
+  ** Use case sequence diagram ** (`use-cases/edit-diagram-as-text.mmd`):
 
 ```mermaid
 sequenceDiagram
@@ -692,14 +689,14 @@ sequenceDiagram
     User->>SourcePanel: types
     SourcePanel->>SourcePanel: wait for 300 ms without typing
     SourcePanel->>applySource: source text
-    Note over applySource: editSource pipeline, see flows/editSource.md
+    Note over applySource: editSource pipeline, see flows/editSource.mmd
     applySource->>diagramStore: matched set, or error
     diagramStore-->>Editor: diagram changed
     Editor->>Renderer: graph and positioned model
     Renderer-->>User: layout transition
 ```
 
-  ** Gesture state diagram ** (`gestures/create-relation.md`):
+  ** Gesture state diagram ** (`gestures/create-relation.mmd`):
 
 ```mermaid
 stateDiagram-v2
@@ -792,9 +789,9 @@ const pipelines = Object.fromEntries(
 // Node IDs declared inside `subgraph < name > `, in order. A node whose ID is
 // another pipeline's name stands for that pipeline's steps.
 function stepsInDiagram(name) {
-  const text = readFileSync(new URL(`${ name }.md`, FLOWS), 'utf8')
+  const text = readFileSync(new URL(`${ name }.mmd`, FLOWS), 'utf8')
   const block = text.match(new RegExp(`subgraph ${ name } \\b[^\\n]*\\n([\\s\\S] *?) \\n\\s * end\\b`))
-  if (!block) throw new Error(`flows / ${ name }.md has no "subgraph ${name}"`)
+  if (!block) throw new Error(`flows / ${ name }.mmd has no "subgraph ${name}"`)
 
   return block[1]
     .split('\n')
@@ -865,7 +862,7 @@ Rules that can't be fully automated:
 | C1 | Every multi - step flow with early exits is a pipeline; no single - step action is a pipeline |
 | C4 | Each pipeline file lists its context fields; no step returns fields nothing later uses |
 | D2 | `commands.md` lists every `kind` handled by`applyEditToGraph`, and nothing else |
-| D5 | Each interaction with more than two states has a machine in `src/editing/gestures/` and a matching`gestures/*.md` |
+| D5 | Each interaction with more than two states has a machine in `src/editing/gestures/` and a matching`gestures/*.mmd` |
 | E1, E3 | Names and flags describe purpose, not a vague property |
 | F2 | No hard - coded type lists outside the registries |
 | G | Every exported pipeline, use case and gesture machine has its diagram; no other diagrams exist |

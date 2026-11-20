@@ -485,3 +485,20 @@ describe("read-only graph view", () => {
     expect(document.querySelector(".node-inspector")).toBe(null);
   });
 });
+
+describe("subgraphs", () => {
+  it("draws a box with the subgraph's title around its nodes, behind them", async () => {
+    cleanup();
+    await addDiagram(
+      "boxes.mmd",
+      "flowchart TD\n    subgraph outer [Outer box]\n        a[A<br/>two]\n    end\n    b[B]\n    a --> b\n",
+    );
+    view = await renderEditor("boxes.mmd");
+    expect(q(".subgraph-title").textContent).toBe("Outer box");
+    const box = q('.react-flow__node[data-id="outer"]');
+    expect(box.style.pointerEvents).toBe("none");
+    expect(nodeEl("a").querySelector(".graph-node-label").textContent).toBe(
+      "A\ntwo",
+    );
+  });
+});

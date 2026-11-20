@@ -19,11 +19,11 @@ const pipelines = Object.fromEntries(
  * @returns {string[]} Step names in order
  */
 function stepsInDiagram(name) {
-  const text = readFileSync(new URL(`${name}.md`, FLOWS), "utf8");
+  const text = readFileSync(new URL(`${name}.mmd`, FLOWS), "utf8");
   const block = text.match(
     new RegExp(`subgraph ${name}\\b[^\\n]*\\n([\\s\\S]*?)\\n\\s*end\\b`),
   );
-  if (!block) throw new Error(`flows/${name}.md has no "subgraph ${name}"`);
+  if (!block) throw new Error(`flows/${name}.mmd has no "subgraph ${name}"`);
 
   return block[1]
     .split("\n")

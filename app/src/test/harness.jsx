@@ -8,7 +8,9 @@ import { act, render, waitFor } from "@testing-library/react";
 import App from "../components/App";
 import { FlowchartClassStrategy } from "../components/editor/FlowchartClassStrategy";
 import { nextClassName } from "../editing/applyEditToGraph";
-import { applyAllSources, applySource } from "../pipeline/applySource";
+import { applySource } from "../pipeline/applySource";
+import { openProject } from "../pipeline/openProject";
+import { SAMPLE_PROJECT } from "./fixtures/sampleProject";
 import { applyGraphEdit } from "../pipeline/applyGraphEdit";
 
 export { useDiagramStore, useConfigStore };
@@ -163,15 +165,15 @@ let started = false;
 /**
  * Runs startup and waits for it to finish
  *
- * Startup parses every diagram. It counts as finished once the two sample diagrams that have a
- * graph are parsed.
+ * Startup opens the sample project and parses every diagram. It counts as finished once the two
+ * sample diagrams that have a graph are parsed.
  *
  * @returns {Promise<void>}
  */
 export async function waitForStartup() {
   if (!started) {
     started = true;
-    applyAllSources();
+    openProject({ read: async () => SAMPLE_PROJECT });
   }
   await waitFor(() => {
     expect(readDiagram("TextBasedEditFlow.mmd")?.graph).toBeTruthy();

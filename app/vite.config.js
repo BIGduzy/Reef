@@ -1,17 +1,34 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { resolve } from "node:path";
+import react from "@vitejs/plugin-react";
+import express from "express";
+import { defineConfig } from "vite";
+import { DEFAULT_WORKING_DIR, projectApi } from "./server/projectApi.js";
+
+// Serves the diagrams in the working directory to the dev server, the same way the reef command
+// does. REEF_DIR sets the working directory.
+function reefProject() {
+  const workingDir = process.env.REEF_DIR
+    ? resolve(process.env.REEF_DIR)
+    : DEFAULT_WORKING_DIR;
+  return {
+    name: "reef-project",
+    configureServer(server) {
+      server.middlewares.use(express().use(projectApi({ workingDir })));
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), reefProject()],
   server: {
-    host: '0.0.0.0',
+    host: "0.0.0.0",
     port: 5173,
   },
   // jsdom: Mermaid's parser touches window (matchMedia, initialize) even when
   // only extracting a graph model, not rendering SVG.
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.js'],
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.js"],
   },
-})
+});

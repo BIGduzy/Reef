@@ -95,3 +95,21 @@ describe("relations meeting a node", () => {
     }
   });
 });
+
+describe("labels with line breaks", () => {
+  it("size by their longest line and grow with every extra line", () => {
+    const one = drawnSizes({
+      nodes: [node("a", "A label that is long", "squareRect")],
+      edges: [edge("a", "a", "go")],
+    });
+    const two = drawnSizes({
+      nodes: [node("a", "A label that is long\nshort", "squareRect")],
+      edges: [edge("a", "a", "go\non")],
+    });
+    expect(two.nodes.get("a").width).toBe(one.nodes.get("a").width);
+    expect(two.nodes.get("a").height).toBeGreaterThan(
+      one.nodes.get("a").height,
+    );
+    expect(two.labels.get("a-a").height).toBe(2 * one.labels.get("a-a").height);
+  });
+});

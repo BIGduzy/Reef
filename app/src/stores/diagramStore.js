@@ -13,126 +13,45 @@ export function stripExt(name) {
   return name.endsWith(DIAGRAM_EXT) ? name.slice(0, -DIAGRAM_EXT.length) : name;
 }
 
-// Mock diagrams per tab. Only the source is written by hand, and type, graph and positioned are
-// replaced once the source is applied.
-const MOCK_DIAGRAMS = {
-  "sequence.mmd": {
-    type: "Sequence",
-    isSyncedWithDisk: true,
-    isSourcePending: false,
-    status: "loading",
-    source: `sequenceDiagram
-    autonumber
-    actor Agent as AI agent
-    participant Watcher as File watcher
-    participant Bridge as Mermaid bridge
-    participant Store as Diagram store
-    participant Editor
-    participant Renderer
+/**
+ * Directory of a diagram path, relative to the working directory
+ *
+ * @param {string} path Path of the diagram, such as flows/editSource.mmd
+ * @returns {string} Directory of the diagram, or an empty string for the working directory itself
+ */
+export function directoryOf(path) {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+}
 
-    Agent-)Watcher: writes flow.mmd
-    activate Watcher
-    Watcher->>Watcher: compare with our last write
-    Watcher->>Bridge: changed source
-    deactivate Watcher
-    activate Bridge
-    alt parses cleanly
-        Bridge->>Store: type + graph model
-        Store-->>Editor: diagram changed
-        activate Editor
-        Editor->>Editor: lay out graph model
-        Editor->>Renderer: graph + positioned model
-        deactivate Editor
-    else parse error
-        Bridge-->>Store: error, keep last good model
-        Note over Store,Renderer: view keeps the last good render
-    end
-    deactivate Bridge
-    loop until it passes
-        Agent->>Agent: reef validate flow.mmd
-    end
-`,
-    graph: {
-      nodes: [
-        { id: "Agent", label: "AI agent", core: true },
-        { id: "Watcher", label: "File watcher" },
-        { id: "Bridge", label: "Mermaid bridge" },
-        { id: "Store", label: "Diagram store" },
-        { id: "Editor", label: "Editor" },
-        { id: "Renderer", label: "Renderer" },
-      ],
-      edges: [],
-    },
-    positioned: null,
-    error: null,
-  },
-  "classes.mmd": {
-    type: "Class",
-    isSyncedWithDisk: false,
-    isSourcePending: false,
-    status: "loading",
-    source: `classDiagram
-    class EditorRegistry
-    class EditorStrategy
-    class FlowchartClassStrategy
-    class SequenceStrategy
-    class FallbackStrategy
-    EditorRegistry o-- EditorStrategy
-    EditorStrategy <|.. FlowchartClassStrategy
-    EditorStrategy <|.. SequenceStrategy
-    EditorStrategy <|.. FallbackStrategy
-`,
-    graph: null,
-    positioned: null,
-    error: null,
-  },
-  "pie.mmd": {
-    type: "Pie",
-    isSyncedWithDisk: true,
-    isSourcePending: false,
-    status: "loading",
-    source: `pie title Editor strategies in v1
-    "Editable" : 2
-    "Read-only fallback" : 1
-`,
-    graph: null,
-    positioned: null,
-    error: null,
-  },
-  "TextBasedEditFlow.mmd": {
-    type: "Flowchart",
-    isSyncedWithDisk: true,
-    isSourcePending: false,
-    status: "loading",
-    source: `flowchart TD
-    classDef Bridge fill:#8fb8fb,stroke:#2f6fed,color:#102040
-    classDef Editor fill:#7fd6ad,stroke:#1f9d7c,color:#0e3324
-    classDef Renderer fill:#f9c877,stroke:#b4790a,color:#402a05
-    classDef LayoutEngine fill:#6fd0d9,stroke:#1b8a93,color:#0b3335
+/**
+ * File name of a diagram path, without its directory
+ *
+ * @param {string} path Path of the diagram, such as flows/editSource.mmd
+ * @returns {string}
+ */
+export function fileNameOf(path) {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
 
-    Start([Edit source text]) --> Parse[Diagram bridge parses source]:::Bridge
-    Parse --> ParsedOK{Parsed without error?}:::Bridge
-    ParsedOK -->|No| KeepLast[Record parse error]:::Bridge
-    KeepLast --> ErrorBanner[Show error banner]:::Renderer
-    ErrorBanner --> KeepOldView([Keep old view])
-    ParsedOK -->|Yes| UpdateStore[Update diagram type, graph model and clear parse error]:::Bridge
-    UpdateStore --> GraphShaped{Supported diagram type?}:::Editor
-    GraphShaped -->|No| MermaidFallback[Mermaid fallback read-only view]:::Renderer
-    MermaidFallback --> UpdateView([Update view])
-    GraphShaped -->|Yes| RunLayout[Convert graph to positioned model]:::LayoutEngine
-    RunLayout --> LayoutOK{Layout succeeded?}:::Editor
-    LayoutOK -->|No| ErrorBanner
-    LayoutOK -->|Yes| StrategyRegistered{Edit strategy registered?}:::Editor
-    StrategyRegistered -->|Yes| EditableView[Editable view]:::Renderer
-    StrategyRegistered -->|No| FallbackGraphView[Read-only view]:::Renderer
-    EditableView --> UpdateView
-    FallbackGraphView --> UpdateView
-`,
+/**
+ * Diagram that is open in a tab but not parsed yet
+ *
+ * @param {Object} fields Fields to set on the diagram
+ * @returns {Object}
+ */
+function unparsedDiagram(fields) {
+  return {
+    type: null,
+    isSyncedWithDisk: true,
+    isSourcePending: false,
+    status: "loading",
+    source: undefined,
     graph: null,
     positioned: null,
     error: null,
-  },
-};
+    ...fields,
+  };
+}
 
 let nextNewDiagramId = 1;
 
@@ -154,13 +73,55 @@ export function latestSource(diagram) {
  * Store for the project path, the open tabs and their diagrams
  */
 export const useDiagramStore = create((set) => ({
-  projectPath: "~/project/diagrams",
+  projectPath: "",
+  // Whether the working directory is still being read, is open or couldn't be read.
+  projectStatus: "opening",
+  // Why the working directory couldn't be read (if any).
+  projectError: null,
   isEditingPath: false,
-  tabs: Object.keys(MOCK_DIAGRAMS),
-  activeTab: "TextBasedEditFlow.mmd",
-  diagrams: MOCK_DIAGRAMS,
+  // Directories with diagrams, relative to the working directory. The working directory itself is
+  // an empty string.
+  directories: [],
+  activeDirectory: "",
+  // Tabs are diagram paths relative to the working directory.
+  tabs: [],
+  activeTab: null,
+  diagrams: {},
   // Tab whose name is being edited (if any).
   editingTab: null,
+
+  // Opens the diagrams of the working directory in tabs, unparsed, and shows the first directory.
+  setProject: (path, diagramPaths) =>
+    set(() => {
+      const directories = [...new Set(diagramPaths.map(directoryOf))];
+      const activeDirectory = directories[0] ?? "";
+      return {
+        projectPath: path,
+        projectStatus: "open",
+        projectError: null,
+        directories,
+        activeDirectory,
+        tabs: diagramPaths,
+        activeTab:
+          diagramPaths.find((tab) => directoryOf(tab) === activeDirectory) ??
+          null,
+        diagrams: Object.fromEntries(
+          diagramPaths.map((tab) => [tab, unparsedDiagram()]),
+        ),
+      };
+    }),
+
+  // Records that the working directory couldn't be read.
+  setProjectError: (message) =>
+    set({ projectStatus: "failed", projectError: message }),
+
+  // Shows the tabs of a directory and makes its first tab the active one.
+  setActiveDirectory: (directory) =>
+    set((state) => ({
+      activeDirectory: directory,
+      activeTab:
+        state.tabs.find((tab) => directoryOf(tab) === directory) ?? null,
+    })),
 
   // Makes a tab the active one.
   setActiveTab: (name) => set({ activeTab: name }),
@@ -230,50 +191,56 @@ export const useDiagramStore = create((set) => ({
       return { tabs };
     }),
 
-  // Closes a tab. Closing the active tab makes the first remaining tab active.
+  // Closes a tab. Closing the active tab makes the first remaining tab of the directory active.
   closeTab: (name) =>
     set((state) => {
       const tabs = state.tabs.filter((t) => t !== name);
+      const firstInDirectory =
+        tabs.find((tab) => directoryOf(tab) === state.activeDirectory) ?? null;
       const activeTab =
-        state.activeTab === name ? (tabs[0] ?? null) : state.activeTab;
+        state.activeTab === name ? firstInDirectory : state.activeTab;
       return { tabs, activeTab };
     }),
 
-  // Adds an untitled flowchart in a new active tab, starts renaming it and returns the tab name.
-  // The new diagram has its source but no graph until the source is applied.
+  // Adds an untitled flowchart in a new active tab in the active directory, starts renaming it and
+  // returns the tab name. The new diagram has its source but no graph until the source is applied.
+  // It isn't on disk, so it isn't synced with disk.
   newDiagram: () => {
-    const name = `untitled-${nextNewDiagramId++}.mmd`;
-    set((state) => ({
-      tabs: [...state.tabs, name],
-      activeTab: name,
-      editingTab: name,
-      diagrams: {
-        ...state.diagrams,
-        [name]: {
-          type: "Flowchart",
-          isSyncedWithDisk: true,
-          isSourcePending: false,
-          status: "loading",
-          source: NEW_DIAGRAM_SOURCE,
-          graph: null,
-          positioned: null,
-          error: null,
+    const fileName = `untitled-${nextNewDiagramId++}${DIAGRAM_EXT}`;
+    let name;
+    set((state) => {
+      name = state.activeDirectory
+        ? `${state.activeDirectory}/${fileName}`
+        : fileName;
+      return {
+        tabs: [...state.tabs, name],
+        activeTab: name,
+        editingTab: name,
+        diagrams: {
+          ...state.diagrams,
+          [name]: unparsedDiagram({
+            type: "Flowchart",
+            isSyncedWithDisk: false,
+            source: NEW_DIAGRAM_SOURCE,
+          }),
         },
-      },
-    }));
+      };
+    });
     return name;
   },
 
   // Starts renaming a tab.
   startRename: (name) => set({ editingTab: name }),
 
-  // Renames a tab and stops renaming. The diagram file extension is added, and a blank name keeps
-  // the old one.
+  // Renames a tab and stops renaming. The tab stays in its directory, the diagram file extension is
+  // added, and a blank name keeps the old one.
   renameTab: (oldName, rawNewName) =>
     set((state) => {
       const base = stripExt(rawNewName.trim());
       if (!base) return { editingTab: null };
-      const newName = `${base}${DIAGRAM_EXT}`;
+      const directory = directoryOf(oldName);
+      const fileName = `${base}${DIAGRAM_EXT}`;
+      const newName = directory ? `${directory}/${fileName}` : fileName;
       if (newName === oldName) return { editingTab: null };
 
       const { [oldName]: diagram, ...restDiagrams } = state.diagrams;

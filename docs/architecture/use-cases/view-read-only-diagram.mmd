@@ -1,15 +1,14 @@
-# View read-only diagram
-
-What happens across layers when the user opens a diagram that can't be edited?
-
-```mermaid
+---
+title: View read-only diagram
+---
+%% What happens across layers when the user opens a diagram that can't be edited?
 sequenceDiagram
     actor User
     box rgb(15,80,60)   Components
         participant TabBar
         participant Editor
         participant FallbackStrategy
-        participant ReadOnlyView
+        participant MermaidView
         participant FlowchartClassStrategy
     end
     box rgb(15,85,90)   Domain
@@ -25,18 +24,15 @@ sequenceDiagram
     alt a type without an editor (Sequence, Pie, …)
         Editor->>FallbackStrategy: diagram
         FallbackStrategy-->>User: Read-only badge
-        FallbackStrategy->>ReadOnlyView: source text
-        ReadOnlyView->>render: source text
-        render-->>ReadOnlyView: drawing, or error
-        ReadOnlyView-->>User: drawing that zooms, pans and fits
+        FallbackStrategy->>MermaidView: source text
+        MermaidView->>render: source text
+        render-->>MermaidView: drawing, or error
+        MermaidView-->>User: drawing that zooms, pans and fits
     else a Class diagram
         Editor->>FlowchartClassStrategy: diagram, without edit actions
         FlowchartClassStrategy-->>User: graph view, nothing selectable
     end
-```
-
-`ReadOnlyView` shows a spinner during its first drawing, keeps the last drawing when a later one
-fails, and says "Can't preview" when it never drew.
-
-Code: `app/src/components/editor/Editor.jsx` (routing), `FallbackStrategy.jsx`,
-`app/src/components/renderer/ReadOnlyView.jsx`; `render` in `app/src/domain/mermaid/index.js`.
+%% `MermaidView` shows a spinner during its first drawing, keeps the last drawing when a later one
+%% fails, and says "Can't preview" when it never drew.
+%% Code: `app/src/components/editor/Editor.jsx` (routing), `FallbackStrategy.jsx`,
+%% `app/src/components/renderer/MermaidView.jsx`; `render` in `app/src/domain/mermaid/index.js`.

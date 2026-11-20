@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppBar } from "./ui/AppBar";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { GlobalErrorBanner } from "./ui/GlobalErrorBanner";
+import { DirectoryBar } from "./ui/DirectoryBar";
 import { TabBar } from "./ui/TabBar";
 import { Editor } from "./editor/Editor";
 import { SourcePanel } from "./ui/SourcePanel";
@@ -44,6 +45,7 @@ function App() {
         <GlobalErrorBanner message={error} onDismiss={() => setError(null)} />
       )}
       <AppBar />
+      <DirectoryBar />
       <TabBar />
       <div className="editor-row">
         <SourcePanel />

@@ -1,8 +1,7 @@
-# Edit diagram as text
-
-What happens across layers when the user types in the source panel?
-
-```mermaid
+---
+title: Edit diagram as text
+---
+%% What happens across layers when the user types in the source panel?
 sequenceDiagram
     actor User
     box rgb(15,80,60)   Components
@@ -25,17 +24,14 @@ sequenceDiagram
     SourcePanel->>SourcePanel: wait for 300 ms without typing
     SourcePanel->>applySource: source text
     SourcePanel->>diagramStore: text no longer pending
-    Note over applySource: editSource pipeline, see flows/editSource.md
+    Note over applySource: editSource pipeline, see flows/editSource.mmd
     applySource->>diagramStore: matched set, or error
     diagramStore-->>Editor: diagram changed
     Editor->>Renderer: graph and positioned model
     Renderer-->>User: layout transition over 240 ms
     diagramStore-->>SourcePanel: source text, unless an edit is pending
-```
-
-Until the new matched set is committed, the previous diagram stays on screen. The transition
-glides nodes, morphs relations, fades new ones in; it snaps when nothing is shared, nothing moved,
-or reduced motion is on. If the text doesn't parse, see `reject-invalid-write.md`.
-
-Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`, called from
-`app/src/components/ui/SourcePanel.jsx`.
+%% Until the new matched set is committed, the previous diagram stays on screen. The transition
+%% glides nodes, morphs relations, fades new ones in; it snaps when nothing is shared, nothing moved,
+%% or reduced motion is on. If the text doesn't parse, see `use-cases/reject-invalid-write.mmd`.
+%% Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`, called from
+%% `app/src/components/ui/SourcePanel.jsx`.

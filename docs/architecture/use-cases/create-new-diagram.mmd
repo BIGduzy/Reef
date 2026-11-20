@@ -1,8 +1,7 @@
-# Create new diagram
-
-What happens across layers when the user adds a diagram?
-
-```mermaid
+---
+title: Create new diagram
+---
+%% What happens across layers when the user adds a diagram?
 sequenceDiagram
     actor User
     box rgb(15,80,60)   Components
@@ -20,14 +19,11 @@ sequenceDiagram
     TabBar->>diagramStore: new diagram
     diagramStore-->>TabBar: untitled-N added, active, name selected for editing
     TabBar->>applySource: a flowchart with one Start node
-    Note over applySource: editSource pipeline, see flows/editSource.md
+    Note over applySource: editSource pipeline, see flows/editSource.mmd
     applySource->>diagramStore: matched set
     diagramStore-->>Editor: graph view with the Start node
     User->>TabBar: types a name, Enter or clicks away
     TabBar->>diagramStore: rename the tab
-```
-
-N counts up with every new diagram. An empty or unchanged name keeps `untitled-N`; `.mmd` is added.
-
-Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`, called from
-`app/src/components/ui/TabBar.jsx`; `newDiagram` and `renameTab` in `app/src/stores/diagramStore.js`.
+%% N counts up with every new diagram. An empty or unchanged name keeps `untitled-N`; `.mmd` is added.
+%% Entry point: `applySource(tab, source)` in `app/src/pipeline/applySource.js`, called from
+%% `app/src/components/ui/TabBar.jsx`; `newDiagram` and `renameTab` in `app/src/stores/diagramStore.js`.

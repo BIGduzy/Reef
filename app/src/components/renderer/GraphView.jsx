@@ -18,12 +18,13 @@ import { Legend } from "../ui/Legend";
 import { ConnectionPreview } from "./ConnectionPreview";
 import { FitViewControl } from "./FitViewControl";
 import { GraphNode } from "./GraphNode";
+import { SubgraphBox } from "./SubgraphBox";
 import { RelationMarkers, relationEdgeTypes } from "./RelationEdges";
 import { useCreateRelation } from "./useCreateRelation";
 import { useInlineRename } from "./useInlineRename";
 import { useReconnectRelation } from "./useReconnectRelation";
 
-const nodeTypes = { graphNode: GraphNode };
+const nodeTypes = { graphNode: GraphNode, subgraph: SubgraphBox };
 
 /**
  * Calls onLeave once the drag in progress has left the node it started from
@@ -42,6 +43,51 @@ function OriginLeaveWatcher({ onLeave }) {
     if (hasLeft) onLeave();
   }, [hasLeft, onLeave]);
   return null;
+}
+
+/**
+ * How many subgraphs a subgraph is in
+ *
+ * @param {Object[]} subgraphs Subgraphs of the graph model
+ * @param {Object} subgraph Subgraph to count for
+ * @returns {number}
+ */
+function subgraphDepth(subgraphs, subgraph) {
+  const parent = subgraphs.find((s) => s.id === subgraph.parent);
+  return parent ? 1 + subgraphDepth(subgraphs, parent) : 0;
+}
+
+/**
+ * React Flow nodes for the boxes around subgraphs
+ *
+ * The boxes are drawn below every node, nested boxes above the boxes they're in. They let the
+ * pointer through.
+ *
+ * @param {Object} graph Diagram's graph model
+ * @param {Object} drawnModel Positions of the subgraph boxes as drawn
+ * @returns {Object[]}
+ */
+function subgraphNodes(graph, drawnModel) {
+  const subgraphs = graph.subgraphs ?? [];
+  const boxById = new Map((drawnModel.subgraphs ?? []).map((s) => [s.id, s]));
+  return subgraphs
+    .filter((subgraph) => boxById.has(subgraph.id))
+    .map((subgraph) => {
+      const { x, y, width, height } = boxById.get(subgraph.id);
+      return {
+        id: subgraph.id,
+        type: "subgraph",
+        position: { x, y },
+        data: { label: subgraph.label },
+        zIndex: subgraphDepth(subgraphs, subgraph) - 100,
+        selectable: false,
+        draggable: false,
+        connectable: false,
+        focusable: false,
+        style: { width, height, pointerEvents: "none" },
+        measured: { width, height },
+      };
+    });
 }
 
 /**
@@ -151,7 +197,7 @@ function toFlow(
     };
   });
 
-  return { nodes, edges };
+  return { nodes: [...subgraphNodes(graph, drawnModel), ...nodes], edges };
 }
 
 /**

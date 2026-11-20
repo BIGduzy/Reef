@@ -186,3 +186,55 @@ describe("text that does not parse", () => {
     expect(error).toBe("Parse error on line 2:\n...A -->\n------^");
   });
 });
+
+describe("subgraphs and line breaks", () => {
+  it("lists subgraphs apart from the nodes, and gives every node and subgraph the subgraph it is in", async () => {
+    const diagram = flowchartDiagram({
+      nodes: [
+        { id: "outer", label: "Outer", shape: "rect", isGroup: true },
+        {
+          id: "inner",
+          label: "Inner",
+          shape: "rect",
+          isGroup: true,
+          parentId: "outer",
+        },
+        node("a", "squareRect", { parentId: "outer" }),
+        node("b", "squareRect", { parentId: "inner" }),
+        node("c", "squareRect"),
+      ],
+      edges: [edge("a", "b")],
+    });
+    const { graphModel } = await parseDiagramSource(
+      "text",
+      mermaidReturning(diagram),
+    );
+    expect(graphModel.nodes.map((n) => [n.id, n.parent])).toEqual([
+      ["a", "outer"],
+      ["b", "inner"],
+      ["c", null],
+    ]);
+    expect(graphModel.subgraphs).toEqual([
+      { id: "outer", label: "Outer", parent: null },
+      { id: "inner", label: "Inner", parent: "outer" },
+    ]);
+  });
+
+  it("turns line breaks in node, relation and subgraph labels into newlines", async () => {
+    const diagram = flowchartDiagram({
+      nodes: [
+        { id: "box", label: "One<br>box", shape: "rect", isGroup: true },
+        node("a", "squareRect", { label: "A<br/>two", parentId: "box" }),
+        node("b", "squareRect"),
+      ],
+      edges: [edge("a", "b", { label: "x<BR />y" })],
+    });
+    const { graphModel } = await parseDiagramSource(
+      "text",
+      mermaidReturning(diagram),
+    );
+    expect(graphModel.nodes[0].label).toBe("A\ntwo");
+    expect(graphModel.edges[0].label).toBe("x\ny");
+    expect(graphModel.subgraphs[0].label).toBe("One\nbox");
+  });
+});

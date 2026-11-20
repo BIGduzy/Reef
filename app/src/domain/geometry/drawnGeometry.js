@@ -15,6 +15,8 @@ const DIAMOND_WIDTH_FACTOR = 1.6;
 
 const LABEL_CHAR_WIDTH = 8;
 const LABEL_HEIGHT = 18;
+// Height each extra line of a node label adds.
+const NODE_LINE_HEIGHT = 20;
 
 /**
  * Distance a relation keeps from the node it leaves or enters
@@ -24,20 +26,46 @@ const LABEL_HEIGHT = 18;
  */
 export const RELATION_GAP = 7;
 
+/**
+ * Lines of a label and the length of its longest line
+ *
+ * @param {string} label Label, with newlines between its lines
+ * @returns {{count: number, longest: number}}
+ */
+function labelLines(label) {
+  const lines = label.split("\n");
+  return {
+    count: lines.length,
+    longest: Math.max(...lines.map((line) => line.length)),
+  };
+}
+
 function nodeSize(node) {
+  const lines = labelLines(node.label);
   const width = Math.max(
     MIN_NODE_WIDTH,
-    node.label.length * CHAR_WIDTH + NODE_CHROME,
+    lines.longest * CHAR_WIDTH + NODE_CHROME,
   );
+  const height = NODE_HEIGHT + (lines.count - 1) * NODE_LINE_HEIGHT;
   if (node.shape === "diamond") {
     const diamondWidth = width * DIAMOND_WIDTH_FACTOR;
-    return { width: diamondWidth, height: diamondWidth / DIAMOND_ASPECT_RATIO };
+    return {
+      width: diamondWidth,
+      height: Math.max(
+        diamondWidth / DIAMOND_ASPECT_RATIO,
+        height * DIAMOND_WIDTH_FACTOR,
+      ),
+    };
   }
-  return { width, height: NODE_HEIGHT };
+  return { width, height };
 }
 
 function labelSize(label) {
-  return { width: label.length * LABEL_CHAR_WIDTH, height: LABEL_HEIGHT };
+  const lines = labelLines(label);
+  return {
+    width: lines.longest * LABEL_CHAR_WIDTH,
+    height: lines.count * LABEL_HEIGHT,
+  };
 }
 
 /**
@@ -137,12 +165,16 @@ export function routeToOutlines(points, source, target) {
  */
 export function drawnRoutes(graphModel, positionedModel) {
   const boxById = new Map(positionedModel.nodes.map((n) => [n.id, n]));
-  const outlineById = new Map(
-    graphModel.nodes.map((n) => [
+  const outlineById = new Map([
+    ...graphModel.nodes.map((n) => [
       n.id,
       { shape: n.shape, box: boxById.get(n.id) },
     ]),
-  );
+    ...(positionedModel.subgraphs ?? []).map((box) => [
+      box.id,
+      { shape: "rect", box },
+    ]),
+  ]);
   const edgeById = new Map(graphModel.edges.map((e) => [e.id, e]));
   return {
     ...positionedModel,

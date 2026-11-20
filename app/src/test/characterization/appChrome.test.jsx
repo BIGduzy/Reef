@@ -48,10 +48,12 @@ function commitInput(input, value) {
   fireEvent.keyDown(input, { key: "Enter" });
 }
 let initialTabs;
+let initialActiveTab;
 let snapshot;
 beforeAll(async () => {
-  initialTabs = useDiagramStore.getState().tabs;
   await waitForStartup();
+  initialTabs = useDiagramStore.getState().tabs;
+  initialActiveTab = useDiagramStore.getState().activeTab;
   snapshot = snapshotStores();
 });
 beforeEach(() => {
@@ -62,14 +64,14 @@ afterEach(() => {
 });
 
 describe("opening the project", () => {
-  it("opens the sample diagrams; TextBasedEditFlow is active", () => {
+  it("opens every diagram of the project in a tab; the first diagram is active", () => {
     expect(initialTabs).toEqual([
       "sequence.mmd",
       "classes.mmd",
       "pie.mmd",
       "TextBasedEditFlow.mmd",
     ]);
-    expect(useDiagramStore.getState().activeTab).toBe("TextBasedEditFlow.mmd");
+    expect(initialActiveTab).toBe("sequence.mmd");
   });
 
   it("every diagram is parsed at startup", () => {
@@ -107,6 +109,37 @@ describe("opening the project", () => {
 });
 
 describe("tabs", () => {
+  it("shows a tab per directory above the diagram tabs, with the directories it is in; the tab bar only shows the active directory's diagrams", () => {
+    act(() =>
+      useDiagramStore
+        .getState()
+        .setProject("~/work/docs", [
+          "a.mmd",
+          "flows/b.mmd",
+          "flows/c.mmd",
+          "flows/deep/d.mmd",
+        ]),
+    );
+    app = renderApp();
+    const directoryTabs = () => qa(".directorybar .tab");
+    expect(directoryTabs().map((tab) => tab.textContent)).toEqual([
+      "docs",
+      "docs/flows",
+      "docs/flows/deep",
+    ]);
+    expect(
+      directoryTabs().map(
+        (tab) => tab.querySelector(".directory-parent")?.textContent ?? null,
+      ),
+    ).toEqual([null, "docs/", "docs/flows/"]);
+    expect(tabNames()).toEqual(["a"]);
+
+    fireEvent.click(directoryTabs()[1]);
+    expect(tabNames()).toEqual(["b", "c"]);
+    expect(directoryTabs()[1].className).toContain("is-active");
+    expect(useDiagramStore.getState().activeTab).toBe("flows/b.mmd");
+  });
+
   it("+ adds untitled-N, a Flowchart with one Start node, active, with its name selected for renaming", async () => {
     app = renderApp();
     fireEvent.click(q(".tab-new"));
