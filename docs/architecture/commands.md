@@ -4,7 +4,7 @@ Which edit commands exist, what triggers them, which rule applies?
 
 | Command | Triggered from | Rule |
 | --- | --- | --- |
-| `setNodeType` | NodeInspector: Process, Decision, Terminator | – |
+| `setNodeType` | NodeInspector: Process, Decision, Terminator | `canSetNodeType`: the node's relations must fit the role the type gives it, so a node with relations in and out can't become a Terminator; types that don't fit are disabled |
 | `setNodeClass` | NodeInspector: class swatch | The node's own class again clears it |
 | `deleteNode` | NodeInspector: delete | Also deletes its relations; the inspector closes |
 | `setNodeLabel` | Double-click node, type, Enter, click away or select something else | – |
@@ -25,7 +25,7 @@ The connection rule, `canConnect`, answers for the preview while dragging and fo
 | Rule | Detail |
 | --- | --- |
 | Node roles | A diamond is a Decision; a stadium with an incoming relation is an End, otherwise a Start; anything else is a Process |
-| Limits per role | Start: 1 outgoing, 0 incoming. End: 0 outgoing, 1 incoming. Others: no limit |
+| Limits per role | Start: 1 outgoing, 0 incoming. End: 0 outgoing, any number incoming. Others: no limit |
 | No duplicates | A second relation in the same direction between the same two nodes is refused |
 | Relation to itself | Only after the pointer has left the node and come back, or by moving a relation's end onto the node at its other end |
 | Moving an end | The relation being moved doesn't count for duplicates or limits; dropping on empty canvas does nothing |

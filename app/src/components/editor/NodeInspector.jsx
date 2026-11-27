@@ -17,13 +17,15 @@ const INSPECTOR_STYLE = { zIndex: 20 };
  * Inspector for a node in a flowchart
  *
  * Shows the node types to pick from, a button to delete the node and the classes (if any) to
- * assign. Picking the current class again removes it.
+ * assign. A node type the node's relations don't fit can't be picked. Picking the current class
+ * again removes it.
  *
  * @param {Object} props
  * @param {string} props.nodeId Node to inspect
  * @param {boolean} props.isVisible Whether the inspector is shown
  * @param {Object[]} props.classDefs Classes defined in the diagram
  * @param {string|null} props.currentClassName Class assigned to the node (if any)
+ * @param {(type: string) => boolean} props.canSetType Whether the node's relations fit a node type
  * @param {(type: string) => void} props.onSetType Called with the picked node type
  * @param {(className: string|null) => void} props.onSetClass Called with the picked class, or null to remove it
  * @param {() => void} props.onDelete Called when the user deletes the node
@@ -34,6 +36,7 @@ export function NodeInspector({
   isVisible,
   classDefs,
   currentClassName,
+  canSetType,
   onSetType,
   onSetClass,
   onDelete,
@@ -55,6 +58,12 @@ export function NodeInspector({
               className={["node-type-button", NODE_TYPE_SHAPE_CLASSES[type]]
                 .filter(Boolean)
                 .join(" ")}
+              disabled={!canSetType(type)}
+              title={
+                canSetType(type)
+                  ? undefined
+                  : "The node's relations don't fit this type"
+              }
               onClick={() => onSetType(type)}
             >
               {type}

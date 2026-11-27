@@ -1,5 +1,6 @@
 import { takeChange } from "../domain/diff";
 import { NODE_TYPES } from "../domain/flowchart/nodeTypes";
+import { canSetNodeType } from "./rules/canSetNodeType";
 
 /**
  * Node id that isn't taken yet, such as Node4
@@ -89,7 +90,9 @@ export function applyEditToGraph(graph, command) {
     case "takeChange":
       return takeChange(graph, command.incoming, command.change);
 
+    // A type whose role the node's relations don't fit is refused.
     case "setNodeType":
+      if (!canSetNodeType(graph, command.node, command.type)) return graph;
       return {
         ...graph,
         nodes: mapNodes(graph, command.node, { type: command.type }),

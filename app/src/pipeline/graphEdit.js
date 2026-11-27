@@ -1,6 +1,6 @@
-// The context starts with type, graph, command, preferredEngine and parse.
+// The context starts with type, graph, the diagram's text, command, preferredEngine and parse.
 // applyCommand replaces graph with the edited graph.
-// serializeGraph replaces type and graph with source.
+// serializeGraph replaces type, graph and text with source, keeping the text's comments.
 // The editSource steps then parse and lay out that source.
 import { serialize } from "../domain/mermaid";
 import { applyEditToGraph } from "../editing/applyEditToGraph";
@@ -16,7 +16,7 @@ function applyCommand(ctx) {
 
 function serializeGraph(ctx) {
   return {
-    source: serialize(ctx.type, ctx.graph),
+    source: serialize(ctx.type, ctx.graph, ctx.text),
     preferredEngine: ctx.preferredEngine,
     parse: ctx.parse,
   };

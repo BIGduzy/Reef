@@ -29,6 +29,23 @@ const graph = {
 const apply = (command) => applyEditToGraph(graph, command);
 
 describe("applyEditToGraph", () => {
+  it("setNodeType refuses a type whose role the node's relations don't fit", () => {
+    const flow = {
+      ...graph,
+      edges: [
+        { id: "e1", source: "A", target: "B" },
+        { id: "e2", source: "B", target: "Node3" },
+      ],
+    };
+    expect(
+      applyEditToGraph(flow, {
+        kind: "setNodeType",
+        node: "B",
+        type: "Terminator",
+      }),
+    ).toBe(flow);
+  });
+
   it("node commands change one node", () => {
     expect(
       apply({ kind: "setNodeType", node: "B", type: "Decision" }).nodes[1].type,

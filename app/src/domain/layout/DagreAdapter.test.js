@@ -71,8 +71,11 @@ describe("node type (Start/Process/Decision/End) reaching the layout engine", ()
     // Start only carries the flow forward once and never receives it.
     expect(behaviorByRole.Start).toEqual({ maxOutgoing: 1, maxIncoming: 0 });
 
-    // End only ever receives the flow once, and never continues it.
-    expect(behaviorByRole.End).toEqual({ maxOutgoing: 0, maxIncoming: 1 });
+    // End receives the flow from any number of steps, and never continues it.
+    expect(behaviorByRole.End).toEqual({
+      maxOutgoing: 0,
+      maxIncoming: Infinity,
+    });
 
     // Process and Decision steps have no limit in either direction.
     expect(behaviorByRole.Process).toEqual({

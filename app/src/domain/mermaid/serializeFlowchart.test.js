@@ -130,3 +130,73 @@ describe("node types", () => {
     }
   });
 });
+
+describe("keeping what the graph model doesn't hold", () => {
+  const graph = {
+    classDefs: [{ name: "hot", style: { fill: "#f00" } }],
+    subgraphs: [],
+    nodes: [node("a", "A", "Process"), node("b", "B", "Decision")],
+    edges: [edge("a", "b")],
+  };
+  const previous = [
+    "---",
+    "title: Example",
+    "---",
+    "%% What does this show?",
+    "flowchart LR",
+    "    %% The hot class",
+    "    classDef hot fill:#f00",
+    "    %% About b",
+    "    b{B}",
+    "    a[A] --> b",
+    "    %% Gone with c",
+    "    c[C]",
+    "%% Notes at the end",
+    "",
+  ].join("\n");
+
+  it("keeps the front matter, the header and each comment above its item", () => {
+    expect(serializeFlowchart(graph, previous)).toBe(
+      [
+        "---",
+        "title: Example",
+        "---",
+        "%% What does this show?",
+        "flowchart LR",
+        "    %% The hot class",
+        "    classDef hot fill:#f00",
+        "",
+        "    a[A]",
+        "    %% About b",
+        "    b{B}",
+        "",
+        "    a --> b",
+        "    %% Gone with c",
+        "%% Notes at the end",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("writes a plain header when there is no text before", () => {
+    expect(serializeFlowchart(graph).startsWith("flowchart TD\n")).toBe(true);
+  });
+});
+
+describe("empty labels", () => {
+  it("writes an empty or blank label as a quoted space, which Mermaid accepts", () => {
+    const graph = {
+      classDefs: [],
+      subgraphs: [{ id: "box", label: "", parent: null }],
+      nodes: [
+        node("a", "", "Process", { parent: "box" }),
+        node("b", "   ", "Decision"),
+      ],
+      edges: [],
+    };
+    const text = serializeFlowchart(graph);
+    expect(text).toContain('subgraph box [" "]');
+    expect(text).toContain('a[" "]');
+    expect(text).toContain('b{" "}');
+  });
+});

@@ -250,3 +250,50 @@ describe("subgraphs and line breaks", () => {
     ]);
   });
 });
+
+describe("what a visual edit keeps of the text", () => {
+  it("keeps the front matter, the header and the comments", async () => {
+    await commitSource(
+      TAB,
+      `---
+title: Edits
+---
+%% What does this show?
+flowchart LR
+    %% Where it begins
+    Start([Begin]) --> Step[Do it]
+%% Notes at the end
+`,
+    );
+    await applyEdit(TAB, {
+      kind: "setNodeLabel",
+      node: "Step",
+      label: "Do more",
+    });
+    const { source } = readDiagram(TAB);
+    expect(
+      source.startsWith(
+        "---\ntitle: Edits\n---\n%% What does this show?\nflowchart LR\n",
+      ),
+    ).toBe(true);
+    expect(source).toContain("    Step[Do more]");
+    expect(source).toContain("    %% Where it begins\n    Start --> Step");
+    expect(source.endsWith("%% Notes at the end\n")).toBe(true);
+  });
+});
+
+describe("empty labels", () => {
+  it("a node renamed to a blank label stays valid and keeps an empty label", async () => {
+    await applyEdit(TAB, { kind: "setNodeLabel", node: "Step", label: " " });
+    expect(readDiagram(TAB).error).toBe(null);
+    expect(readDiagram(TAB).source).toContain('    Step[" "]:::Warn');
+    expect(node(TAB, "Step").label).toBe("");
+    await applyEdit(TAB, {
+      kind: "setNodeType",
+      node: "Step",
+      type: "Decision",
+    });
+    expect(readDiagram(TAB).error).toBe(null);
+    expect(readDiagram(TAB).source).toContain('    Step{" "}:::Warn');
+  });
+});

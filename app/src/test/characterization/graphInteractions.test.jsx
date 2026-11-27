@@ -103,6 +103,17 @@ describe("node inspector", () => {
     await waitForSource("    Step{Do it}");
   });
 
+  it("a node type the node's relations don't fit can't be picked", () => {
+    fireEvent.click(nodeEl("Step"));
+    const button = (label) =>
+      [...document.querySelectorAll(".node-inspector .node-type-button")].find(
+        (b) => b.textContent === label,
+      );
+    // Step has relations going in and out, so it can't become a Start or End.
+    expect(button("Terminator").disabled).toBe(true);
+    expect(button("Decision").disabled).toBe(false);
+  });
+
   it("a class swatch assigns the class; the same swatch again clears it", async () => {
     fireEvent.click(nodeEl("Step"));
     fireEvent.click(
@@ -215,8 +226,8 @@ describe("creating relations", () => {
     expect(valid("Extra", "Start")).toBe(false);
     // An End node takes no outgoing relations.
     expect(valid("Done", "Extra")).toBe(false);
-    // An End node takes one incoming relation, and Done has it already.
-    expect(valid("Extra", "Done")).toBe(false);
+    // An End node takes any number of incoming relations, also when Done has one already.
+    expect(valid("Extra", "Done")).toBe(true);
     // A relation to itself is refused until the pointer leaves the node it started from.
     expect(valid("Step", "Step")).toBe(false);
     // The reverse of an existing relation is allowed.

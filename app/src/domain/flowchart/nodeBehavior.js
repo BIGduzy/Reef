@@ -2,7 +2,7 @@ const UNLIMITED = Infinity;
 
 const RULES_BY_ROLE = {
   Start: { maxOutgoing: 1, maxIncoming: 0 },
-  End: { maxOutgoing: 0, maxIncoming: 1 },
+  End: { maxOutgoing: 0, maxIncoming: UNLIMITED },
 };
 
 const DEFAULT_RULES = { maxOutgoing: UNLIMITED, maxIncoming: UNLIMITED };

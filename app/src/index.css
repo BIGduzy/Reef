@@ -785,9 +785,15 @@ body,
     color 100ms ease-out;
 }
 
-.node-type-button:hover {
+.node-type-button:hover:not(:disabled) {
   background: var(--accent);
   color: var(--page);
+}
+
+/* A node type the node's relations don't fit. */
+.node-type-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .node-type-stadium {

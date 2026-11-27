@@ -11,6 +11,7 @@ import {
   canTakeEdge,
   withoutEdge,
 } from "../../editing/rules/canConnect";
+import { canSetNodeType } from "../../editing/rules/canSetNodeType";
 import { isOwnChange } from "../../domain/diff";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { MIN_ZOOM } from "./viewport";
@@ -523,6 +524,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
           isVisible={!!openNode}
           classDefs={classDefs}
           currentClassName={openNode?.className ?? null}
+          canSetType={(type) =>
+            !!openNode && canSetNodeType(editedGraph, openNode.id, type)
+          }
           onSetType={(type) =>
             editing.apply({ kind: "setNodeType", node: open.id, type })
           }

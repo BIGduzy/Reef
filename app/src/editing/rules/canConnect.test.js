@@ -26,7 +26,10 @@ describe("canConnect", () => {
     expect(canTakeEdge(graph, "S", "outgoing")).toBe(false);
     expect(canConnect(graph, "Q", "S")).toBe(false);
     expect(canConnect(graph, "E", "Q")).toBe(false);
-    expect(canConnect(graph, "Q", "E")).toBe(false);
+  });
+
+  it("lets an End node take any number of incoming relations", () => {
+    expect(canConnect(graph, "Q", "E")).toBe(true);
   });
 
   it("refuses the start node itself until the pointer has left it, or for a moved end", () => {

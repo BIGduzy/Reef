@@ -32,16 +32,19 @@ export function canSerialize(type) {
 /**
  * Serializes a graph model to Mermaid source text
  *
- * Throws for diagram types without a serializer.
+ * Throws for diagram types without a serializer. Comments and the other parts of the previous text
+ * the graph model doesn't hold are kept.
  *
  * @param {string} type Diagram type
  * @param {Object} graphModel Graph model to serialize
+ * @param {string} [previousSource] Text the diagram had before (if any), whose comments, front
+ * matter and header are kept
  * @returns {string}
  */
-export function serialize(type, graphModel) {
+export function serialize(type, graphModel, previousSource) {
   const serializer = SERIALIZERS[type];
   if (!serializer) throw new Error(`No serializer for ${type} diagrams`);
-  return serializer(graphModel);
+  return serializer(graphModel, previousSource);
 }
 
 /**
