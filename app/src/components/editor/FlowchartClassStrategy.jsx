@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Renderer } from "../renderer/Renderer";
 import { applyGraphEdit } from "../../pipeline/applyGraphEdit";
+import { layoutNewSteps, layoutNodeMoves } from "../../pipeline/nodeMove";
 import { EdgeInspector } from "./EdgeInspector";
 import { NodeInspector } from "./NodeInspector";
 
@@ -26,6 +27,12 @@ export function FlowchartClassStrategy({ diagram, tabName }) {
     if (!inspectors) return undefined;
     return {
       apply: (command) => applyGraphEdit(tabName, command),
+      // Lays out every place a dragged node can move to.
+      layoutMoves: (graph, positioned, nodeId) =>
+        layoutNodeMoves({ type: diagram.type, graph, positioned, nodeId }),
+      // Lays out every place a new step after a node can go.
+      layoutNewSteps: (graph, source, id) =>
+        layoutNewSteps({ type: diagram.type, graph, source, id }),
       ...inspectors,
     };
   }, [diagram.type, tabName]);

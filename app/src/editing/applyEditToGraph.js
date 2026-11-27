@@ -73,6 +73,35 @@ const mapEdges = (graph, id, change) =>
   graph.edges.map((e) => (e.id === id ? { ...e, ...change } : e));
 
 /**
+ * Graph with a node moved into a subgraph, or to the top, and placed among the nodes there
+ *
+ * The node is placed before another node, or after the last node in its new subgraph. The order of
+ * the nodes is the order they're written in, which the layout follows.
+ *
+ * @param {Object} graph Graph the node is in
+ * @param {{node: string, parent: string|null, before: string|null}} command Node to move, the
+ * subgraph to move it into (null for the top), and the node to place it before (null for last)
+ * @returns {Object}
+ */
+function moveNode(graph, { node, parent, before }) {
+  const moved = graph.nodes.find((n) => n.id === node);
+  const hasParent =
+    parent === null || (graph.subgraphs ?? []).some((s) => s.id === parent);
+  if (!moved || !hasParent || before === node) return graph;
+  const nodes = graph.nodes.filter((n) => n.id !== node);
+  const placed = { ...moved, parent };
+  let at = before ? nodes.findIndex((n) => n.id === before) : -1;
+  if (at === -1) {
+    const lastSibling = nodes.findLastIndex(
+      (n) => (n.parent ?? null) === parent,
+    );
+    at = lastSibling === -1 ? nodes.length : lastSibling + 1;
+  }
+  nodes.splice(at, 0, placed);
+  return { ...graph, nodes };
+}
+
+/**
  * Applies an edit command to a graph
  *
  * A command is plain data with a kind and the fields that kind needs. The graph passed in stays
@@ -121,9 +150,11 @@ export function applyEditToGraph(graph, command) {
 
     case "addNodeFrom": {
       const id = command.id ?? nextNodeId(graph.nodes);
-      const sourceParent = graph.nodes.find(
-        (node) => node.id === command.source,
-      )?.parent;
+      // The new step goes into the subgraph it was placed in, or the one its source is in.
+      const sourceParent =
+        command.parent !== undefined
+          ? command.parent
+          : graph.nodes.find((node) => node.id === command.source)?.parent;
       return {
         ...graph,
         nodes: [
@@ -149,6 +180,9 @@ export function applyEditToGraph(graph, command) {
         ],
       };
     }
+
+    case "moveNode":
+      return moveNode(graph, command);
 
     case "addEdge":
       return {

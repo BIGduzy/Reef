@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { nearestInDirection, nearestLineInDirection } from "./navigation";
+import {
+  dropLanding,
+  innermostBoxAt,
+  nearestInDirection,
+  nearestLanding,
+  nearestLineInDirection,
+} from "./navigation";
 
 const box = (id, x, y, width = 100, height = 50) => ({
   id,
@@ -55,5 +61,42 @@ describe("nearestLineInDirection", () => {
       ],
     };
     expect(nearestLineInDirection([toA, toB], a, "up")).toBe("toA");
+  });
+});
+
+describe("nearestLanding", () => {
+  it("picks the layout in which the node lands nearest to the point", () => {
+    const layouts = [
+      { positioned: { nodes: [box("N", 0, 0)] } },
+      { positioned: { nodes: [box("N", 400, 0)] } },
+      { positioned: { nodes: [box("M", 380, 0)] } },
+    ];
+    expect(nearestLanding(layouts, "N", { x: 420, y: 30 })).toBe(1);
+    expect(nearestLanding(layouts, "N", { x: 10, y: 10 })).toBe(0);
+    expect(nearestLanding([], "N", { x: 0, y: 0 })).toBe(-1);
+  });
+});
+
+describe("dropping a node", () => {
+  const outer = box("outer", 0, 0, 600, 600);
+  const inner = box("inner", 100, 100, 200, 200);
+
+  it("finds the innermost box under a point", () => {
+    expect(innermostBoxAt([outer, inner], { x: 150, y: 150 })).toBe("inner");
+    expect(innermostBoxAt([outer, inner], { x: 500, y: 500 })).toBe("outer");
+    expect(innermostBoxAt([outer, inner], { x: 700, y: 700 })).toBe(null);
+  });
+
+  it("puts the node in the box under the pointer, even when another layout lands nearer", () => {
+    const layout = (parent, x, y) => ({
+      graph: { nodes: [{ id: "N", parent }] },
+      positioned: { nodes: [box("N", x, y)] },
+    });
+    // Out of the box, the layout puts the node far below it. Inside, right next to the pointer.
+    const layouts = [layout("outer", 650, 300), layout(null, 300, 900)];
+    const pointer = { x: 700, y: 320 };
+    expect(dropLanding(layouts, "N", pointer, pointer, [outer])).toBe(1);
+    const inside = { x: 500, y: 320 };
+    expect(dropLanding(layouts, "N", inside, inside, [outer])).toBe(0);
   });
 });

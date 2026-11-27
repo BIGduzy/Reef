@@ -17,6 +17,7 @@ import {
   selectionAfterNodeDelete,
 } from "../../editing/selection";
 import { isOwnChange } from "../../domain/diff";
+import { dropLanding } from "../../domain/geometry/navigation";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { MIN_ZOOM } from "./viewport";
 import { drawnRoutes, drawnSizes } from "../../domain/geometry/drawnGeometry";
@@ -32,6 +33,7 @@ import { useInlineRename } from "./useInlineRename";
 import { useKeyboardEditing } from "./useKeyboardEditing";
 import { SelectionFollower } from "./SelectionFollower";
 import { RelationPicker } from "./RelationPicker";
+import { MoveLanding, NodeMover } from "./NodeMover";
 import { KeyboardShortcuts } from "../ui/KeyboardShortcuts";
 import { Button } from "../ui/Button";
 import { nextNodeId } from "../../editing/applyEditToGraph";
@@ -370,6 +372,8 @@ function toFlow(
  * @param {(command: Object) => void} props.editing.apply Applies an edit command to the diagram
  * @param {Function} props.editing.NodeInspector Inspector shown for a selected node
  * @param {Function} props.editing.EdgeInspector Inspector shown for a selected edge
+ * @param {Function} [props.editing.layoutMoves] Lays out every place a dragged node can move to (if
+ * nodes can be moved)
  * @param {Object} [props.changes] Differences to draw on the graph (if any)
  * @param {Object} props.changes.graph Graph the differences were made on, the same as props.graph
  * @param {Object} props.changes.marks Mark of each added, removed or changed node, edge and subgraph by id
@@ -393,19 +397,39 @@ export function GraphView({ graph, positioned, editing, changes }) {
   );
   const reconnect = useReconnectRelation(editedGraph, editing?.apply);
   // A new step, from the keyboard or dropped on empty canvas, is selected and renamed right away.
+  // A new step dropped on the canvas goes into the subgraph under the drop point, or at the top
+  // outside every subgraph. Without a drop point, it goes into its source's subgraph.
   const addNext = useCallback(
-    (source) => {
+    async (source, dropPoint = null) => {
       const id = nextNodeId(editedGraph.nodes);
-      editing.apply({ kind: "addNodeFrom", source, id });
+      let command = { kind: "addNodeFrom", source, id };
+      if (dropPoint && editing.layoutNewSteps) {
+        const placements = await editing.layoutNewSteps(
+          editedGraph,
+          source,
+          id,
+        );
+        const index = dropLanding(
+          placements,
+          id,
+          dropPoint,
+          dropPoint,
+          positioned.subgraphs,
+        );
+        if (index !== -1) command = placements[index].command;
+      }
+      editing.apply(command);
       setOpen({ kind: "node", id });
       rename.send({ type: "open", target: { kind: "node", id } });
     },
-    [editedGraph, editing, rename],
+    [editedGraph, positioned, editing, rename],
   );
+  // Where the relation being drawn was released, in diagram coordinates.
+  const dropPoint = useRef(null);
   const applyCreated = useCallback(
     (command) =>
       command.kind === "addNodeFrom"
-        ? addNext(command.source)
+        ? addNext(command.source, dropPoint.current)
         : editing?.apply(command),
     [addNext, editing],
   );
@@ -421,9 +445,13 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const movingEdgeId = reconnect.movingEdgeId;
 
   // The view moves to each new layout instead of jumping to it.
+  // While a node is moved, the diagram shows the layout it would get where the node lands.
+  const [movePreview, setMovePreview] = useState(null);
+  const shownGraph = movePreview?.graph ?? graph;
+  const shownPositioned = movePreview?.positioned ?? positioned;
   const drawnModel = useMemo(
-    () => drawnRoutes(graph, positioned),
-    [graph, positioned],
+    () => drawnRoutes(shownGraph, shownPositioned),
+    [shownGraph, shownPositioned],
   );
   const { model: shownModel, entering } = useLayoutTransition(drawnModel);
   useKeyboardEditing({
@@ -443,7 +471,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const { nodes, edges } = useMemo(
     () =>
       toFlow(
-        graph,
+        shownGraph,
         shownModel,
         entering,
         editing,
@@ -454,7 +482,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
         changes,
       ),
     [
-      graph,
+      shownGraph,
       shownModel,
       entering,
       editing,
@@ -494,16 +522,33 @@ export function GraphView({ graph, positioned, editing, changes }) {
     };
   }, [connecting, shownModel, editedGraph]);
   const flowNodes = useMemo(() => {
-    if (!picking) return nodes;
-    const mark = picking.isAllowed
-      ? "graph-node-wrapper-connect-target"
-      : "graph-node-wrapper-connect-target is-refused";
-    return nodes.map((n) =>
-      n.id === connecting.target
-        ? { ...n, className: [n.className, mark].filter(Boolean).join(" ") }
-        : n,
-    );
-  }, [nodes, picking, connecting]);
+    const withClass = (n, mark) => ({
+      ...n,
+      className: [n.className, mark].filter(Boolean).join(" "),
+    });
+    let marked = nodes;
+    if (picking) {
+      const mark = picking.isAllowed
+        ? "graph-node-wrapper-connect-target"
+        : "graph-node-wrapper-connect-target is-refused";
+      marked = marked.map((n) =>
+        n.id === connecting.target ? withClass(n, mark) : n,
+      );
+    }
+    // The moved node follows the pointer, above the rest.
+    if (movePreview) {
+      marked = marked.map((n) =>
+        n.id === movePreview.nodeId
+          ? {
+              ...withClass(n, "graph-node-wrapper-moving"),
+              position: movePreview.float,
+              zIndex: 1000,
+            }
+          : n,
+      );
+    }
+    return marked;
+  }, [nodes, picking, connecting, movePreview]);
 
   const openBox = useMemo(() => {
     if (open?.kind === "node")
@@ -547,8 +592,17 @@ export function GraphView({ graph, positioned, editing, changes }) {
   // A new relation released on empty canvas creates a node and connects it. A moved relation end
   // released there creates nothing.
   const onConnectEnd = useCallback(
-    (_, connectionState) => {
+    (event, connectionState) => {
       if (!editing || !connectionState.fromNode) return;
+      // The release point, from the pointer, in diagram coordinates.
+      const released = event?.changedTouches?.[0] ?? event;
+      dropPoint.current =
+        released && flowInstance.current
+          ? flowInstance.current.screenToFlowPosition({
+              x: released.clientX,
+              y: released.clientY,
+            })
+          : null;
       create.send({
         type: "release",
         source: connectionState.fromNode.id,
@@ -571,6 +625,10 @@ export function GraphView({ graph, positioned, editing, changes }) {
         camera.flowProps.onInit?.(instance);
       }}
       minZoom={MIN_ZOOM}
+      // Reef has its own selection, so Shift is free to move nodes instead of drawing a
+      // selection box.
+      selectionKeyCode={null}
+      multiSelectionKeyCode={null}
       nodesDraggable={false}
       nodesConnectable={!!editing}
       elementsSelectable={!!editing}
@@ -610,6 +668,13 @@ export function GraphView({ graph, positioned, editing, changes }) {
         }
       />
       {picking && <RelationPicker {...picking} />}
+      <NodeMover
+        editing={editing}
+        graph={graph}
+        positioned={positioned}
+        onPreview={setMovePreview}
+      />
+      {movePreview?.landing && <MoveLanding box={movePreview.landing} />}
       <OriginLeaveWatcher onLeave={onLeaveOrigin} />
       <Background gap={22} />
       {editing && showsShortcuts && (

@@ -8,8 +8,9 @@ Which edit commands exist, what triggers them, which rule applies?
 | `setNodeClass` | NodeInspector: class swatch | The node's own class again clears it |
 | `deleteNode` | NodeInspector: delete, or Delete | Also deletes its relations; the node before it in the flow is selected, or the node after it, or nothing |
 | `setNodeLabel` | Double-click node, type, Enter, click away or select something else | – |
+| `moveNode` | Shift+drag a node | Moves the node into another subgraph or to the top (as the last node there), or before another node in its own subgraph; the layout follows the order nodes are written in. The drag offers only moves that change something (`nodeMoves`) |
 | `addEdge` | Drag from node, drop on node, or R, arrow keys and Enter | `canConnect` |
-| `addNodeFrom` | Drag from node, drop on empty canvas, or N | `canAddNodeFrom`; adds a "New step" process node, which is selected and renamed right away |
+| `addNodeFrom` | Drag from node, drop on empty canvas, or N | `canAddNodeFrom`; adds a "New step" process node, which is selected and renamed right away. Dropped on the canvas, it goes into the subgraph under the drop point, or at the top outside every subgraph (`newStepPlacements`, `dropLanding`); with N, into its source's subgraph |
 | `setEdgeEndpoints` | Drag a relation's line, drop on node | `canConnect`, the moved relation not counted |
 | `setEdgeRelation` | EdgeInspector: Flow, Link, Alternative | – |
 | `deleteEdge` | EdgeInspector: delete, or Delete | The node the relation started at is selected |

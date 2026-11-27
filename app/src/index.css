@@ -2010,3 +2010,20 @@ body,
   color: var(--ink-soft);
   font-size: 11px;
 }
+
+/* Moving a node with Shift+drag (NodeMover.jsx). */
+.react-flow__node.graph-node-wrapper-moving {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.22));
+  cursor: grabbing;
+  transition: none;
+}
+
+.move-landing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}

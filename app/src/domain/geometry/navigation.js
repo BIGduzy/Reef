@@ -113,3 +113,86 @@ export function nearestLineInDirection(lines, from, direction, skipId) {
   }
   return best?.id ?? null;
 }
+
+/**
+ * Layout in which a node lands nearest to a point
+ *
+ * @param {{positioned: Object}[]} layouts Layouts to choose from, each with its positional model
+ * @param {string} nodeId Node to look at in each layout
+ * @param {{x: number, y: number}} point Point to measure from, such as the pointer
+ * @returns {number} Index of the nearest layout, or -1 when none holds the node
+ */
+export function nearestLanding(layouts, nodeId, point) {
+  let best = -1;
+  let bestDistance = Infinity;
+  layouts.forEach((layout, index) => {
+    const box = layout.positioned.nodes.find((n) => n.id === nodeId);
+    if (!box) return;
+    const center = centerOf(box);
+    const distance = Math.hypot(center.x - point.x, center.y - point.y);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  });
+  return best;
+}
+
+/**
+ * Innermost box that holds a point, such as the subgraph the pointer is in
+ *
+ * A box inside another is smaller than it, so the smallest box holding the point is the innermost.
+ *
+ * @param {Object[]} boxes Boxes with an id, anchored at their top-left
+ * @param {{x: number, y: number}} point Point to look at
+ * @returns {string|null} Id of the innermost box, or null when no box holds the point
+ */
+export function innermostBoxAt(boxes, point) {
+  let best = null;
+  for (const box of boxes ?? []) {
+    const holds =
+      point.x >= box.x &&
+      point.x <= box.x + box.width &&
+      point.y >= box.y &&
+      point.y <= box.y + box.height;
+    if (holds && (!best || box.width * box.height < best.width * best.height))
+      best = box;
+  }
+  return best?.id ?? null;
+}
+
+/**
+ * Layout to drop a node in: among the layouts that put it in the subgraph under the pointer, the
+ * one in which it lands nearest to the pointer
+ *
+ * The subgraph is the innermost box under the pointer in the diagram as it was when the drag
+ * started, so the boxes don't move under the pointer while it drags. Outside every box, the node
+ * goes to the top.
+ *
+ * @param {{graph: Object, positioned: Object}[]} layouts Layouts to choose from
+ * @param {string} nodeId Node that is dropped
+ * @param {{x: number, y: number}} pointer Pointer, in diagram coordinates
+ * @param {{x: number, y: number}} center Center of the dropped node, in diagram coordinates
+ * @param {Object[]} boxes Subgraph boxes of the diagram as it was when the drag started
+ * @returns {number} Index of the layout, or -1 when there is none
+ */
+export function dropLanding(layouts, nodeId, pointer, center, boxes) {
+  const parent = innermostBoxAt(boxes, pointer);
+  const inParent = layouts
+    .map((layout, index) => ({ layout, index }))
+    .filter(
+      ({ layout }) =>
+        (layout.graph.nodes.find((n) => n.id === nodeId)?.parent ?? null) ===
+        parent,
+    );
+  const candidates =
+    inParent.length > 0
+      ? inParent
+      : layouts.map((layout, index) => ({ layout, index }));
+  const nearest = nearestLanding(
+    candidates.map(({ layout }) => layout),
+    nodeId,
+    center,
+  );
+  return nearest === -1 ? -1 : candidates[nearest].index;
+}

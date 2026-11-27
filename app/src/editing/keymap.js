@@ -68,6 +68,15 @@ export const KEYMAP = [
     description: "Cancel renaming, or deselect",
   },
   {
+    // A pointer gesture, listed with the keys so it can be found. No key starts it.
+    keys: [],
+    label: "Shift+drag",
+    action: "moveNode",
+    on: "node",
+    description:
+      "Move a node into or out of a subgraph, or along its row. Escape cancels",
+  },
+  {
     keys: ["?"],
     label: "?",
     action: "help",
