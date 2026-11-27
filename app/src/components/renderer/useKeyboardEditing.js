@@ -1,0 +1,288 @@
+import { useEffect, useRef } from "react";
+import {
+  PICKABLE_NODE_TYPES,
+  PICKABLE_RELATIONS,
+} from "../../domain/flowchart";
+import {
+  nearestInDirection,
+  nearestLineInDirection,
+} from "../../domain/geometry/navigation";
+import { sampleRoute } from "../../domain/geometry/routePath";
+import { keyAction } from "../../editing/keymap";
+import {
+  selectionAfterEdgeDelete,
+  selectionAfterNodeDelete,
+} from "../../editing/selection";
+import { canAddNodeFrom, canConnect } from "../../editing/rules/canConnect";
+import { canSetNodeType } from "../../editing/rules/canSetNodeType";
+
+// Direction of each arrow key.
+const DIRECTIONS = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+
+/**
+ * Whether a key press goes to something the user types in
+ *
+ * @param {EventTarget} target Element the key press is for
+ * @returns {boolean}
+ */
+function isTyping(target) {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+  );
+}
+
+// Points sampled along each relation, to find the relation nearest in a direction.
+const POINTS_PER_RELATION = 16;
+
+/**
+ * Box the arrow keys look from: the selected node's box, or a selected relation's label point
+ *
+ * @param {Object} drawn Drawn model with node boxes and edge routes
+ * @param {Object} selected Selected node or relation
+ * @returns {Object|null}
+ */
+function lookFrom(drawn, selected) {
+  if (selected.kind === "node")
+    return drawn.nodes.find((n) => n.id === selected.id) ?? null;
+  const route = drawn.edges.find((e) => e.id === selected.id);
+  const point =
+    route?.labelPos ?? route?.points[Math.floor(route.points.length / 2)];
+  return point ? { x: point.x, y: point.y, width: 0, height: 0 } : null;
+}
+
+/**
+ * Each relation as points spread along the line it's drawn as
+ *
+ * @param {Object} drawn Drawn model with edge routes and the curve they're drawn as
+ * @returns {{id: string, points: {x: number, y: number}[]}[]}
+ */
+function relationLines(drawn) {
+  return drawn.edges.map((route) => ({
+    id: route.id,
+    points: sampleRoute(route.points, drawn.edgeCurve, POINTS_PER_RELATION),
+  }));
+}
+
+/**
+ * Class a node gets when the classes are cycled through, after them comes no class
+ *
+ * @param {Object[]} classDefs Classes of the diagram
+ * @param {string|null} current Class the node has (if any)
+ * @param {boolean} backwards Whether to go to the class before
+ * @returns {string|null}
+ */
+function cycledClass(classDefs, current, backwards) {
+  const names = [null, ...classDefs.map((c) => c.name)];
+  const at = Math.max(names.indexOf(current), 0);
+  const step = backwards ? -1 : 1;
+  return names[(at + step + names.length) % names.length];
+}
+
+// Directions tried in turn for the first target of a new relation.
+const FIRST_TARGET_DIRECTIONS = ["down", "right", "left", "up"];
+
+/**
+ * Node a new relation from a node first points at: the nearest one below it, or else in another
+ * direction
+ *
+ * @param {Object} drawn Drawn model with node boxes
+ * @param {string} source Node the relation starts at
+ * @returns {string|null}
+ */
+function firstTarget(drawn, source) {
+  const box = drawn.nodes.find((n) => n.id === source);
+  if (!box) return null;
+  for (const direction of FIRST_TARGET_DIRECTIONS) {
+    const id = nearestInDirection(drawn.nodes, box, direction, source);
+    if (id) return id;
+  }
+  return null;
+}
+
+/**
+ * Handles a key press while a new relation's target is picked
+ *
+ * Arrow keys move the target to the nearest node in that direction, Enter adds the relation when
+ * the rules allow it and selects the target, and Escape stops. Other keys do nothing meanwhile.
+ *
+ * @param {KeyboardEvent} event Key press
+ * @param {Object} options Options of useKeyboardEditing
+ * @returns {void}
+ */
+function handleConnecting(event, options) {
+  const { editing, graph, drawn, connecting, setConnecting, select } = options;
+  event.preventDefault();
+  if (event.key === "Escape") {
+    setConnecting(null);
+    return;
+  }
+  if (event.key === "Enter") {
+    const { source, target } = connecting;
+    if (!canConnect(graph, source, target)) return;
+    editing.apply({ kind: "addEdge", source, target });
+    setConnecting(null);
+    select({ kind: "node", id: target });
+    return;
+  }
+  const direction = DIRECTIONS[event.key];
+  if (!direction) return;
+  const from = drawn.nodes.find((n) => n.id === connecting.target);
+  const others = drawn.nodes.filter((n) => n.id !== connecting.source);
+  const id =
+    from && nearestInDirection(others, from, direction, connecting.target);
+  if (id) setConnecting({ ...connecting, target: id });
+}
+
+/**
+ * Keys of the graph editor, for an editable diagram
+ *
+ * Listens to key presses that don't go to a text field, and selects, renames, adds, retypes,
+ * recolors and deletes nodes and relations, as editing/keymap.js lists them. The arrow keys select
+ * the nearest node in that direction, and with Shift the relation whose line comes nearest in that
+ * direction.
+ *
+ * @param {Object} options
+ * @param {Object} [options.editing] Editor features (if any), nothing happens without them
+ * @param {Object} options.graph Graph the edits work on
+ * @param {Object} options.drawn Drawn model with node boxes and edge routes
+ * @param {Object|null} options.open Selected node or relation (if any)
+ * @param {(item: Object|null) => void} options.select Selects a node or relation, or nothing
+ * @param {Object} options.rename Inline rename gesture
+ * @param {(id: string) => void} options.addNext Adds a step after a node, then selects and renames it
+ * @param {() => void} options.toggleHelp Shows or hides the list of shortcuts
+ * @param {() => void} options.fit Zooms to fit the whole diagram
+ * @param {{source: string, target: string}|null} options.connecting New relation whose target is
+ * being picked (if any)
+ * @param {(connecting: Object|null) => void} options.setConnecting Starts, moves or stops picking
+ * the target of a new relation
+ * @returns {void}
+ */
+export function useKeyboardEditing(options) {
+  // The listener reads the latest options, so it doesn't need to be added again on every render.
+  const latest = useRef(options);
+  latest.current = options;
+  const isEditable = !!options.editing;
+
+  useEffect(() => {
+    if (!isEditable) return undefined;
+    const onKeyDown = (event) => {
+      if (isTyping(event.target)) return;
+      if (latest.current.connecting) {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        handleConnecting(event, latest.current);
+        return;
+      }
+      const {
+        editing,
+        graph,
+        drawn,
+        open,
+        select,
+        rename,
+        addNext,
+        toggleHelp,
+        fit,
+      } = latest.current;
+      const key = keyAction(event, open?.kind ?? null);
+      if (!key) return;
+      event.preventDefault();
+      const node =
+        open?.kind === "node" && graph.nodes.find((n) => n.id === open.id);
+      const index = Number(key.key) - 1;
+
+      switch (key.action) {
+        case "move": {
+          // Shift moves between relations, without it between nodes.
+          const direction = DIRECTIONS[key.key];
+          const from = open && lookFrom(drawn, open);
+          if (key.shift) {
+            const id = from
+              ? nearestLineInDirection(
+                  relationLines(drawn),
+                  from,
+                  direction,
+                  open.id,
+                )
+              : drawn.edges[0]?.id;
+            if (id) select({ kind: "edge", id });
+            return;
+          }
+          const id = from
+            ? nearestInDirection(drawn.nodes, from, direction, open.id)
+            : drawn.nodes[0]?.id;
+          if (id) select({ kind: "node", id });
+          return;
+        }
+        case "rename":
+          rename.send({ type: "open", target: open });
+          return;
+        case "connect": {
+          const target = firstTarget(drawn, open.id);
+          if (target) latest.current.setConnecting({ source: open.id, target });
+          return;
+        }
+        case "addNext":
+          if (canAddNodeFrom(graph, open.id)) addNext(open.id);
+          return;
+        case "pick":
+          if (open.kind === "node") {
+            const type = PICKABLE_NODE_TYPES[index];
+            if (type && canSetNodeType(graph, open.id, type))
+              editing.apply({ kind: "setNodeType", node: open.id, type });
+          } else {
+            const relation = PICKABLE_RELATIONS[index]?.key;
+            if (relation)
+              editing.apply({
+                kind: "setEdgeRelation",
+                edge: open.id,
+                relation,
+              });
+          }
+          return;
+        case "cycleClass":
+          editing.apply({
+            kind: "setNodeClass",
+            node: open.id,
+            className: cycledClass(
+              graph.classDefs ?? [],
+              node?.className ?? null,
+              key.shift,
+            ),
+          });
+          return;
+        case "delete":
+          if (open.kind === "node") {
+            const after = selectionAfterNodeDelete(graph, open.id);
+            editing.apply({ kind: "deleteNode", node: open.id });
+            select(after);
+            return;
+          }
+          {
+            const after = selectionAfterEdgeDelete(graph, open.id);
+            editing.apply({ kind: "deleteEdge", edge: open.id });
+            select(after);
+          }
+          return;
+        case "deselect":
+          select(null);
+          return;
+        case "help":
+          toggleHelp();
+          return;
+        case "fit":
+          fit();
+          return;
+        default:
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isEditable]);
+}

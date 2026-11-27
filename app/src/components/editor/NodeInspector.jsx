@@ -51,7 +51,7 @@ export function NodeInspector({
     >
       <div className="node-inspector-row">
         <div className="node-inspector-types">
-          {PICKABLE_NODE_TYPES.map((type) => (
+          {PICKABLE_NODE_TYPES.map((type, index) => (
             <button
               key={type}
               type="button"
@@ -61,7 +61,7 @@ export function NodeInspector({
               disabled={!canSetType(type)}
               title={
                 canSetType(type)
-                  ? undefined
+                  ? `${type} (${index + 1})`
                   : "The node's relations don't fit this type"
               }
               onClick={() => onSetType(type)}

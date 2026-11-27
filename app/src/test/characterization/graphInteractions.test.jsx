@@ -128,7 +128,7 @@ describe("node inspector", () => {
     );
   });
 
-  it("delete removes the node and its relations and closes the inspector", async () => {
+  it("delete removes the node and its relations and selects the node before it", async () => {
     fireEvent.click(nodeEl("Check"));
     fireEvent.click(
       document.querySelector(".node-inspector .inspector-delete"),
@@ -139,7 +139,8 @@ describe("node inspector", () => {
     expect(graph().edges.map((e) => `${e.source}>${e.target}`)).toEqual([
       "Start>Step",
     ]);
-    expect(document.querySelector(".node-inspector")).toBe(null);
+    await settle();
+    expect(nodeEl("Step").className).toContain("graph-node-wrapper-selected");
   });
 
   it("a decision node lets the pointer through outside its diamond", () => {
@@ -197,7 +198,7 @@ describe("creating relations", () => {
     });
   });
 
-  it("dropping on empty canvas adds a new step, unless the node is at its outgoing limit", async () => {
+  it("dropping on empty canvas adds a new step, selected and renaming, unless the node is at its outgoing limit", async () => {
     view.flow().onConnectEnd(null, { fromNode: { id: "Start" }, toNode: null });
     await settle(100);
     expect(graph().nodes).toHaveLength(5);
@@ -209,6 +210,10 @@ describe("creating relations", () => {
       type: "Process",
     });
     expect(edgeOf("Extra", graph().nodes.at(-1).id)).toBeTruthy();
+    await waitFor(() => expect(q(".graph-node-label-input")).not.toBe(null));
+    expect(nodeEl(graph().nodes.at(-1).id).className).toContain(
+      "graph-node-wrapper-selected",
+    );
   });
 
   it("duplicates, Start/End limits and the start node itself are refused", () => {
@@ -511,5 +516,119 @@ describe("subgraphs", () => {
     expect(nodeEl("a").querySelector(".graph-node-label").textContent).toBe(
       "A\ntwo",
     );
+  });
+});
+
+describe("keyboard", () => {
+  const press = (key, extra = {}) =>
+    act(() => {
+      fireEvent.keyDown(document.body, { key, ...extra });
+    });
+
+  it("an arrow key selects the first node, then the nearest node in that direction", async () => {
+    press("ArrowDown");
+    expect(nodeEl("Start").className).toContain("graph-node-wrapper-selected");
+    press("ArrowDown");
+    expect(nodeEl("Step").className).toContain("graph-node-wrapper-selected");
+  });
+
+  it("Shift with an arrow key selects the nearest relation in that direction", async () => {
+    fireEvent.click(nodeEl("Step"));
+    press("ArrowDown", { shiftKey: true });
+    await settle();
+    expect(q(".edge-inspector-relation-active")).not.toBe(null);
+    expect(q(".relation-edge-selected")).not.toBe(null);
+  });
+
+  it("Enter renames the selected node, Escape cancels the rename", async () => {
+    fireEvent.click(nodeEl("Step"));
+    press("Enter");
+    const input = q(".graph-node-label-input");
+    expect(input).not.toBe(null);
+    fireEvent.change(input, { target: { value: "Changed" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    await settle();
+    expect(q(".graph-node-label-input")).toBe(null);
+    expect(graph().nodes.find((n) => n.id === "Step").label).toBe("Do it");
+  });
+
+  it("Delete deletes the selected node and selects the node before it", async () => {
+    fireEvent.click(nodeEl("Check"));
+    press("Delete");
+    await waitFor(() =>
+      expect(graph().nodes.some((n) => n.id === "Check")).toBe(false),
+    );
+    await settle();
+    expect(nodeEl("Step").className).toContain("graph-node-wrapper-selected");
+  });
+
+  it("2 makes the selected node a Decision, Delete deletes it", async () => {
+    fireEvent.click(nodeEl("Extra"));
+    press("2");
+    await waitForSource("    Extra{Extra}");
+    press("Delete");
+    await waitFor(() =>
+      expect(graph().nodes.some((n) => n.id === "Extra")).toBe(false),
+    );
+  });
+
+  it("N adds a step after the selected node, selected and renaming", async () => {
+    fireEvent.click(nodeEl("Extra"));
+    press("n");
+    await waitFor(() => expect(q(".graph-node-label-input")).not.toBe(null));
+    const id = graph().nodes.at(-1).id;
+    expect(edgeOf("Extra", id)).toBeTruthy();
+    typeInto(q(".graph-node-label-input"), "Next");
+    await waitForSource(`${id}[Next]`);
+  });
+
+  it("R picks a target with the arrow keys; Enter connects when allowed, Escape cancels", async () => {
+    fireEvent.click(nodeEl("Extra"));
+    press("r");
+    await settle();
+    const hint = q(".relation-picker-hint");
+    expect(hint).not.toBe(null);
+    expect(q(".graph-node-wrapper-connect-target")).not.toBe(null);
+    press("Escape");
+    await settle();
+    expect(q(".relation-picker-hint")).toBe(null);
+
+    press("r");
+    await settle();
+    const target = q(".graph-node-wrapper-connect-target").getAttribute(
+      "data-id",
+    );
+    const isAllowed = q(".relation-picker-hint").textContent.startsWith(
+      "Connect",
+    );
+    const before = graph().edges.length;
+    press("Enter");
+    if (isAllowed) {
+      await waitFor(() => expect(edgeOf("Extra", target)).toBeTruthy());
+      await settle();
+      expect(nodeEl(target).className).toContain("graph-node-wrapper-selected");
+    } else {
+      await settle();
+      expect(graph().edges).toHaveLength(before);
+    }
+  });
+
+  it("Delete on a relation selects the node it started at", async () => {
+    fireEvent.click(nodeEl("Step"));
+    press("ArrowDown", { shiftKey: true });
+    await settle();
+    press("Delete");
+    await waitFor(() => expect(edgeOf("Step", "Check")).toBeFalsy());
+    await settle();
+    expect(nodeEl("Step").className).toContain("graph-node-wrapper-selected");
+  });
+
+  it("keys go to the text field being typed in, not to the graph", () => {
+    fireEvent.click(nodeEl("Extra"));
+    const field = document.createElement("input");
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: "Delete" });
+    field.remove();
+    expect(graph().nodes.some((n) => n.id === "Extra")).toBe(true);
   });
 });

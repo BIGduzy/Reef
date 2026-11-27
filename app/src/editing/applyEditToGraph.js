@@ -8,7 +8,7 @@ import { canSetNodeType } from "./rules/canSetNodeType";
  * @param {Object[]} nodes Nodes in the graph
  * @returns {string}
  */
-function nextNodeId(nodes) {
+export function nextNodeId(nodes) {
   const existing = new Set(nodes.map((n) => n.id));
   let i = nodes.length + 1;
   while (existing.has(`Node${i}`)) i++;
@@ -120,7 +120,7 @@ export function applyEditToGraph(graph, command) {
       };
 
     case "addNodeFrom": {
-      const id = nextNodeId(graph.nodes);
+      const id = command.id ?? nextNodeId(graph.nodes);
       const sourceParent = graph.nodes.find(
         (node) => node.id === command.source,
       )?.parent;

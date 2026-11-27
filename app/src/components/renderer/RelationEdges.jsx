@@ -191,6 +191,7 @@ function relationEdge({ marker, dashed, thick }) {
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.target.blur();
+                if (event.key === "Escape") data.cancelRename();
               }}
               onBlur={(event) => {
                 data.commitRename(event.target.value);

@@ -1906,3 +1906,107 @@ body,
   outline-offset: 1px;
   margin-right: 2px;
 }
+
+/* Keyboard shortcuts of the graph editor (KeyboardShortcuts.jsx) */
+.keyboard-shortcuts {
+  width: 340px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+}
+
+.keyboard-shortcuts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.keyboard-shortcuts-close {
+  display: flex;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.keyboard-shortcuts dl {
+  margin: 0;
+}
+
+.keyboard-shortcuts-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.keyboard-shortcuts dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.keyboard-shortcuts kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.shortcuts-icon {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Picking the target of a new relation with the keyboard (RelationPicker.jsx). */
+.relation-picker {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.relation-picker line {
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-dasharray: 6 5;
+}
+
+.relation-picker.is-refused line {
+  stroke: var(--error);
+}
+
+.react-flow__node.graph-node-wrapper-connect-target {
+  outline: 3px dashed var(--accent);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+
+.react-flow__node.graph-node-wrapper-connect-target.is-refused {
+  outline-color: var(--error);
+}
+
+.relation-picker-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+}
+
+.relation-picker-keys {
+  color: var(--ink-soft);
+  font-size: 11px;
+}

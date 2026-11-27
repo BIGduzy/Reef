@@ -2,8 +2,8 @@ import { useReactFlow } from "@xyflow/react";
 import { fitViews } from "./viewport";
 import {
   createContext,
-  useCallback,
   useContext,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -113,10 +113,12 @@ export function CameraFollower({ viewId }) {
  * Camera of a React Flow view, shared with the other views inside ViewportSync (if any)
  *
  * A view on its own fits itself to its content, clear of the panels over it. A view that shares its
- * camera is fitted together with the others, and tells them when it moves. Render CameraFollower
- * with the view id inside the React Flow, so the view follows the others too.
+ * camera is fitted together with the others, and tells them when it moves. Render CameraFollower with the view id inside the
+ * React Flow, so the view follows the others too.
  *
- * @returns {{viewId: string, flowProps: Object}} Id of the view, and the props for its React Flow
+ * @returns {{viewId: string, flowProps: Object, fit: (instance: Object) => void}} Id of the view,
+ * the props for its React Flow, and a function that fits the view, together with the views it
+ * shares its camera with
  */
 export function useSharedCamera() {
   const sync = useViewportSync();
@@ -144,5 +146,12 @@ export function useSharedCamera() {
     }),
     [sync, viewId, elementOf],
   );
-  return { viewId, flowProps };
+  const fit = useCallback(
+    (instance) =>
+      sync
+        ? sync.fitAll({ duration: 200 })
+        : fitViews([{ instance, element: elementOf() }], { duration: 200 }),
+    [sync, elementOf],
+  );
+  return { viewId, flowProps, fit };
 }

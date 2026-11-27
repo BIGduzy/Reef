@@ -1,6 +1,6 @@
 import { Background, Panel, ReactFlow, useConnection } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DRAG_THRESHOLD,
   hasLeftOrigin,
@@ -12,6 +12,10 @@ import {
   withoutEdge,
 } from "../../editing/rules/canConnect";
 import { canSetNodeType } from "../../editing/rules/canSetNodeType";
+import {
+  selectionAfterEdgeDelete,
+  selectionAfterNodeDelete,
+} from "../../editing/selection";
 import { isOwnChange } from "../../domain/diff";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { MIN_ZOOM } from "./viewport";
@@ -25,6 +29,12 @@ import { SubgraphBox } from "./SubgraphBox";
 import { RelationMarkers, relationEdgeTypes } from "./RelationEdges";
 import { useCreateRelation } from "./useCreateRelation";
 import { useInlineRename } from "./useInlineRename";
+import { useKeyboardEditing } from "./useKeyboardEditing";
+import { SelectionFollower } from "./SelectionFollower";
+import { RelationPicker } from "./RelationPicker";
+import { KeyboardShortcuts } from "../ui/KeyboardShortcuts";
+import { Button } from "../ui/Button";
+import { nextNodeId } from "../../editing/applyEditToGraph";
 import { useReconnectRelation } from "./useReconnectRelation";
 import { CameraFollower, useSharedCamera } from "./viewportSync";
 
@@ -276,6 +286,7 @@ function toFlow(
         startRename: () =>
           rename.send({ type: "open", target: { kind: "node", id: n.id } }),
         commitRename: (value) => rename.send({ type: "commit", value }),
+        cancelRename: () => rename.send({ type: "cancel" }),
         // A handle of a node at its connection limit is disabled, so it doesn't invite a drag
         // that would be refused.
         canConnectOutgoing: canTakeEdge(capacityModel, n.id, "outgoing"),
@@ -322,6 +333,7 @@ function toFlow(
         startRename: () =>
           rename.send({ type: "open", target: { kind: "edge", id: e.id } }),
         commitRename: (value) => rename.send({ type: "commit", value }),
+        cancelRename: () => rename.send({ type: "cancel" }),
         moving: e.id === movingEdgeId,
         reconnect,
         entering: entering.edges.has(e.id),
@@ -370,6 +382,8 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const [open, setOpen] = useState(null); // Selected node or edge as { kind, id }, or null.
   // Camera, shared with the other views of a review (if any).
   const camera = useSharedCamera();
+  // React Flow instance of this view, which Space fits to the diagram.
+  const flowInstance = useRef(null);
   // Gestures for renaming a label, moving the end of a relation and dragging out a new relation.
   const rename = useInlineRename(editing?.apply);
   // Graph the edits and their rules work on.
@@ -378,7 +392,32 @@ export function GraphView({ graph, positioned, editing, changes }) {
     [graph, changes],
   );
   const reconnect = useReconnectRelation(editedGraph, editing?.apply);
-  const create = useCreateRelation(editedGraph, editing?.apply);
+  // A new step, from the keyboard or dropped on empty canvas, is selected and renamed right away.
+  const addNext = useCallback(
+    (source) => {
+      const id = nextNodeId(editedGraph.nodes);
+      editing.apply({ kind: "addNodeFrom", source, id });
+      setOpen({ kind: "node", id });
+      rename.send({ type: "open", target: { kind: "node", id } });
+    },
+    [editedGraph, editing, rename],
+  );
+  const applyCreated = useCallback(
+    (command) =>
+      command.kind === "addNodeFrom"
+        ? addNext(command.source)
+        : editing?.apply(command),
+    [addNext, editing],
+  );
+  const create = useCreateRelation(editedGraph, editing && applyCreated);
+  const [showsShortcuts, setShowsShortcuts] = useState(false);
+  // New relation whose target is picked with the keyboard (if any), as { source, target }.
+  const [connecting, setConnecting] = useState(null);
+  // Picking stops when the selection moves away from the relation's source.
+  useEffect(() => {
+    if (connecting && !(open?.kind === "node" && open.id === connecting.source))
+      setConnecting(null);
+  }, [open, connecting]);
   const movingEdgeId = reconnect.movingEdgeId;
 
   // The view moves to each new layout instead of jumping to it.
@@ -387,6 +426,19 @@ export function GraphView({ graph, positioned, editing, changes }) {
     [graph, positioned],
   );
   const { model: shownModel, entering } = useLayoutTransition(drawnModel);
+  useKeyboardEditing({
+    editing,
+    graph: editedGraph,
+    drawn: shownModel,
+    open,
+    select: setOpen,
+    rename,
+    addNext,
+    toggleHelp: () => setShowsShortcuts((shows) => !shows),
+    fit: () => camera.fit(flowInstance.current),
+    connecting,
+    setConnecting,
+  });
 
   const { nodes, edges } = useMemo(
     () =>
@@ -426,6 +478,43 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const openEdgeRoute =
     openEdge && shownModel.edges.find((e) => e.id === open.id);
   const openEdgeAnchor = openEdgeRoute?.labelPos;
+  // Box of the selection, so the camera can follow it when it goes out of view.
+  // The relation being picked, with its target marked, and whether the rules allow it.
+  const picking = useMemo(() => {
+    if (!connecting) return null;
+    const boxOf = (id) => shownModel.nodes.find((n) => n.id === id);
+    const labelOf = (id) => editedGraph.nodes.find((n) => n.id === id)?.label;
+    const sourceBox = boxOf(connecting.source);
+    const targetBox = boxOf(connecting.target);
+    if (!sourceBox || !targetBox) return null;
+    return {
+      source: { box: sourceBox, label: labelOf(connecting.source) },
+      target: { box: targetBox, label: labelOf(connecting.target) },
+      isAllowed: canConnect(editedGraph, connecting.source, connecting.target),
+    };
+  }, [connecting, shownModel, editedGraph]);
+  const flowNodes = useMemo(() => {
+    if (!picking) return nodes;
+    const mark = picking.isAllowed
+      ? "graph-node-wrapper-connect-target"
+      : "graph-node-wrapper-connect-target is-refused";
+    return nodes.map((n) =>
+      n.id === connecting.target
+        ? { ...n, className: [n.className, mark].filter(Boolean).join(" ") }
+        : n,
+    );
+  }, [nodes, picking, connecting]);
+
+  const openBox = useMemo(() => {
+    if (open?.kind === "node")
+      return shownModel.nodes.find((n) => n.id === open.id) ?? null;
+    const route =
+      open?.kind === "edge" && shownModel.edges.find((e) => e.id === open.id);
+    if (!route) return null;
+    const point =
+      route.labelPos ?? route.points[Math.floor(route.points.length / 2)];
+    return { x: point.x, y: point.y, width: 0, height: 0 };
+  }, [open, shownModel]);
 
   const isValidConnection = useCallback(
     (connection) =>
@@ -472,11 +561,15 @@ export function GraphView({ graph, positioned, editing, changes }) {
 
   return (
     <ReactFlow
-      nodes={nodes}
+      nodes={flowNodes}
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={relationEdgeTypes}
       {...camera.flowProps}
+      onInit={(instance) => {
+        flowInstance.current = instance;
+        camera.flowProps.onInit?.(instance);
+      }}
       minZoom={MIN_ZOOM}
       nodesDraggable={false}
       nodesConnectable={!!editing}
@@ -508,8 +601,22 @@ export function GraphView({ graph, positioned, editing, changes }) {
     >
       <RelationMarkers />
       <CameraFollower viewId={camera.viewId} />
+      <SelectionFollower
+        box={picking ? picking.target.box : openBox}
+        selectionKey={
+          picking
+            ? `connect:${connecting.target}`
+            : open && `${open.kind}:${open.id}`
+        }
+      />
+      {picking && <RelationPicker {...picking} />}
       <OriginLeaveWatcher onLeave={onLeaveOrigin} />
       <Background gap={22} />
+      {editing && showsShortcuts && (
+        <Panel position="top-right">
+          <KeyboardShortcuts onClose={() => setShowsShortcuts(false)} />
+        </Panel>
+      )}
       <Panel position="bottom-left" className="canvas-controls">
         <Legend
           classDefs={changes ? (graph.classDefs ?? []) : classDefs}
@@ -517,6 +624,13 @@ export function GraphView({ graph, positioned, editing, changes }) {
           changes={changes}
         />
         <FitViewControl />
+        {editing && (
+          <Button
+            icon={<span className="shortcuts-icon">?</span>}
+            title="Keyboard shortcuts (?)"
+            action={() => setShowsShortcuts((shows) => !shows)}
+          />
+        )}
       </Panel>
       {editing && (
         <editing.NodeInspector
@@ -534,8 +648,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
             editing.apply({ kind: "setNodeClass", node: open.id, className })
           }
           onDelete={() => {
+            const after = selectionAfterNodeDelete(editedGraph, open.id);
             editing.apply({ kind: "deleteNode", node: open.id });
-            setOpen(null);
+            setOpen(after);
           }}
         />
       )}
@@ -550,8 +665,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
             editing.apply({ kind: "setEdgeRelation", edge: open.id, relation })
           }
           onDelete={() => {
+            const after = selectionAfterEdgeDelete(editedGraph, open.id);
             editing.apply({ kind: "deleteEdge", edge: open.id });
-            setOpen(null);
+            setOpen(after);
           }}
         />
       )}

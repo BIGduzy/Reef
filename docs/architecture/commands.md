@@ -6,13 +6,13 @@ Which edit commands exist, what triggers them, which rule applies?
 | --- | --- | --- |
 | `setNodeType` | NodeInspector: Process, Decision, Terminator | `canSetNodeType`: the node's relations must fit the role the type gives it, so a node with relations in and out can't become a Terminator; types that don't fit are disabled |
 | `setNodeClass` | NodeInspector: class swatch | The node's own class again clears it |
-| `deleteNode` | NodeInspector: delete | Also deletes its relations; the inspector closes |
+| `deleteNode` | NodeInspector: delete, or Delete | Also deletes its relations; the node before it in the flow is selected, or the node after it, or nothing |
 | `setNodeLabel` | Double-click node, type, Enter, click away or select something else | – |
-| `addEdge` | Drag from node, drop on node | `canConnect` |
-| `addNodeFrom` | Drag from node, drop on empty canvas | `canAddNodeFrom`; adds a "New step" process node |
+| `addEdge` | Drag from node, drop on node, or R, arrow keys and Enter | `canConnect` |
+| `addNodeFrom` | Drag from node, drop on empty canvas, or N | `canAddNodeFrom`; adds a "New step" process node, which is selected and renamed right away |
 | `setEdgeEndpoints` | Drag a relation's line, drop on node | `canConnect`, the moved relation not counted |
 | `setEdgeRelation` | EdgeInspector: Flow, Link, Alternative | – |
-| `deleteEdge` | EdgeInspector: delete | The inspector closes |
+| `deleteEdge` | EdgeInspector: delete, or Delete | The node the relation started at is selected |
 | `setEdgeLabel` | Double-click label or "+ Label", type, Enter, click away or select something else | Trimmed; empty text removes the label |
 | `addClass` | Legend: New swatch (opens its style menu), New label (opens its name) | Named `ClassN`; light blue fill |
 | `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened |

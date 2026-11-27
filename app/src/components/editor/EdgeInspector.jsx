@@ -1,13 +1,7 @@
 import { EdgeToolbar } from "@xyflow/react";
 import { TrashIcon } from "../ui/icons";
 import { RELATIONS } from "../renderer/relationStyles";
-
-// Relations a user can pick for a flowchart edge.
-const FLOWCHART_RELATIONS = [
-  { key: "arrow", name: "Flow" },
-  { key: "open", name: "Link" },
-  { key: "dotted", name: "Alternative" },
-];
+import { PICKABLE_RELATIONS } from "../../domain/flowchart";
 
 const INSPECTOR_STYLE = {
   // Keeps the inspector above the edge label it can overlap.
@@ -81,10 +75,11 @@ export function EdgeInspector({
       className="edge-inspector nodrag nopan"
     >
       <div className="edge-inspector-relations">
-        {FLOWCHART_RELATIONS.map(({ key, name }) => (
+        {PICKABLE_RELATIONS.map(({ key, name }, index) => (
           <button
             key={key}
             type="button"
+            title={`${name} (${index + 1})`}
             className={key === relation ? "edge-inspector-relation-active" : ""}
             onClick={() => onSetRelation(key)}
           >
