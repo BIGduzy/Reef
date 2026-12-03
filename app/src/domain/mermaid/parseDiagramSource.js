@@ -1,8 +1,7 @@
 import { flowchartNodeRole } from "../flowchart/nodeTypes";
 import { nodeTypeOfShape } from "./mermaidShapes";
-
-// Node type of every node of a class diagram.
-const CLASS_NODE_TYPE = "Class";
+import { frontMatterTitle } from "./entities";
+import { extractClassModel } from "./parseClassDiagram";
 
 // Diagram type of each Mermaid diagram id.
 const TYPE_LABELS = {
@@ -23,27 +22,6 @@ function flowchartRelation(edge) {
   if (edge.thickness === "thick") return "thick";
   if (edge.pattern === "dotted" || edge.pattern === "dashed") return "dotted";
   return "arrow";
-}
-
-/**
- * Relation of a class diagram edge
- *
- * Inheritance and realization have the same Mermaid arrow type and differ only by line pattern.
- *
- * @param {string} arrowType Mermaid arrow type of the edge
- * @param {string} pattern Line pattern of the edge
- * @returns {string}
- */
-function classRelation(arrowType, pattern) {
-  if (arrowType === "aggregation") return "aggregation";
-  if (arrowType === "composition") return "composition";
-  if (arrowType === "extension")
-    return pattern === "dashed" ? "realization" : "inheritance";
-  if (arrowType === "arrow_point")
-    return pattern === "dashed" || pattern === "dotted"
-      ? "dependency"
-      : "association";
-  return pattern === "dashed" || pattern === "dotted" ? "dashedLink" : "link";
 }
 
 /**
@@ -148,45 +126,30 @@ function plainLabel(label) {
 }
 
 /**
- * Graph model of a flowchart or class diagram
+ * Graph model of a flowchart
  *
  * Subgraphs are listed apart from the nodes. Each node and subgraph knows the subgraph it is in
  * (if any).
  *
- * @param {string} mermaidType Mermaid diagram id
  * @param {Object} db Mermaid diagram db
  * @returns {Object}
  */
-function extractGraphModel(mermaidType, db) {
+function extractFlowchartModel(db) {
   const { nodes, edges } = db.getData();
-  const isFlowchart = mermaidType === "flowchart-v2";
-
-  const graphEdges = edges.map((edge) => {
-    const relation = isFlowchart
-      ? flowchartRelation(edge)
-      : classRelation(
-          edge.arrowTypeStart !== "none"
-            ? edge.arrowTypeStart
-            : edge.arrowTypeEnd,
-          edge.pattern,
-        );
-    return toGraphEdge(edge, relation);
-  });
+  const graphEdges = edges.map((edge) =>
+    toGraphEdge(edge, flowchartRelation(edge)),
+  );
 
   return {
     nodes: nodes
       .filter((node) => !node.isGroup)
       .map((node) => {
-        const type = isFlowchart
-          ? nodeTypeOfShape(node.shape)
-          : CLASS_NODE_TYPE;
+        const type = nodeTypeOfShape(node.shape);
         return {
           id: node.id,
           label: plainLabel(node.label) ?? node.id,
           type,
-          role: isFlowchart
-            ? flowchartNodeRole(node.id, type, graphEdges)
-            : null,
+          role: flowchartNodeRole(node.id, type, graphEdges),
           style: parseNodeStyle(node),
           className: className(node),
           parent: node.parentId ?? null,
@@ -200,15 +163,15 @@ function extractGraphModel(mermaidType, db) {
         parent: group.parentId ?? null,
       })),
     edges: graphEdges,
-    classDefs: isFlowchart ? extractClassDefs(db) : [],
+    classDefs: extractClassDefs(db),
   };
 }
 
 // Graph model extractors by Mermaid diagram id. Other diagram types are still validated and get a
 // diagram type, but no graph model.
 const graphExtractors = {
-  "flowchart-v2": (db) => extractGraphModel("flowchart-v2", db),
-  classDiagram: (db) => extractGraphModel("classDiagram", db),
+  "flowchart-v2": extractFlowchartModel,
+  classDiagram: extractClassModel,
 };
 
 /**
@@ -256,7 +219,18 @@ export async function parseDiagramSource(source, mermaid) {
   }
 
   const type = TYPE_LABELS[diagram.type] ?? diagram.type;
-  const graphModel = graphExtractors[diagram.type]?.(diagram.db) ?? null;
-
-  return { type, graphModel, error: null };
+  const extract = graphExtractors[diagram.type];
+  if (!extract) return { type, graphModel: null, error: null };
+  // Mermaid only reads the configuration in the front matter when it parses the whole text.
+  const hasFrontMatter = /^\s*---/.test(source) && mermaid.parse;
+  const config = hasFrontMatter
+    ? ((await mermaid.parse(source))?.config ?? {})
+    : {};
+  const graphModel = extract(diagram.db, { source, config });
+  const title = frontMatterTitle(source);
+  return {
+    type,
+    graphModel: title ? { ...graphModel, title } : graphModel,
+    error: null,
+  };
 }

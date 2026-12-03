@@ -152,8 +152,8 @@ function LegendRow({
           type="button"
           className="legend-delete"
           onClick={onDelete}
-          aria-label={`Delete class ${classDef.name}`}
-          title="Delete class"
+          aria-label={`Delete style class ${classDef.name}`}
+          title="Delete style class"
         >
           <CloseIcon />
         </button>

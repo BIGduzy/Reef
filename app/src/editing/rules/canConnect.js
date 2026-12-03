@@ -1,9 +1,11 @@
+import { isTiedToClass } from "../../domain/classDiagram";
 import { nodeBehaviorFor } from "../../domain/flowchart/nodeBehavior";
 
 /**
  * Whether a node can take one more relation in a direction
  *
- * The node's role limits how many relations can go out of it and into it.
+ * The node's role limits how many relations can go out of it and into it. A note takes no
+ * relations, it is only tied to its class.
  *
  * @param {Object} graph Graph the node is in
  * @param {string} nodeId Node to check
@@ -12,6 +14,7 @@ import { nodeBehaviorFor } from "../../domain/flowchart/nodeBehavior";
  */
 export function canTakeEdge(graph, nodeId, direction) {
   const node = graph.nodes.find((n) => n.id === nodeId);
+  if (isTiedToClass(node)) return false;
   const { maxOutgoing, maxIncoming } = nodeBehaviorFor(node?.role);
   const limit = direction === "outgoing" ? maxOutgoing : maxIncoming;
   const edgeEnd = direction === "outgoing" ? "source" : "target";

@@ -21,7 +21,8 @@ export const KEYMAP = [
     label: "N",
     action: "addNext",
     on: "node",
-    description: "Add a step after the selected node and rename it",
+    description:
+      "Add a node after the selected node, a step or a class, and rename it",
   },
   {
     keys: ["r", "R"],
@@ -32,19 +33,19 @@ export const KEYMAP = [
       "Start a relation from the selected node: arrow keys pick the node, Enter connects, Escape cancels",
   },
   {
-    keys: ["1", "2", "3"],
-    label: "1, 2, 3",
+    keys: ["1", "2", "3", "4", "5", "6", "7", "8"],
+    label: "1 to 8",
     action: "pick",
     on: "selection",
     description:
-      "Node: Process, Decision, Terminator. Relation: Flow, Link, Alternative",
+      "Pick what the inspector offers, in its order. Flowchart node: Process, Decision, Terminator. Class: no stereotype, then the stereotypes. Relation: its kinds",
   },
   {
     keys: ["c", "C"],
     label: "C, Shift+C",
     action: "cycleClass",
     on: "node",
-    description: "Give the selected node the next or previous class",
+    description: "Give the selected node the next or previous style class",
   },
   {
     keys: ["Delete"],
@@ -74,7 +75,7 @@ export const KEYMAP = [
     action: "moveNode",
     on: "node",
     description:
-      "Move a node into or out of a subgraph, or along its row. Escape cancels",
+      "Move a node into or out of a box (subgraph or namespace), or along its row. Escape cancels",
   },
   {
     keys: ["?"],

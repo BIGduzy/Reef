@@ -1,6 +1,15 @@
 import { takeChange } from "../domain/diff";
 import { NODE_TYPES } from "../domain/flowchart/nodeTypes";
 import { canSetNodeType } from "./rules/canSetNodeType";
+import {
+  afterEdgeDelete,
+  afterNodeDelete,
+  applyClassEdit,
+  isClass,
+  isInterface,
+  renameClass,
+  renameInterface,
+} from "./classEdits";
 
 /**
  * Node id that isn't taken yet, such as Node4
@@ -115,6 +124,8 @@ function moveNode(graph, { node, parent, before }) {
  * @returns {Object} The edited graph
  */
 export function applyEditToGraph(graph, command) {
+  const classEdited = applyClassEdit(graph, command);
+  if (classEdited) return classEdited;
   switch (command.kind) {
     case "takeChange":
       return takeChange(graph, command.incoming, command.change);
@@ -127,11 +138,17 @@ export function applyEditToGraph(graph, command) {
         nodes: mapNodes(graph, command.node, { type: command.type }),
       };
 
-    case "setNodeLabel":
+    // A class is renamed, so its id can follow the new name.
+    case "setNodeLabel": {
+      const node = graph.nodes.find((n) => n.id === command.node);
+      if (isClass(node)) return renameClass(graph, command.node, command.label);
+      if (isInterface(node))
+        return renameInterface(graph, command.node, command.label);
       return {
         ...graph,
         nodes: mapNodes(graph, command.node, { label: command.label }),
       };
+    }
 
     case "setNodeClass":
       return {
@@ -140,13 +157,16 @@ export function applyEditToGraph(graph, command) {
       };
 
     case "deleteNode":
-      return {
-        ...graph,
-        nodes: graph.nodes.filter((n) => n.id !== command.node),
-        edges: graph.edges.filter(
-          (e) => e.source !== command.node && e.target !== command.node,
-        ),
-      };
+      return afterNodeDelete(
+        {
+          ...graph,
+          nodes: graph.nodes.filter((n) => n.id !== command.node),
+          edges: graph.edges.filter(
+            (e) => e.source !== command.node && e.target !== command.node,
+          ),
+        },
+        command.node,
+      );
 
     case "addNodeFrom": {
       const id = command.id ?? nextNodeId(graph.nodes);
@@ -165,6 +185,7 @@ export function applyEditToGraph(graph, command) {
             type: NODE_TYPES.Process,
             style: null,
             className: null,
+            ...command.fields,
             ...(sourceParent && { parent: sourceParent }),
           },
         ],
@@ -174,7 +195,7 @@ export function applyEditToGraph(graph, command) {
             id: nextEdgeId(graph.edges),
             source: command.source,
             target: id,
-            relation: "arrow",
+            relation: command.relation ?? "arrow",
             label: null,
           },
         ],
@@ -193,7 +214,7 @@ export function applyEditToGraph(graph, command) {
             id: nextEdgeId(graph.edges),
             source: command.source,
             target: command.target,
-            relation: "arrow",
+            relation: command.relation ?? "arrow",
             label: null,
           },
         ],
@@ -221,10 +242,13 @@ export function applyEditToGraph(graph, command) {
       };
 
     case "deleteEdge":
-      return {
-        ...graph,
-        edges: graph.edges.filter((e) => e.id !== command.edge),
-      };
+      return afterEdgeDelete(
+        {
+          ...graph,
+          edges: graph.edges.filter((e) => e.id !== command.edge),
+        },
+        graph.edges.find((e) => e.id === command.edge),
+      );
 
     case "addClass":
       return {
@@ -242,10 +266,12 @@ export function applyEditToGraph(graph, command) {
           c.name === command.name
             ? {
                 ...c,
+                // Other style properties of the class stay as they are.
                 style: {
+                  ...c.style,
                   fill: command.fill,
                   stroke: darkenHex(command.fill),
-                  color: command.color,
+                  ...(command.color && { color: command.color }),
                 },
               }
             : c,

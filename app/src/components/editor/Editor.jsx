@@ -1,5 +1,6 @@
 import { useDiagramStore } from "../../stores/diagramStore";
 import { ErrorBanner } from "../ui/ErrorBanner";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { Loading } from "../ui/Loading";
 import { IncomingChanges } from "../review/IncomingChanges";
 import { ReviewBar } from "../review/ReviewBar";
@@ -21,6 +22,39 @@ const editorRegistry = {
 function diagramViewClassName(diagram) {
   if (diagram.status === "ready") return "editor-wrap editor-wrap-flow";
   return "editor-wrap";
+}
+
+/**
+ * Message in place of a diagram that couldn't be drawn
+ *
+ * @param {Error} error Error thrown while drawing the diagram
+ * @returns {JSX.Element}
+ */
+function drawError(error) {
+  return (
+    <p className="editor-error-banner" role="alert">
+      Can't draw this diagram: {error.message ?? String(error)}. It is drawn
+      again after the next change, such as an edit to its text.
+    </p>
+  );
+}
+
+/**
+ * Part of the editor whose errors stay inside it, so the rest of the app keeps working
+ *
+ * It renders again when the diagram changes.
+ *
+ * @param {Object} props
+ * @param {Object} props.diagram Diagram the part shows
+ * @param {JSX.Element} props.children Part to render
+ * @returns {JSX.Element}
+ */
+function DiagramErrorBoundary({ diagram, children }) {
+  return (
+    <ErrorBoundary resetKey={diagram} fallback={drawError}>
+      {children}
+    </ErrorBoundary>
+  );
 }
 
 /**
@@ -87,14 +121,18 @@ export function Editor() {
         <ReviewBar diagram={diagram} tabName={activeTab} />
         <ViewportSync className="review-panes">
           <section className="review-pane" aria-label="Diagram">
-            <DiagramView diagram={shown} tabName={activeTab} />
+            <DiagramErrorBoundary diagram={diagram}>
+              <DiagramView diagram={shown} tabName={activeTab} />
+            </DiagramErrorBoundary>
           </section>
           <section className="review-pane" aria-label="Changes">
-            <IncomingChanges
-              key={activeTab}
-              diagram={diagram}
-              tabName={activeTab}
-            />
+            <DiagramErrorBoundary diagram={diagram}>
+              <IncomingChanges
+                key={activeTab}
+                diagram={diagram}
+                tabName={activeTab}
+              />
+            </DiagramErrorBoundary>
           </section>
         </ViewportSync>
       </main>
@@ -103,7 +141,9 @@ export function Editor() {
 
   return (
     <main className={diagramViewClassName(diagram)}>
-      <DiagramView diagram={diagram} tabName={activeTab} />
+      <DiagramErrorBoundary diagram={diagram}>
+        <DiagramView diagram={diagram} tabName={activeTab} />
+      </DiagramErrorBoundary>
     </main>
   );
 }

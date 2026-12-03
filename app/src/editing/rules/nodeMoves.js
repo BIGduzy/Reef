@@ -1,3 +1,4 @@
+import { isTiedToClass } from "../../domain/classDiagram";
 import { applyEditToGraph } from "../applyEditToGraph";
 
 /**
@@ -22,7 +23,8 @@ function placementKey(graph) {
  */
 export function nodeMoves(graph, nodeId) {
   const node = graph.nodes.find((n) => n.id === nodeId);
-  if (!node) return [];
+  // A note stays outside namespaces, and its place among the nodes doesn't show.
+  if (!node || isTiedToClass(node)) return [];
   const parent = node.parent ?? null;
   const move = (to, before) => ({
     kind: "moveNode",
@@ -56,15 +58,12 @@ export function nodeMoves(graph, nodeId) {
  * Places a new step after a node can go: into each subgraph, or at the top
  *
  * @param {Object} graph Graph the step is added to
- * @param {string} source Node the step comes after
- * @param {string} id Id the new step gets
- * @returns {{kind: "addNodeFrom", source: string, id: string, parent: string|null}[]}
+ * @param {Object} step Command that adds the step
+ * @returns {Object[]} The command once for each place, with the subgraph as its `parent`
  */
-export function newStepPlacements(graph, source, id) {
+export function newStepPlacements(graph, step) {
   return [null, ...(graph.subgraphs ?? []).map((s) => s.id)].map((parent) => ({
-    kind: "addNodeFrom",
-    source,
-    id,
+    ...step,
     parent,
   }));
 }

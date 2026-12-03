@@ -1,3 +1,8 @@
+import {
+  CLASS_NODE_TYPE,
+  INTERFACE_NODE_TYPE,
+  NOTE_NODE_TYPE,
+} from "../classDiagram";
 import { NODE_TYPES } from "../flowchart/nodeTypes";
 import { sampleRoute } from "./routePath";
 
@@ -18,6 +23,21 @@ const LABEL_CHAR_WIDTH = 8;
 const LABEL_HEIGHT = 18;
 // Height each extra line of a node label adds.
 const NODE_LINE_HEIGHT = 20;
+
+// A class box has its header with the stereotypes and name, then the attributes and the methods,
+// each part with some padding. Members are drawn in a narrower font than labels.
+export const CLASS_BOX = {
+  minWidth: 140,
+  lineHeight: 20,
+  stereotypeHeight: 16,
+  partPadding: 8,
+  headerPadding: 10,
+  sidePadding: 12,
+  charWidth: 7.5,
+};
+
+// A note has its text, with room for the folded corner.
+const NOTE = { minWidth: 120, padding: 24 };
 
 /**
  * Distance a relation keeps from the node it leaves or enters
@@ -41,7 +61,60 @@ function labelLines(label) {
   };
 }
 
+/**
+ * Size of a class box, from its stereotypes, name and members
+ *
+ * @param {Object} node Class node
+ * @returns {{width: number, height: number}}
+ */
+function classSize(node) {
+  const annotations = node.annotations ?? [];
+  // A class in a diff also shows its removed members.
+  const shown = (part) =>
+    node.memberDiff?.[part].map((line) => line.text) ?? node[part] ?? [];
+  const attributes = shown("attributes");
+  const methods = shown("methods");
+  const name = node.generic ? `${node.label}<${node.generic}>` : node.label;
+  const texts = [
+    name,
+    ...annotations.map((a) => `«${a}»`),
+    ...attributes,
+    ...methods,
+  ];
+  const longest = Math.max(...texts.map((t) => t.length));
+  const part = (lines) =>
+    Math.max(lines.length, 1) * CLASS_BOX.lineHeight + CLASS_BOX.partPadding;
+  // A class without members can be drawn as its header only.
+  const hidesMembers =
+    node.hidesEmptyMembers && attributes.length === 0 && methods.length === 0;
+  return {
+    width: Math.max(
+      CLASS_BOX.minWidth,
+      longest * CLASS_BOX.charWidth + 2 * CLASS_BOX.sidePadding,
+    ),
+    height:
+      annotations.length * CLASS_BOX.stereotypeHeight +
+      CLASS_BOX.lineHeight +
+      2 * CLASS_BOX.headerPadding +
+      (hidesMembers ? 0 : part(attributes) + part(methods)),
+  };
+}
+
 function nodeSize(node) {
+  if (node.type === CLASS_NODE_TYPE) return classSize(node);
+  // A lollipop interface is only its name, next to the circle at the end of its relation.
+  if (node.type === INTERFACE_NODE_TYPE)
+    return { width: node.label.length * CHAR_WIDTH + 16, height: 24 };
+  if (node.type === NOTE_NODE_TYPE) {
+    const lines = labelLines(node.label || " ");
+    return {
+      width: Math.max(
+        NOTE.minWidth,
+        lines.longest * CHAR_WIDTH + NOTE.padding * 2,
+      ),
+      height: lines.count * NODE_LINE_HEIGHT + NOTE.padding,
+    };
+  }
   const lines = labelLines(node.label);
   const width = Math.max(
     MIN_NODE_WIDTH,
@@ -181,11 +254,13 @@ export function drawnRoutes(graphModel, positionedModel) {
     ...positionedModel,
     edges: positionedModel.edges.map((route) => {
       const edge = edgeById.get(route.id);
-      const points = routeToOutlines(
-        route.points,
-        outlineById.get(edge.source),
-        outlineById.get(edge.target),
-      );
+      const source = edge && outlineById.get(edge.source);
+      const target = edge && outlineById.get(edge.target);
+      // A route whose relation or nodes the graph doesn't have is drawn as laid out.
+      const points =
+        source?.box && target?.box
+          ? routeToOutlines(route.points, source, target)
+          : route.points;
       const labelPos =
         route.labelPos ?? sampleRoute(points, positionedModel.edgeCurve, 3)[1];
       return { ...route, points, labelPos };

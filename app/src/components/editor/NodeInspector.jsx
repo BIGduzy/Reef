@@ -1,6 +1,7 @@
 import { NodeToolbar, Position } from "@xyflow/react";
 import { TrashIcon } from "../ui/icons";
 import { NODE_TYPES, PICKABLE_NODE_TYPES } from "../../domain/flowchart";
+import { StyleClassSwatches } from "./StyleClassSwatches";
 
 // Shape class for each node type, so each button is drawn in the shape of the type it picks.
 const NODE_TYPE_SHAPE_CLASSES = {
@@ -80,34 +81,11 @@ export function NodeInspector({
           <TrashIcon />
         </button>
       </div>
-      {classDefs.length > 0 && (
-        <div className="node-inspector-classes">
-          {classDefs.map((classDef) => (
-            <button
-              key={classDef.name}
-              type="button"
-              className={[
-                "node-class-swatch",
-                classDef.name === currentClassName &&
-                  "node-class-swatch-active",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              style={{
-                backgroundColor: classDef.style.fill,
-                borderColor: classDef.style.stroke,
-              }}
-              title={classDef.name}
-              aria-label={`Assign class ${classDef.name}`}
-              onClick={() =>
-                onSetClass(
-                  classDef.name === currentClassName ? null : classDef.name,
-                )
-              }
-            />
-          ))}
-        </div>
-      )}
+      <StyleClassSwatches
+        classDefs={classDefs}
+        currentClassName={currentClassName}
+        onSetClass={onSetClass}
+      />
     </NodeToolbar>
   );
 }

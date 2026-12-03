@@ -135,34 +135,6 @@ describe("reading a flowchart", () => {
 });
 
 describe("reading other diagrams", () => {
-  it("a Class diagram's relation drawn on its start side is turned round to point at its target", async () => {
-    const diagram = {
-      type: "classDiagram",
-      db: {
-        getData: () => ({
-          nodes: [node("Animal", "classBox"), node("Dog", "classBox")],
-          edges: [
-            edge("Animal", "Dog", {
-              arrowTypeStart: "extension",
-              arrowTypeEnd: "none",
-            }),
-          ],
-        }),
-      },
-    };
-    const { type, graphModel } = await parseDiagramSource(
-      "text",
-      mermaidReturning(diagram),
-    );
-    expect(type).toBe("Class");
-    expect(graphModel.edges[0]).toMatchObject({
-      source: "Dog",
-      target: "Animal",
-      relation: "inheritance",
-    });
-    expect(graphModel.classDefs).toEqual([]);
-  });
-
   it("a type without a graph is validated and named, with no graph", async () => {
     const result = await parseDiagramSource(
       "text",

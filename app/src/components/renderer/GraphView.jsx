@@ -36,7 +36,7 @@ import { RelationPicker } from "./RelationPicker";
 import { MoveLanding, NodeMover } from "./NodeMover";
 import { KeyboardShortcuts } from "../ui/KeyboardShortcuts";
 import { Button } from "../ui/Button";
-import { nextNodeId } from "../../editing/applyEditToGraph";
+import { newNodeCommand } from "../../editing/diagramEditing";
 import { useReconnectRelation } from "./useReconnectRelation";
 import { CameraFollower, useSharedCamera } from "./viewportSync";
 
@@ -44,7 +44,53 @@ const nodeTypes = {
   graphNode: GraphNode,
   nodeBefore: NodeBefore,
   subgraph: SubgraphBox,
+  diagramTitle: DiagramTitle,
 };
+
+// Height of the title above a diagram, and the room between it and the diagram.
+const TITLE_HEIGHT = 28;
+const TITLE_GAP = 16;
+
+/**
+ * Title of a diagram, drawn above it
+ *
+ * @param {Object} props
+ * @param {Object} props.data Title of the diagram
+ * @returns {JSX.Element}
+ */
+function DiagramTitle({ data }) {
+  return <div className="diagram-title">{data.title}</div>;
+}
+
+/**
+ * Title of the diagram (if any), centered above everything in it
+ *
+ * @param {Object} graph Diagram's graph model
+ * @param {Object} drawnModel Drawn model with node and subgraph boxes
+ * @returns {Object[]}
+ */
+function titleNodes(graph, drawnModel) {
+  const boxes = [...drawnModel.nodes, ...(drawnModel.subgraphs ?? [])];
+  if (!graph.title || boxes.length === 0) return [];
+  const left = Math.min(...boxes.map((b) => b.x));
+  const right = Math.max(...boxes.map((b) => b.x + b.width));
+  const top = Math.min(...boxes.map((b) => b.y));
+  const width = right - left;
+  return [
+    {
+      id: "diagram-title",
+      type: "diagramTitle",
+      position: { x: left, y: top - TITLE_HEIGHT - TITLE_GAP },
+      data: { title: graph.title },
+      selectable: false,
+      draggable: false,
+      connectable: false,
+      focusable: false,
+      style: { width, height: TITLE_HEIGHT, pointerEvents: "none" },
+      measured: { width, height: TITLE_HEIGHT },
+    },
+  ];
+}
 
 // How far the base version of a changed node sits up and to the left of the node, so its outline
 // stays visible next to the node's own.
@@ -77,6 +123,38 @@ function OriginLeaveWatcher({ onLeave }) {
  */
 function diffClassName(mark) {
   return mark ? `diff-${mark}` : undefined;
+}
+
+/**
+ * Style a node is drawn with, from the default class, its own class and its own style, in that order
+ *
+ * @param {Object} node Node of the graph
+ * @param {Object[]} [classDefs] Classes defined in the diagram (if any)
+ * @returns {Object|null}
+ */
+function drawnStyle(node, classDefs = []) {
+  const styleOf = (name) =>
+    name ? classDefs.find((c) => c.name === name)?.style : null;
+  const style = {
+    ...styleOf("default"),
+    ...styleOf(node.className),
+    ...node.style,
+  };
+  return Object.keys(style).length > 0 ? style : null;
+}
+
+/**
+ * Part of a class box being edited (if any), its name, attributes or methods
+ *
+ * @param {Object} rename Inline rename gesture state
+ * @param {string} id Id of the node
+ * @returns {string|null}
+ */
+function editingPartOf(rename, id) {
+  if (rename.state !== "renaming" || rename.target.id !== id) return null;
+  if (rename.target.kind === "node") return "name";
+  if (rename.target.kind === "members") return rename.target.part;
+  return null;
 }
 
 /**
@@ -279,7 +357,7 @@ function toFlow(
         core: n.core,
         type: n.type,
         role: n.role,
-        style: n.style,
+        style: drawnStyle(n, graph.classDefs),
         editing: isRemoved ? undefined : editing,
         selected: open?.kind === "node" && open.id === n.id,
         // Rename state is kept outside the node, because React Flow remounts nodes when the
@@ -287,6 +365,19 @@ function toFlow(
         renaming: isRenaming(rename.current, "node", n.id),
         startRename: () =>
           rename.send({ type: "open", target: { kind: "node", id: n.id } }),
+        // A class box edits its name, attributes or methods in place.
+        annotations: n.annotations,
+        generic: n.generic,
+        attributes: n.attributes,
+        methods: n.methods,
+        memberDiff: n.memberDiff,
+        hidesEmptyMembers: n.hidesEmptyMembers,
+        editingPart: editingPartOf(rename.current, n.id),
+        startEditMembers: (part) =>
+          rename.send({
+            type: "open",
+            target: { kind: "members", id: n.id, part },
+          }),
         commitRename: (value) => rename.send({ type: "commit", value }),
         cancelRename: () => rename.send({ type: "cancel" }),
         // A handle of a node at its connection limit is disabled, so it doesn't invite a drag
@@ -328,6 +419,9 @@ function toFlow(
         curve: drawnModel.edgeCurve,
         label: e.label,
         relation: e.relation,
+        sourceRelation: e.sourceRelation ?? null,
+        sourceMultiplicity: e.sourceMultiplicity ?? null,
+        targetMultiplicity: e.targetMultiplicity ?? null,
         labelPos: route.labelPos,
         editing: mark === "removed" ? undefined : editing,
         selected: open?.kind === "edge" && open.id === e.id,
@@ -349,6 +443,7 @@ function toFlow(
 
   return {
     nodes: [
+      ...titleNodes(graph, drawnModel),
       ...subgraphNodes(graph, drawnModel, changes),
       ...beforeNodes(graph, layoutById, changes),
       ...nodes,
@@ -372,8 +467,10 @@ function toFlow(
  * @param {(command: Object) => void} props.editing.apply Applies an edit command to the diagram
  * @param {Function} props.editing.NodeInspector Inspector shown for a selected node
  * @param {Function} props.editing.EdgeInspector Inspector shown for a selected edge
+ * @param {Object} props.editing.rules How editing works in the diagram type, see editing/diagramEditing.js
  * @param {Function} [props.editing.layoutMoves] Lays out every place a dragged node can move to (if
  * nodes can be moved)
+ * @param {Function} [props.editing.layoutNewSteps] Lays out every place a new node can go (if any)
  * @param {Object} [props.changes] Differences to draw on the graph (if any)
  * @param {Object} props.changes.graph Graph the differences were made on, the same as props.graph
  * @param {Object} props.changes.marks Mark of each added, removed or changed node, edge and subgraph by id
@@ -401,14 +498,10 @@ export function GraphView({ graph, positioned, editing, changes }) {
   // outside every subgraph. Without a drop point, it goes into its source's subgraph.
   const addNext = useCallback(
     async (source, dropPoint = null) => {
-      const id = nextNodeId(editedGraph.nodes);
-      let command = { kind: "addNodeFrom", source, id };
+      let command = newNodeCommand(editing.rules, editedGraph, source);
+      const { id } = command;
       if (dropPoint && editing.layoutNewSteps) {
-        const placements = await editing.layoutNewSteps(
-          editedGraph,
-          source,
-          id,
-        );
+        const placements = await editing.layoutNewSteps(editedGraph, command);
         const index = dropLanding(
           placements,
           id,
@@ -701,6 +794,13 @@ export function GraphView({ graph, positioned, editing, changes }) {
         <editing.NodeInspector
           nodeId={open?.kind === "node" ? open.id : undefined}
           isVisible={!!openNode}
+          node={openNode}
+          graph={editedGraph}
+          apply={editing.apply}
+          onEditNode={(id) => {
+            setOpen({ kind: "node", id });
+            rename.send({ type: "open", target: { kind: "node", id } });
+          }}
           classDefs={classDefs}
           currentClassName={openNode?.className ?? null}
           canSetType={(type) =>
@@ -725,7 +825,10 @@ export function GraphView({ graph, positioned, editing, changes }) {
           x={openEdgeAnchor?.x}
           y={openEdgeAnchor && openEdgeAnchor.y - 14}
           relation={openEdge?.relation}
+          edge={openEdge}
+          graph={editedGraph}
           isVisible={!!openEdge}
+          apply={editing.apply}
           onSetRelation={(relation) =>
             editing.apply({ kind: "setEdgeRelation", edge: open.id, relation })
           }

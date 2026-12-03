@@ -14,6 +14,13 @@ function renameCommand(target, value) {
   switch (target.kind) {
     case "node":
       return { kind: "setNodeLabel", node: target.id, label: value };
+    case "members":
+      return {
+        kind: "setClassMembers",
+        node: target.id,
+        compartment: target.part,
+        lines: value.split("\n"),
+      };
     case "edge":
       return {
         kind: "setEdgeLabel",
@@ -33,9 +40,11 @@ function renameCommand(target, value) {
 /**
  * State machine for editing a name in place
  *
- * Edits a node's label, a relation's label or a class name. The states are idle and renaming. The
+ * Edits a node's label, a class's attributes or methods (one member per line), a relation's label
+ * or a class name. The states are idle and renaming. The
  * events are these.
- * - `open` starts renaming a `target`, which has a `kind` of "node", "edge" or "class" and an `id`.
+ * - `open` starts renaming a `target`, which has a `kind` of "node", "members", "edge" or "class"
+ *   and an `id`, and for members the `part`, attributes or methods.
  * - `commit` ends renaming with the typed `value`. A node label is set as typed. A relation label
  *   is trimmed, and empty text removes it. A class name is trimmed and only renamed when it isn't
  *   empty and has changed. Does nothing when nothing is being renamed.

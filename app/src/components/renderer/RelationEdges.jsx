@@ -78,6 +78,59 @@ function RelationBefore({ path, points, relation }) {
 }
 
 /**
+ * Where the multiplicity at one end of a relation is written, a little way along the line from
+ * that end, and to one side of it
+ *
+ * @param {Object[]} points Points of the relation's route, from the end the multiplicity is at
+ * @returns {{x: number, y: number}}
+ */
+function multiplicityPos(points) {
+  const ALONG = 22;
+  const BESIDE = 10;
+  const [end, next] = points;
+  const length = Math.hypot(next.x - end.x, next.y - end.y) || 1;
+  const dx = (next.x - end.x) / length;
+  const dy = (next.y - end.y) / length;
+  return {
+    x: end.x + dx * ALONG - dy * BESIDE,
+    y: end.y + dy * ALONG + dx * BESIDE,
+  };
+}
+
+/**
+ * Multiplicities at the ends of a relation (if any), such as 1 and 0..*
+ *
+ * @param {Object} props
+ * @param {Object} props.data Data of the edge
+ * @returns {JSX.Element|null}
+ */
+function Multiplicities({ data }) {
+  const ends = [
+    [data.sourceMultiplicity, data.points],
+    [data.targetMultiplicity, [...data.points].reverse()],
+  ].filter(([text]) => text);
+  if (ends.length === 0 || data.points.length < 2) return null;
+  return (
+    <EdgeLabelRenderer>
+      {ends.map(([text, points], i) => {
+        const pos = multiplicityPos(points);
+        return (
+          <div
+            key={i}
+            className="relation-edge-multiplicity"
+            style={{
+              transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px)`,
+            }}
+          >
+            {text}
+          </div>
+        );
+      })}
+    </EdgeLabelRenderer>
+  );
+}
+
+/**
  * Creates the edge component for a relation style
  *
  * @param {Object} style Relation style
@@ -92,11 +145,18 @@ function relationEdge({ marker, dashed, thick }) {
   return function RelationEdge({ id, source, target, data }) {
     const inputRef = useRef(null);
     const editingLabel = data.labelEditing;
+    // A note's link to its class has no label.
+    const takesLabel = data.editing && data.relation !== "noteLink";
     const className = [baseClassName, data.selected && "relation-edge-selected"]
       .filter(Boolean)
       .join(" ");
     const markerEnd = marker
       ? `url(#${markerId(marker, markerTone(data))})`
+      : undefined;
+    // A relation with a marker at both ends draws its source relation's marker at its start.
+    const startMarker = RELATIONS[data.sourceRelation]?.marker;
+    const markerStart = startMarker
+      ? `url(#${markerId(startMarker, markerTone(data))})`
       : undefined;
     // Where the label sits, or its placeholder in an editable diagram.
     const anchor = data.labelPos;
@@ -114,7 +174,7 @@ function relationEdge({ marker, dashed, thick }) {
 
     const handleLabelClick = useDoubleClick(
       id,
-      () => data.editing && data.startRename(),
+      () => takesLabel && data.startRename(),
     );
     const { screenToFlowPosition } = useReactFlow();
     const startEndDrag = useReconnectDrag({
@@ -156,6 +216,7 @@ function relationEdge({ marker, dashed, thick }) {
           path={path}
           className={className}
           markerEnd={markerEnd}
+          markerStart={markerStart}
           interactionWidth={data.editing ? 0 : undefined}
         />
         {data.editing && (
@@ -179,6 +240,7 @@ function relationEdge({ marker, dashed, thick }) {
             }}
           />
         )}
+        <Multiplicities data={data} />
         {editingLabel ? (
           <EdgeLabelRenderer>
             <input
@@ -199,12 +261,12 @@ function relationEdge({ marker, dashed, thick }) {
             />
           </EdgeLabelRenderer>
         ) : (
-          (data.label || data.editing || hasNewLabel || data.accept) && (
+          (data.label || takesLabel || hasNewLabel || data.accept) && (
             <EdgeLabelRenderer>
               <div
                 className={[
                   "relation-edge-label",
-                  !data.label && data.editing && "relation-edge-label-empty",
+                  !data.label && takesLabel && "relation-edge-label-empty",
                   data.entering && "relation-edge-label-entering",
                   data.mark && `relation-edge-label-diff-${data.mark}`,
                 ]
@@ -212,7 +274,7 @@ function relationEdge({ marker, dashed, thick }) {
                   .join(" ")}
                 style={{
                   ...labelStyle,
-                  pointerEvents: data.editing || data.accept ? "all" : "none",
+                  pointerEvents: takesLabel || data.accept ? "all" : "none",
                 }}
                 onClick={handleLabelClick}
               >
@@ -221,7 +283,7 @@ function relationEdge({ marker, dashed, thick }) {
                     {labelBefore}
                   </span>
                 )}
-                {data.label || (data.editing ? "+ Label" : "")}
+                {data.label || (takesLabel ? "+ Label" : "")}
                 {data.accept && <AcceptChangeButton onAccept={data.accept} />}
               </div>
             </EdgeLabelRenderer>
@@ -278,6 +340,15 @@ const MARKERS = [
     refY: 5,
     look: "solid",
     d: "M1,5 L9,1 L17,5 L9,9 z",
+  },
+  {
+    name: "circle",
+    width: 12,
+    height: 12,
+    refX: 11,
+    refY: 6,
+    look: "hollow",
+    d: "M1,6 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 z",
   },
 ];
 

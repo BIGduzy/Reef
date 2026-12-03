@@ -1,0 +1,117 @@
+import {
+  CLASS_NODE_TYPE,
+  CLASS_RELATIONS,
+  NOTE_LINK,
+  STEREOTYPES,
+  nextClassId,
+} from "../domain/classDiagram";
+import { PICKABLE_NODE_TYPES, PICKABLE_RELATIONS } from "../domain/flowchart";
+import { nextNodeId } from "./applyEditToGraph";
+import { canSetNodeType } from "./rules/canSetNodeType";
+
+/**
+ * How editing works in a flowchart
+ *
+ * New steps are processes joined by a flow. The number keys pick a node type or a relation.
+ */
+const FLOWCHART = {
+  relation: "arrow",
+  newNode: (nodes) => ({ id: nextNodeId(nodes) }),
+  pickForNode: (graph, id, index) => {
+    const type = PICKABLE_NODE_TYPES[index];
+    if (!type || !canSetNodeType(graph, id, type)) return null;
+    return { kind: "setNodeType", node: id, type };
+  },
+  pickForEdge: (edge, index) => {
+    const relation = PICKABLE_RELATIONS[index]?.key;
+    return relation
+      ? { kind: "setEdgeRelation", edge: edge.id, relation }
+      : null;
+  },
+};
+
+/**
+ * How editing works in a class diagram
+ *
+ * New classes are empty and joined by an association. The number keys pick a stereotype of a
+ * class, the first one removing it, or a relation. A note, a lollipop interface and their links
+ * have nothing to pick.
+ */
+const CLASS = {
+  relation: "association",
+  newNode: (nodes) => {
+    const id = nextClassId(nodes);
+    return {
+      id,
+      fields: {
+        label: id,
+        type: CLASS_NODE_TYPE,
+        role: null,
+        generic: null,
+        annotations: [],
+        attributes: [],
+        methods: [],
+      },
+    };
+  },
+  pickForNode: (graph, id, index) => {
+    const node = graph.nodes.find((n) => n.id === id);
+    if (node?.type !== CLASS_NODE_TYPE || index > STEREOTYPES.length)
+      return null;
+    const annotations = index === 0 ? [] : [STEREOTYPES[index - 1]];
+    return { kind: "setClassAnnotations", node: id, annotations };
+  },
+  pickForEdge: (edge, index) => {
+    const relation = CLASS_RELATIONS[index]?.key;
+    if (
+      !relation ||
+      edge.relation === NOTE_LINK ||
+      edge.relation === "lollipop"
+    )
+      return null;
+    return { kind: "setEdgeRelation", edge: edge.id, relation };
+  },
+};
+
+const BY_TYPE = { Flowchart: FLOWCHART, Class: CLASS };
+
+/**
+ * How editing works in a diagram type, with the relation new relations get, how a new node is made and
+ * what the number keys pick
+ *
+ * @param {string} type Diagram type
+ * @returns {Object|undefined} Undefined for a diagram type that can't be edited
+ */
+export function diagramEditing(type) {
+  return BY_TYPE[type];
+}
+
+/**
+ * Command that adds a node after another one, made the way the diagram type makes new nodes
+ *
+ * @param {Object} rules How editing works in the diagram type
+ * @param {Object} graph Graph the node is added to
+ * @param {string} source Node the new node comes after
+ * @returns {{kind: "addNodeFrom", source: string, id: string, fields?: Object, relation: string}}
+ */
+export function newNodeCommand(rules, graph, source) {
+  return {
+    kind: "addNodeFrom",
+    source,
+    relation: rules.relation,
+    ...rules.newNode(graph.nodes),
+  };
+}
+
+/**
+ * Command with the diagram type's relation filled in for a new relation that has none
+ *
+ * @param {Object} rules How editing works in the diagram type
+ * @param {Object} command Edit command
+ * @returns {Object}
+ */
+export function withDefaultRelation(rules, command) {
+  const adds = command.kind === "addEdge" || command.kind === "addNodeFrom";
+  if (!adds || command.relation) return command;
+  return { ...command, relation: rules.relation };
+}

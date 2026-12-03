@@ -59,3 +59,73 @@ export function CloseIcon() {
     </svg>
   );
 }
+
+/**
+ * Note icon, a sheet with a folded corner
+ *
+ * @returns {JSX.Element}
+ */
+export function NoteIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    >
+      <path d="M5 3h10l4 4v14H5z" />
+      <path d="M15 3v4h4" />
+      <path d="M8 12h8M8 16h5" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of two opposite arrows, for swapping the ends of a relation
+ *
+ * @returns {JSX.Element}
+ */
+export function FlipIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 8h14l-4-4M20 16H6l4 4" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of a line with an arrowhead at both ends, for a relation with a marker at both ends
+ *
+ * @returns {JSX.Element}
+ */
+export function BothEndsIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" />
+    </svg>
+  );
+}

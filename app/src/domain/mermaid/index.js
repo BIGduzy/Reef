@@ -1,9 +1,13 @@
 import { parseDiagramSource } from "./parseDiagramSource";
+import { serializeClassDiagram } from "./serializeClassDiagram";
 import { serializeFlowchart } from "./serializeFlowchart";
 
 export { loadMermaid } from "./mermaidRuntime";
 
-const SERIALIZERS = { Flowchart: serializeFlowchart };
+const SERIALIZERS = {
+  Flowchart: serializeFlowchart,
+  Class: serializeClassDiagram,
+};
 
 /**
  * Parses Mermaid source text

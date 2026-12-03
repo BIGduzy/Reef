@@ -1,3 +1,5 @@
+import { diffItems } from "./textDiff";
+
 // Prefix of the id a removed edge gets in a diff, so it never takes the id of an edge that is still
 // there.
 export const REMOVED_EDGE_PREFIX = "removed:";
@@ -55,23 +57,47 @@ function ownStyle(node, classDefs) {
 /**
  * What differs between two versions of a node, leaving out what their classes give them
  *
- * A node's color differs when its class or its own style does.
+ * A node's color differs when its class or its own style does. A class's label differs when its
+ * name or generic type does, and its members when its stereotypes, attributes or methods do.
  *
  * @param {Object} a Node before the change
  * @param {Object} b Node after the change
  * @param {Map<string, Object>} baseClasses Classes before the change by name
  * @param {Map<string, Object>} incomingClasses Classes after the change by name
- * @returns {{label: boolean, type: boolean, style: boolean, parent: boolean}}
+ * @returns {{label: boolean, type: boolean, style: boolean, parent: boolean, members: boolean,
+ * attachedTo: boolean}}
  */
 function nodeParts(a, b, baseClasses, incomingClasses) {
+  const members = (n) =>
+    JSON.stringify([n.annotations ?? [], n.attributes ?? [], n.methods ?? []]);
   return {
-    label: a.label !== b.label,
+    label: a.label !== b.label || (a.generic ?? null) !== (b.generic ?? null),
     type: a.type !== b.type,
     style:
       a.className !== b.className ||
       JSON.stringify(ownStyle(a, baseClasses)) !==
         JSON.stringify(ownStyle(b, incomingClasses)),
     parent: (a.parent ?? null) !== (b.parent ?? null),
+    members: members(a) !== members(b),
+    attachedTo: (a.attachedTo ?? null) !== (b.attachedTo ?? null),
+  };
+}
+
+/**
+ * Class with the lines of its attributes and methods marked as kept, added or removed, so the
+ * class box can show what changed in it
+ *
+ * @param {Object} node Class after the change
+ * @param {Object} before Class before the change
+ * @returns {Object}
+ */
+function withMemberDiff(node, before) {
+  return {
+    ...node,
+    memberDiff: {
+      attributes: diffItems(before.attributes ?? [], node.attributes ?? []),
+      methods: diffItems(before.methods ?? [], node.methods ?? []),
+    },
   };
 }
 
@@ -94,7 +120,13 @@ function classChanged(a, b) {
  * @returns {boolean}
  */
 function edgeChanged(a, b) {
-  return a.relation !== b.relation || (a.label ?? null) !== (b.label ?? null);
+  return (
+    a.relation !== b.relation ||
+    (a.label ?? null) !== (b.label ?? null) ||
+    (a.sourceRelation ?? null) !== (b.sourceRelation ?? null) ||
+    (a.sourceMultiplicity ?? null) !== (b.sourceMultiplicity ?? null) ||
+    (a.targetMultiplicity ?? null) !== (b.targetMultiplicity ?? null)
+  );
 }
 
 /**
@@ -203,9 +235,27 @@ export function diffGraphs(base, incoming) {
     (classDef) => classDef.name,
   );
 
+  const partsById = new Map(
+    [...nodes.before].map(([id, before]) => [
+      id,
+      nodeParts(
+        before,
+        incoming.nodes.find((n) => n.id === id),
+        baseClasses,
+        incomingClasses,
+      ),
+    ]),
+  );
+
   return {
     graph: {
-      nodes: nodes.items,
+      ...(incoming.direction && { direction: incoming.direction }),
+      ...(incoming.title && { title: incoming.title }),
+      nodes: nodes.items.map((node) =>
+        partsById.get(node.id)?.members
+          ? withMemberDiff(node, nodes.before.get(node.id))
+          : node,
+      ),
       edges: edges.items,
       subgraphs: subgraphs.items,
       classDefs: classDefs.items,
@@ -216,19 +266,7 @@ export function diffGraphs(base, incoming) {
       subgraphs: subgraphs.marks,
       classDefs: classDefs.marks,
     },
-    parts: {
-      nodes: new Map(
-        [...nodes.before].map(([id, before]) => [
-          id,
-          nodeParts(
-            before,
-            incoming.nodes.find((n) => n.id === id),
-            baseClasses,
-            incomingClasses,
-          ),
-        ]),
-      ),
-    },
+    parts: { nodes: partsById },
     before: {
       nodes: nodes.before,
       edges: edges.before,

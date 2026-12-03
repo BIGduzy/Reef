@@ -3,14 +3,15 @@ import {
   useDiagramStore,
   stripExt,
 } from "../../stores/diagramStore";
-import { applyAllSources, applySource } from "../../pipeline/applySource";
+import { applyAllSources } from "../../pipeline/applySource";
+import { changeDiagramType } from "../../pipeline/changeDiagramType";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
 import { SyncStatus } from "./SyncStatus";
 
 // Diagram types a user can switch to. The disabled ones can't be picked yet.
 const DIAGRAM_TYPE_OPTIONS = [
-  { value: "Class", label: "Class", disabled: true },
+  { value: "Class", label: "Class" },
   { value: "Flowchart", label: "Flowchart" },
   { value: "Sequence", label: "Sequence" },
   { value: "State diagram", label: "State diagram", disabled: true },
@@ -60,7 +61,7 @@ export function StatusBar() {
       <Dropdown
         value={diagram.type}
         options={DIAGRAM_TYPE_OPTIONS}
-        onChange={(type) => applySource(activeTab, diagram.text, { type })}
+        onChange={(type) => changeDiagramType(activeTab, type)}
       />
       <span className="statusbar-sep">·</span>
       <span>{stripExt(activeTab)}</span>

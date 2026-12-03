@@ -4,6 +4,7 @@ export { graphEdit } from "./graphEdit";
 export { applySource, applyAllSources } from "./applySource";
 export { openProject } from "./openProject";
 export { createDiagram } from "./createDiagram";
+export { changeDiagramType } from "./changeDiagramType";
 export { renameDiagram } from "./renameDiagram";
 export { deleteDiagram } from "./deleteDiagram";
 export { startDiskSync, whenWritten } from "./diskSync";

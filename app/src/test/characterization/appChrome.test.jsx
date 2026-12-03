@@ -354,7 +354,7 @@ describe("status bar and app bar", () => {
       (o) => [o.textContent, o.disabled],
     );
     expect(options).toEqual([
-      ["Class", true],
+      ["Class", false],
       ["Flowchart", false],
       ["Sequence", false],
       ["State diagram", true],
@@ -373,6 +373,23 @@ describe("status bar and app bar", () => {
 
     await commitSource("typed.mmd", "flowchart TD\n    A --> B\n");
     expect(readDiagram("typed.mmd").type).toBe("Flowchart");
+  });
+
+  it("picking Class for a new diagram that is still untouched starts a class diagram", async () => {
+    await addDiagram("fresh.mmd", "flowchart TD\n    Start([Start])\n");
+    useDiagramStore.setState({ activeTab: "fresh.mmd" });
+    app = renderApp();
+    const typeDropdown = qa(".statusbar .dropdown")[1];
+    fireEvent.click(typeDropdown.querySelector(".dropdown-trigger"));
+    fireEvent.click(
+      [...typeDropdown.querySelectorAll(".dropdown-option")].find(
+        (o) => o.textContent === "Class",
+      ),
+    );
+    await waitFor(() => expect(readDiagram("fresh.mmd").type).toBe("Class"));
+    expect(readDiagram("fresh.mmd").source).toBe(
+      "classDiagram\n    class NewClass\n",
+    );
   });
 
   it("picking an editable type for text that is not that type shows a layout error and keeps the view", async () => {

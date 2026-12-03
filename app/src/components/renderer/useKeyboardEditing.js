@@ -1,20 +1,16 @@
 import { useEffect, useRef } from "react";
 import {
-  PICKABLE_NODE_TYPES,
-  PICKABLE_RELATIONS,
-} from "../../domain/flowchart";
-import {
   nearestInDirection,
   nearestLineInDirection,
 } from "../../domain/geometry/navigation";
 import { sampleRoute } from "../../domain/geometry/routePath";
 import { keyAction } from "../../editing/keymap";
+import { assignableClasses } from "../../editing/rules/assignableClasses";
 import {
   selectionAfterEdgeDelete,
   selectionAfterNodeDelete,
 } from "../../editing/selection";
 import { canAddNodeFrom, canConnect } from "../../editing/rules/canConnect";
-import { canSetNodeType } from "../../editing/rules/canSetNodeType";
 
 // Direction of each arrow key.
 const DIRECTIONS = {
@@ -79,7 +75,7 @@ function relationLines(drawn) {
  * @returns {string|null}
  */
 function cycledClass(classDefs, current, backwards) {
-  const names = [null, ...classDefs.map((c) => c.name)];
+  const names = [null, ...assignableClasses(classDefs).map((c) => c.name)];
   const at = Math.max(names.indexOf(current), 0);
   const step = backwards ? -1 : 1;
   return names[(at + step + names.length) % names.length];
@@ -231,21 +227,17 @@ export function useKeyboardEditing(options) {
         case "addNext":
           if (canAddNodeFrom(graph, open.id)) addNext(open.id);
           return;
-        case "pick":
-          if (open.kind === "node") {
-            const type = PICKABLE_NODE_TYPES[index];
-            if (type && canSetNodeType(graph, open.id, type))
-              editing.apply({ kind: "setNodeType", node: open.id, type });
-          } else {
-            const relation = PICKABLE_RELATIONS[index]?.key;
-            if (relation)
-              editing.apply({
-                kind: "setEdgeRelation",
-                edge: open.id,
-                relation,
-              });
-          }
+        case "pick": {
+          // What a number picks depends on the diagram type.
+          const edge =
+            open.kind === "edge" && graph.edges.find((e) => e.id === open.id);
+          const command =
+            open.kind === "node"
+              ? editing.rules.pickForNode(graph, open.id, index)
+              : edge && editing.rules.pickForEdge(edge, index);
+          if (command) editing.apply(command);
           return;
+        }
         case "cycleClass":
           editing.apply({
             kind: "setNodeClass",

@@ -1,29 +1,43 @@
 import { Handle, Position, useConnection } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { NODE_TYPES } from "../../domain/flowchart";
+import {
+  CLASS_NODE_TYPE,
+  INTERFACE_NODE_TYPE,
+  NOTE_NODE_TYPE,
+} from "../../domain/classDiagram";
 import { AcceptChangeButton } from "./AcceptChangeButton";
+import { ClassBox, clickedPart, InPlaceField } from "./ClassBox";
 import { useDoubleClick } from "./useDoubleClick";
 
 // How each node type is drawn, for the types not drawn as a box.
 const SHAPE_CLASSES = {
   [NODE_TYPES.Terminator]: "graph-node-stadium",
   [NODE_TYPES.Decision]: "graph-node-diamond",
+  [CLASS_NODE_TYPE]: "graph-node-class",
+  [NOTE_NODE_TYPE]: "graph-node-note",
+  [INTERFACE_NODE_TYPE]: "graph-node-interface",
 };
 
 /**
  * Inline style of a node from its Mermaid style (if any)
  *
- * Fill and stroke are set as CSS variables, because a diamond draws its fill on a pseudo-element
- * that only CSS variables can reach.
+ * Fill, stroke, stroke width and dashes are set as CSS variables, because a diamond draws its fill
+ * on a pseudo-element that only CSS variables can reach. Any dash pattern is drawn as a dashed
+ * border.
  *
  * @param {Object} [style] Mermaid style with fill, stroke and color
  * @returns {Object|undefined}
  */
 function nodeStyle(style) {
   if (!style) return undefined;
+  const width = style["stroke-width"];
   return {
     "--node-fill": style.fill,
     "--node-stroke": style.stroke,
+    "--node-stroke-width":
+      width && (/^\d+(\.\d+)?$/.test(width) ? `${width}px` : width),
+    "--node-border-style": style["stroke-dasharray"] ? "dashed" : undefined,
     color: style.color,
   };
 }
@@ -56,8 +70,10 @@ function handleClassName(editing, type, activeType, isOrigin) {
 /**
  * Node of a graph diagram with its label and connection handles
  *
- * Double-clicking the node renames it when the diagram is editable. A node that is a change in a
- * diff can have a button that accepts the change.
+ * Double-clicking the node renames it when the diagram is editable. A class is drawn as a class box,
+ * where double-clicking the name renames it and double-clicking the attributes or methods edits
+ * them. A note is drawn as a note, and a lollipop interface as its name only. A node that is a change in a diff can have a button that accepts
+ * the change.
  *
  * @param {Object} props
  * @param {string} props.id Id of the node
@@ -67,21 +83,33 @@ function handleClassName(editing, type, activeType, isOrigin) {
 export function GraphNode({ id, data }) {
   const inputRef = useRef(null);
   const renaming = data.renaming;
+  const isEditingText = renaming || !!data.editingPart;
 
-  // React Flow's pane stops a click outside the input from blurring it, so the rename is committed
+  // React Flow's pane stops a click outside the field from blurring it, so the edit is committed
   // when the node is deselected.
   useEffect(() => {
-    if (data.selected || !renaming) return;
+    if (data.selected || !isEditingText) return;
     data.commitRename(inputRef.current?.value ?? data.label);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.selected]);
 
   // The source handle covers the whole node while editing, so a click lands on it and bubbles up to
-  // the node rather than the label.
-  const handleNodeClick = useDoubleClick(
-    id,
-    () => data.editing && data.startRename(),
-  );
+  // the node rather than the label. In a class box, the part the click landed on decides what is
+  // edited.
+  const isClass = data.type === CLASS_NODE_TYPE;
+  const isNote = data.type === NOTE_NODE_TYPE;
+  const lastPart = useRef(null);
+  const onDoubleClick = useDoubleClick(id, () => {
+    if (!data.editing) return;
+    const part = lastPart.current;
+    if (isClass && (part === "attributes" || part === "methods"))
+      data.startEditMembers(part);
+    else data.startRename();
+  });
+  const handleNodeClick = (event) => {
+    lastPart.current = isClass ? clickedPart(event) : null;
+    onDoubleClick();
+  };
   // Handle type the drag in progress started from (if any), and whether it started from this node.
   // Selecting only these two values re-renders the node when a drag starts or ends, not on every
   // pointer move.
@@ -134,23 +162,20 @@ export function GraphNode({ id, data }) {
           isConnectableStart={false}
           isConnectableEnd={canConnectIncoming}
         />
-        {renaming ? (
-          <input
-            ref={inputRef}
-            className="graph-node-label-input nodrag"
-            defaultValue={data.label}
-            autoFocus
-            onFocus={(event) => event.target.select()}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.target.blur();
-              if (event.key === "Escape") data.cancelRename();
-            }}
-            onBlur={(event) => {
-              data.commitRename(event.target.value);
-            }}
+        {isClass && <ClassBox data={data} fieldRef={inputRef} />}
+        {!isClass && renaming && (
+          <InPlaceField
+            value={data.label}
+            multiline={isNote}
+            className={
+              isNote ? "graph-node-note-field" : "graph-node-label-input"
+            }
+            onCommit={data.commitRename}
+            onCancel={data.cancelRename}
+            fieldRef={inputRef}
           />
-        ) : (
+        )}
+        {!isClass && !renaming && (
           <span className="graph-node-label">{data.label}</span>
         )}
         <Handle

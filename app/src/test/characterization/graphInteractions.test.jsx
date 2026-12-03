@@ -490,18 +490,6 @@ describe("legend", () => {
   });
 });
 
-describe("read-only graph view", () => {
-  it("a Class diagram is drawn without editing", async () => {
-    cleanup();
-    view = await renderEditor("classes.mmd");
-    expect(view.flow().nodesConnectable).toBe(false);
-    expect(view.flow().elementsSelectable).toBe(false);
-    expect(qa(".relation-edge-grab")).toHaveLength(0);
-    fireEvent.click(q(".react-flow__node"));
-    expect(document.querySelector(".node-inspector")).toBe(null);
-  });
-});
-
 describe("subgraphs", () => {
   it("draws a box with the subgraph's title around its nodes, behind them", async () => {
     cleanup();

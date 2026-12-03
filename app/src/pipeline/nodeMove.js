@@ -60,14 +60,13 @@ export async function layoutNodeMoves({ type, graph, positioned, nodeId }) {
  * @param {Object} options
  * @param {string} options.type Diagram type
  * @param {Object} options.graph Graph model the step is added to
- * @param {string} options.source Node the step comes after
- * @param {string} options.id Id the new step gets
+ * @param {Object} options.step Command that adds the step
  * @returns {Promise<{command: Object, graph: Object, positioned: Object}[]>}
  */
-export function layoutNewSteps({ type, graph, source, id }) {
+export function layoutNewSteps({ type, graph, step }) {
   return layoutCommands({
     type,
     graph,
-    commands: newStepPlacements(graph, source, id),
+    commands: newStepPlacements(graph, step),
   });
 }

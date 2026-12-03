@@ -164,3 +164,39 @@ describe("subgraphs", () => {
     expect(route.labelPos).toBe(null);
   });
 });
+
+describe("class relations", () => {
+  const cls = (id) => ({ id, label: id, type: "Class", role: null });
+  const positionsOf = (edges, direction) => {
+    const graphModel = {
+      nodes: [cls("A"), cls("B")],
+      edges,
+      subgraphs: [],
+      direction,
+    };
+    const positioned = DagreAdapter.layout(graphModel, drawnSizes(graphModel));
+    return Object.fromEntries(positioned.nodes.map((n) => [n.id, n]));
+  };
+  const inheritance = (markerFirst) => ({
+    id: "e",
+    source: "B",
+    target: "A",
+    relation: "inheritance",
+    label: null,
+    markerFirst,
+  });
+
+  it("rank from the class their text writes first, like Mermaid", () => {
+    // A <|-- B
+    const targetFirst = positionsOf([inheritance(true)]);
+    expect(targetFirst.A.y).toBeLessThan(targetFirst.B.y);
+    // B --|> A
+    const sourceFirst = positionsOf([inheritance(false)]);
+    expect(sourceFirst.B.y).toBeLessThan(sourceFirst.A.y);
+  });
+
+  it("put the first written class on the right when the diagram flows right to left", () => {
+    const positions = positionsOf([inheritance(false)], "RL");
+    expect(positions.B.x).toBeGreaterThan(positions.A.x);
+  });
+});

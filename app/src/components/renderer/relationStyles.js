@@ -15,4 +15,7 @@ export const RELATIONS = {
   dependency: { marker: "arrow", dashed: true }, // ..>
   link: {}, //                              --
   dashedLink: { dashed: true }, //          ..
+  lollipop: { marker: "circle" }, //        ()--
+  // Line between a note and the class it is for.
+  noteLink: { dashed: true },
 };

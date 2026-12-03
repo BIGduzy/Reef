@@ -145,3 +145,60 @@ describe("graph differences", () => {
     expect(marks.subgraphs.get("g")).toBe("removed");
   });
 });
+
+describe("class diagram differences", () => {
+  const cls = (id, fields = {}) => ({
+    id,
+    label: id,
+    type: "Class",
+    annotations: [],
+    attributes: [],
+    methods: [],
+    ...fields,
+  });
+  const graphOf = (nodes, edges = []) => ({
+    nodes,
+    edges,
+    subgraphs: [],
+    classDefs: [],
+  });
+
+  it("a class whose members changed is changed, with its members marked line by line", () => {
+    const diff = diffGraphs(
+      graphOf([cls("A", { methods: ["+a()", "+b()"] })]),
+      graphOf([cls("A", { methods: ["+a()", "+c()"] })]),
+    );
+    expect(diff.marks.nodes.get("A")).toBe("changed");
+    expect(diff.parts.nodes.get("A")).toMatchObject({
+      members: true,
+      label: false,
+    });
+    expect(diff.graph.nodes[0].memberDiff.methods).toEqual([
+      { kind: "kept", text: "+a()" },
+      { kind: "removed", text: "+b()" },
+      { kind: "added", text: "+c()" },
+    ]);
+  });
+
+  it("a changed stereotype or generic type changes the class, a changed multiplicity the relation", () => {
+    const edge = { id: "e", source: "A", target: "B", relation: "association" };
+    const diff = diffGraphs(
+      graphOf([cls("A"), cls("B")], [edge]),
+      graphOf(
+        [cls("A", { annotations: ["interface"] }), cls("B", { generic: "T" })],
+        [{ ...edge, targetMultiplicity: "1" }],
+      ),
+    );
+    expect(diff.marks.nodes.get("A")).toBe("changed");
+    expect(diff.parts.nodes.get("B").label).toBe(true);
+    expect(diff.marks.edges.size).toBeGreaterThan(0);
+  });
+
+  it("keeps the direction of the changed diagram, so both sides are laid out the same way", () => {
+    const diff = diffGraphs(graphOf([cls("A")]), {
+      ...graphOf([cls("A")]),
+      direction: "LR",
+    });
+    expect(diff.graph.direction).toBe("LR");
+  });
+});

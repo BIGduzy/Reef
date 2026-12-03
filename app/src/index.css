@@ -5,6 +5,8 @@
   --page: #ffffff;
   --surface: #f4f6f7;
   --surface-raised: #ffffff;
+  --note-fill: #fff8dc;
+  --note-stroke: #e3d08f;
   --line: #d8dee1;
   --accent: #2f6fed;
   --accent-soft: #e8f0fe;
@@ -26,6 +28,8 @@
     --page: #15191c;
     --surface: #1b2126;
     --surface-raised: #20272c;
+    --note-fill: #262e34;
+    --note-stroke: #3c474e;
     --line: #2d363c;
     --accent: #6d9bff;
     --accent-soft: #1d2b44;
@@ -852,7 +856,7 @@ body,
   color: var(--ink);
 }
 
-.edge-inspector-relation-active {
+.edge-inspector-relations button.edge-inspector-relation-active {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 500;
@@ -914,7 +918,8 @@ body,
   text-align: center;
   padding: 10px 14px;
   background: var(--node-fill, var(--surface-raised));
-  border: 1.5px solid var(--node-stroke, var(--line));
+  border: var(--node-stroke-width, 1.5px) var(--node-border-style, solid)
+    var(--node-stroke, var(--line));
   border-radius: 10px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   font-weight: 500;
@@ -2026,4 +2031,261 @@ body,
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   pointer-events: none;
+}
+
+/* Class box (ClassBox.jsx). The sizes match CLASS_BOX in drawnGeometry.js,
+   which the layout uses before anything is drawn. */
+.graph-node-class {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  border-radius: 4px;
+  text-align: left;
+  font-weight: 400;
+  font-size: 13px;
+  white-space: pre;
+}
+
+.class-box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+.class-box-header {
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.class-box-stereotype {
+  height: 16px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-soft);
+}
+
+.class-box-name {
+  height: 20px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.class-box-part {
+  min-height: 28px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--node-stroke, var(--line));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.class-box-part:last-child {
+  flex: 1;
+}
+
+.class-box-member {
+  height: 20px;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.class-box-member.is-static {
+  text-decoration: underline;
+}
+
+.class-box-member.is-abstract {
+  font-style: italic;
+}
+
+/* The fields sit above the connection handle that covers the node while
+   editing, so they take the pointer. */
+.class-box-name-field,
+.class-box-field,
+.graph-node-note-field {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  border: none;
+  border-radius: 3px;
+  padding: 0 2px;
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+}
+
+.class-box-name-field {
+  height: 20px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.class-box-field,
+.graph-node-note-field {
+  display: block;
+  line-height: 20px;
+  resize: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* A note: a sheet with its top right corner folded over. */
+.graph-node-note {
+  --note-fold: 12px;
+  border-color: var(--node-stroke, var(--note-stroke));
+  border-radius: 2px;
+  background:
+    linear-gradient(
+        225deg,
+        var(--page) calc(var(--note-fold) - 1px),
+        var(--node-stroke, var(--note-stroke)) var(--note-fold),
+        transparent var(--note-fold)
+      )
+      top right / calc(var(--note-fold) * 1.5) calc(var(--note-fold) * 1.5)
+      no-repeat,
+    var(--node-fill, var(--note-fill));
+  font-weight: 400;
+  font-size: 13px;
+}
+
+/* Multiplicity at the end of a class relation, such as 1 or 0..* */
+.relation-edge-multiplicity {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  color: var(--ink-soft);
+  font-size: 11px;
+  white-space: pre;
+}
+
+/* Class inspector: stereotypes as chips, then the note and delete buttons. */
+.class-inspector-stereotypes {
+  display: flex;
+  gap: 4px;
+}
+
+.class-inspector-stereotypes button {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.class-inspector-stereotypes button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.class-inspector-stereotypes button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.inspector-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1.5px solid var(--accent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.inspector-action:hover {
+  background: var(--accent);
+  color: var(--page);
+}
+
+/* Class relation inspector: the multiplicity at each end and the flip. */
+.class-relation-ends {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+
+.class-relation-multiplicity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.class-relation-multiplicity span {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.class-relation-multiplicity input {
+  width: 56px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* Members of a changed class in a diff: added ones in green, removed ones
+   struck through in red. */
+.class-box-member.is-added {
+  background: color-mix(in srgb, var(--good) 18%, transparent);
+}
+
+.class-box-member.is-removed {
+  color: var(--error);
+  text-decoration: line-through;
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+/* A lollipop interface is only its name, beside the circle at the end of
+   its relation. */
+.graph-node-interface {
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+/* The eight UML relations in two rows of four, so the inspector stays
+   narrow enough not to cover the classes around the relation. */
+.class-relation-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+}
+
+.inspector-action.is-active {
+  background: var(--accent);
+  color: var(--page);
+}
+
+/* Title of a diagram from its front matter, centered above the diagram. */
+.diagram-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
 }

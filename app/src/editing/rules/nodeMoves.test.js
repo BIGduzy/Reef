@@ -73,7 +73,11 @@ describe("nodeMoves", () => {
 
 describe("newStepPlacements", () => {
   it("offers the top and every subgraph, and the new step goes where its placement says", () => {
-    const placements = newStepPlacements(graph, "C", "N");
+    const placements = newStepPlacements(graph, {
+      kind: "addNodeFrom",
+      source: "C",
+      id: "N",
+    });
     expect(placements.map((p) => p.parent)).toEqual([null, "box"]);
     const atTop = applyEditToGraph(graph, placements[0]);
     expect(atTop.nodes.find((n) => n.id === "N").parent ?? null).toBe(null);

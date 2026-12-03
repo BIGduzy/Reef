@@ -2,11 +2,21 @@ import { useMemo } from "react";
 import { Renderer } from "../renderer/Renderer";
 import { applyGraphEdit } from "../../pipeline/applyGraphEdit";
 import { layoutNewSteps, layoutNodeMoves } from "../../pipeline/nodeMove";
+import {
+  diagramEditing,
+  withDefaultRelation,
+} from "../../editing/diagramEditing";
+import { ClassInspector } from "./ClassInspector";
+import { ClassRelationInspector } from "./ClassRelationInspector";
 import { EdgeInspector } from "./EdgeInspector";
 import { NodeInspector } from "./NodeInspector";
 
 const inspectorsByType = {
   Flowchart: { NodeInspector, EdgeInspector },
+  Class: {
+    NodeInspector: ClassInspector,
+    EdgeInspector: ClassRelationInspector,
+  },
 };
 
 /**
@@ -24,15 +34,19 @@ export function FlowchartClassStrategy({ diagram, tabName }) {
   // inspectors. Diagram types without inspectors get no editor features and are shown read-only.
   const editing = useMemo(() => {
     const inspectors = inspectorsByType[diagram.type];
-    if (!inspectors) return undefined;
+    const rules = diagramEditing(diagram.type);
+    if (!inspectors || !rules) return undefined;
     return {
-      apply: (command) => applyGraphEdit(tabName, command),
+      // A new relation without a relation of its own gets the diagram type's.
+      apply: (command) =>
+        applyGraphEdit(tabName, withDefaultRelation(rules, command)),
+      rules,
       // Lays out every place a dragged node can move to.
       layoutMoves: (graph, positioned, nodeId) =>
         layoutNodeMoves({ type: diagram.type, graph, positioned, nodeId }),
-      // Lays out every place a new step after a node can go.
-      layoutNewSteps: (graph, source, id) =>
-        layoutNewSteps({ type: diagram.type, graph, source, id }),
+      // Lays out every place a new node can go.
+      layoutNewSteps: (graph, step) =>
+        layoutNewSteps({ type: diagram.type, graph, step }),
       ...inspectors,
     };
   }, [diagram.type, tabName]);

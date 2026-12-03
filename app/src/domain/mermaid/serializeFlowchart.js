@@ -1,4 +1,4 @@
-import { keptSource } from "./keptSource";
+import { HEADERS, writeWithKept } from "./keptSource";
 import { bracketsOfNodeType } from "./mermaidShapes";
 
 // Mermaid arrow of each flowchart relation.
@@ -95,7 +95,7 @@ function serializeClassDefs(classDefs) {
  * Writes class definitions, then nodes and subgraphs, then edges, with a blank line between
  * sections and empty sections left out. Newlines in labels are written as line breaks.
  *
- * With the text the diagram had before, what its graph model doesn't hold is kept: the front matter
+ * With the text the diagram had before, what its graph model doesn't hold is kept, the front matter
  * and anything else above the header, the header itself, and every comment. A comment is written
  * above the node, relation, subgraph or class it was above, and a comment whose item is gone, or
  * that came after the last statement, at the end.
@@ -105,31 +105,16 @@ function serializeClassDefs(classDefs) {
  * @returns {string}
  */
 export function serializeFlowchart(graphModel, previousSource = "") {
-  const kept = keptSource(previousSource);
-  const commentsByKey = new Map();
-  for (const { lines, key } of kept.comments) {
-    commentsByKey.set(key, [...(commentsByKey.get(key) ?? []), ...lines]);
-  }
-  const withComments = ({ text, key }) => {
-    const comments = commentsByKey.get(key) ?? [];
-    commentsByKey.delete(key);
-    return [...comments, text];
-  };
-
-  const sections = [
-    serializeClassDefs(graphModel.classDefs ?? []),
-    serializeContent(graphModel, null, "    "),
-    graphModel.edges.map(serializeEdge),
-  ]
-    .filter((lines) => lines.length > 0)
-    .map((lines) => lines.flatMap(withComments));
-
-  const body = sections.map((lines) => lines.join("\n") + "\n").join("\n");
-  const leftOver = [...commentsByKey.values()].flat();
-  const end = [...leftOver, ...kept.after];
-  return [
-    ...kept.before,
-    kept.header ?? "flowchart TD",
-    body + end.map((line) => `${line}\n`).join(""),
-  ].join("\n");
+  return writeWithKept(
+    [
+      serializeClassDefs(graphModel.classDefs ?? []),
+      serializeContent(graphModel, null, "    "),
+      graphModel.edges.map(serializeEdge),
+    ],
+    {
+      previousSource,
+      header: HEADERS.Flowchart,
+      defaultHeader: "flowchart TD",
+    },
+  );
 }

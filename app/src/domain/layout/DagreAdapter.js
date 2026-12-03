@@ -1,13 +1,8 @@
 import { Graph, layout } from "@dagrejs/dagre";
 
-// Class relations whose target is the parent or the whole. They rank upwards so the target is
-// drawn above the source.
-const UPWARD_RELATIONS = new Set([
-  "inheritance",
-  "realization",
-  "composition",
-  "aggregation",
-]);
+// Dagre's rank direction for each direction a diagram can flow in. A diagram without one flows
+// top down.
+const RANK_DIRECTIONS = { TB: "TB", TD: "TB", BT: "BT", LR: "LR", RL: "RL" };
 
 // How far a relation from a node to itself reaches past the node's right side, top and bottom.
 const SELF_LOOP_REACH = 30;
@@ -143,7 +138,11 @@ export const DagreAdapter = {
    */
   layout(graphModel, sizes) {
     const graph = new Graph({ multigraph: true, compound: true });
-    graph.setGraph({ rankdir: "TB", nodesep: 60, ranksep: 80 });
+    graph.setGraph({
+      rankdir: RANK_DIRECTIONS[graphModel.direction] ?? "TB",
+      nodesep: 60,
+      ranksep: 80,
+    });
     graph.setDefaultEdgeLabel(() => ({}));
 
     const subgraphs = graphModel.subgraphs ?? [];
@@ -166,7 +165,9 @@ export const DagreAdapter = {
     }
     const touchesSubgraph = (edge) =>
       subgraphIds.has(edge.source) || subgraphIds.has(edge.target);
-    const isUpward = (edge) => UPWARD_RELATIONS.has(edge.relation);
+    // An edge ranks from the end its text writes first, so a relation written with its target first
+    // ranks upwards and its target is drawn before its source.
+    const isUpward = (edge) => edge.markerFirst === true;
     const rankPair = (edge) =>
       isUpward(edge) ? [edge.target, edge.source] : [edge.source, edge.target];
 

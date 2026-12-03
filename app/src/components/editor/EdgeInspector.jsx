@@ -1,43 +1,12 @@
 import { EdgeToolbar } from "@xyflow/react";
 import { TrashIcon } from "../ui/icons";
-import { RELATIONS } from "../renderer/relationStyles";
+import { RelationPreview } from "./RelationPreview";
 import { PICKABLE_RELATIONS } from "../../domain/flowchart";
 
 const INSPECTOR_STYLE = {
   // Keeps the inspector above the edge label it can overlap.
   zIndex: 20,
 };
-
-/**
- * Small preview of a relation's line, drawn the way the edge itself is drawn
- *
- * @param {Object} props
- * @param {string} props.relationKey Relation to preview
- * @returns {JSX.Element}
- */
-function RelationPreview({ relationKey }) {
-  const { marker, dashed, thick } = RELATIONS[relationKey];
-  return (
-    <svg
-      className="relation-preview"
-      viewBox="0 0 32 10"
-      width="32"
-      height="10"
-      aria-hidden="true"
-    >
-      <line
-        x1="2"
-        y1="5"
-        x2={marker ? 24 : 30}
-        y2="5"
-        stroke="currentColor"
-        strokeWidth={thick ? 3 : 1.5}
-        strokeDasharray={dashed ? "4 3" : undefined}
-      />
-      {marker && <path d="M23,1 L30,5 L23,9 z" fill="currentColor" />}
-    </svg>
-  );
-}
 
 /**
  * Inspector for an edge in a flowchart

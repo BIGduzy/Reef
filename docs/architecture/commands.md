@@ -6,14 +6,19 @@ Which edit commands exist, what triggers them, which rule applies?
 | --- | --- | --- |
 | `setNodeType` | NodeInspector: Process, Decision, Terminator | `canSetNodeType`: the node's relations must fit the role the type gives it, so a node with relations in and out can't become a Terminator; types that don't fit are disabled |
 | `setNodeClass` | NodeInspector: class swatch | The node's own class again clears it |
-| `deleteNode` | NodeInspector: delete, or Delete | Also deletes its relations; the node before it in the flow is selected, or the node after it, or nothing |
-| `setNodeLabel` | Double-click node, type, Enter, click away or select something else | – |
+| `deleteNode` | NodeInspector: delete, or Delete | Also deletes its relations, and leaves the notes of a deleted class free; the node before it in the flow is selected, or the node after it, or nothing |
+| `setNodeLabel` | Double-click node, type, Enter, click away or select something else | A class takes the name as its id when it is a plain id no other node has, and its relations and notes follow; otherwise only its label changes. A generic type typed with the name (`List<T>` or `List~T~`) becomes the class's generic type |
+| `setClassMembers` | Double-click a class's attributes or methods, one member per line, Ctrl+Enter or Cmd+Enter, click away or select something else | Lines are trimmed; empty lines are dropped |
+| `setClassAnnotations` | ClassInspector: a stereotype, or 1 to 5 | The class's stereotype again, or None, removes it |
+| `addNote` | ClassInspector: add note | Adds a note named `noteN` for the class, tied to it by a note link; its text is edited right away |
+| `setEdgeMultiplicity` | ClassRelationInspector: the field of either end, Enter or click away | Trimmed; empty removes it |
+| `flipEdge` | ClassRelationInspector: swap the ends | The multiplicities swap with the ends |
 | `moveNode` | Shift+drag a node | Moves the node into another subgraph or to the top (as the last node there), or before another node in its own subgraph; the layout follows the order nodes are written in. The drag offers only moves that change something (`nodeMoves`) |
-| `addEdge` | Drag from node, drop on node, or R, arrow keys and Enter | `canConnect` |
-| `addNodeFrom` | Drag from node, drop on empty canvas, or N | `canAddNodeFrom`; adds a "New step" process node, which is selected and renamed right away. Dropped on the canvas, it goes into the subgraph under the drop point, or at the top outside every subgraph (`newStepPlacements`, `dropLanding`); with N, into its source's subgraph |
+| `addEdge` | Drag from node, drop on node, or R, arrow keys and Enter | `canConnect`; a Flow in a flowchart, an Association in a class diagram (`diagramEditing`). A note takes no relations |
+| `addNodeFrom` | Drag from node, drop on empty canvas, or N | `canAddNodeFrom`; adds a "New step" process node joined by a Flow, or in a class diagram an empty class `NewClass` joined by an Association, which is selected and renamed right away. Dropped on the canvas, it goes into the subgraph under the drop point, or at the top outside every subgraph (`newStepPlacements`, `dropLanding`); with N, into its source's subgraph |
 | `setEdgeEndpoints` | Drag a relation's line, drop on node | `canConnect`, the moved relation not counted |
-| `setEdgeRelation` | EdgeInspector: Flow, Link, Alternative | – |
-| `deleteEdge` | EdgeInspector: delete, or Delete | The node the relation started at is selected |
+| `setEdgeRelation` | EdgeInspector: Flow, Link, Alternative. ClassRelationInspector: Association, Inheritance, Realization, Composition, Aggregation, Dependency, Link, Dashed link. Or 1 to 8 | A note link has none to pick |
+| `deleteEdge` | EdgeInspector: delete, or Delete | The node the relation started at is selected; deleting a note link leaves the note free |
 | `setEdgeLabel` | Double-click label or "+ Label", type, Enter, click away or select something else | Trimmed; empty text removes the label |
 | `addClass` | Legend: New swatch (opens its style menu), New label (opens its name) | Named `ClassN`; light blue fill |
 | `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened |
@@ -32,6 +37,7 @@ The connection rule, `canConnect`, answers for the preview while dragging and fo
 | Moving an end | The relation being moved doesn't count for duplicates or limits; dropping on empty canvas does nothing |
 
 Every command goes through `applyGraphEdit(tab, command)` (`flows/graphEdit.mmd`).
-Code: `app/src/editing/applyEditToGraph.js`; rules in `app/src/editing/rules/canConnect.js`;
+Code: `app/src/editing/applyEditToGraph.js`, `classEdits.js`, `diagramEditing.js`; rules in `app/src/editing/rules/canConnect.js`;
 triggers in `app/src/components/renderer/GraphView.jsx`, `GraphNode.jsx`, `RelationEdges.jsx`,
-`app/src/components/editor/NodeInspector.jsx`, `EdgeInspector.jsx`, `app/src/components/ui/Legend.jsx`.
+`ClassBox.jsx`, `app/src/components/editor/NodeInspector.jsx`, `EdgeInspector.jsx`, `ClassInspector.jsx`,
+`ClassRelationInspector.jsx`, `app/src/components/ui/Legend.jsx`.

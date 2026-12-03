@@ -17,6 +17,19 @@ export function diffLines(baseText, incomingText) {
 }
 
 /**
+ * Items of two lists, marked as kept, added or removed, compared the way diffLines compares lines
+ *
+ * @param {string[]} baseItems Items before the change
+ * @param {string[]} incomingItems Items after the change
+ * @returns {{kind: "kept"|"added"|"removed", text: string}[]}
+ */
+export function diffItems(baseItems, incomingItems) {
+  return diffArrays(baseItems, incomingItems).flatMap((part) =>
+    part.value.map((text) => ({ kind: partKind(part), text })),
+  );
+}
+
+/**
  * Places where two texts differ, line by line the way git diff does
  *
  * Each hunk replaces a run of lines of the base text, which can be empty, with a run of lines of
