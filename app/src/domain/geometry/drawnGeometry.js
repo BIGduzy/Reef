@@ -10,6 +10,7 @@ import {
   shownLines,
 } from "../mindmap";
 import { NODE_TYPES } from "../flowchart/nodeTypes";
+import { STATE_NODE_TYPES } from "../stateDiagram";
 import { sampleRoute } from "./routePath";
 
 const MIN_NODE_WIDTH = 160;
@@ -140,7 +141,58 @@ function classSize(node) {
   };
 }
 
-function nodeSize(node) {
+// Sizes of the states of a state diagram drawn as a mark without a label. A fork or a join is a
+// bar across the direction the diagram flows in.
+const STATE_MARKS = {
+  [STATE_NODE_TYPES.Start]: { width: 22, height: 22 },
+  [STATE_NODE_TYPES.End]: { width: 24, height: 24 },
+  [STATE_NODE_TYPES.Choice]: { width: 32, height: 32 },
+};
+const BAR = { length: 80, thickness: 10 };
+const MIN_STATE_WIDTH = 100;
+const STATE_HEIGHT = 44;
+
+/**
+ * Direction a node of a state diagram flows in, its nearest composite state's or the diagram's
+ *
+ * @param {Object} node Node of the diagram
+ * @param {Object} graphModel Graph model the node is in
+ * @returns {string}
+ */
+function flowDirection(node, graphModel) {
+  const subgraphs = new Map((graphModel.subgraphs ?? []).map((s) => [s.id, s]));
+  for (let id = node.parent; id; id = subgraphs.get(id)?.parent)
+    if (subgraphs.get(id)?.direction) return subgraphs.get(id).direction;
+  return graphModel.direction ?? "TB";
+}
+
+/**
+ * Size of a node of a state diagram
+ *
+ * @param {Object} node Node of the diagram
+ * @param {Object} graphModel Graph model the node is in
+ * @returns {{width: number, height: number}}
+ */
+function stateSize(node, graphModel) {
+  if (STATE_MARKS[node.type]) return STATE_MARKS[node.type];
+  if (
+    node.type === STATE_NODE_TYPES.Fork ||
+    node.type === STATE_NODE_TYPES.Join
+  ) {
+    const across = ["LR", "RL"].includes(flowDirection(node, graphModel));
+    return across
+      ? { width: BAR.thickness, height: BAR.length }
+      : { width: BAR.length, height: BAR.thickness };
+  }
+  const lines = labelLines(node.label);
+  return {
+    width: Math.max(MIN_STATE_WIDTH, lines.longest * CHAR_WIDTH + NODE_CHROME),
+    height: STATE_HEIGHT + (lines.count - 1) * NODE_LINE_HEIGHT,
+  };
+}
+
+function nodeSize(node, graphModel) {
+  if (node.type in STATE_NODE_TYPES) return stateSize(node, graphModel);
   if (node.type === CLASS_NODE_TYPE) return classSize(node);
   if (isMindmapNode(node)) return mindmapSize(node);
   // A lollipop interface is only its name, next to the circle at the end of its relation.
@@ -192,7 +244,9 @@ function labelSize(label) {
  */
 export function drawnSizes(graphModel) {
   return {
-    nodes: new Map(graphModel.nodes.map((node) => [node.id, nodeSize(node)])),
+    nodes: new Map(
+      graphModel.nodes.map((node) => [node.id, nodeSize(node, graphModel)]),
+    ),
     labels: new Map(
       graphModel.edges
         .filter((edge) => edge.label)

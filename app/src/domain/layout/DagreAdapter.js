@@ -105,19 +105,29 @@ function selfLoopPoints({ x, y, width, height }) {
   ];
 }
 
+// Room between the labels of edges that share a route.
+const LABEL_STACK_GAP = 6;
+
 /**
- * Dagre edge label for a relation's label (if any)
+ * Dagre label of edges that share a route, with room for all their labels stacked
  *
- * Passing the label's size makes dagre reserve room for it along the route and return where to
- * center it.
- *
- * @param {Object} edge Relation to label
- * @param {Map<string, Object>} labelSizes Size of each relation label, by relation id
+ * @param {Object[]} edges Edges that share the route
+ * @param {Map<string, Object>} labelSizes Size of each relation label by edge id
  * @returns {Object}
  */
-function edgeLabel(edge, labelSizes) {
-  if (!edge.label) return {};
-  return { label: edge.label, ...labelSizes.get(edge.id), labelpos: "c" };
+function stackedLabel(edges, labelSizes) {
+  const sizes = edges
+    .filter((edge) => edge.label)
+    .map((edge) => labelSizes.get(edge.id) ?? { width: 0, height: 0 });
+  if (sizes.length === 0) return {};
+  return {
+    label: edges.find((edge) => edge.label).label,
+    width: Math.max(...sizes.map((size) => size.width)),
+    height:
+      sizes.reduce((sum, size) => sum + size.height, 0) +
+      LABEL_STACK_GAP * (sizes.length - 1),
+    labelpos: "c",
+  };
 }
 
 /**
@@ -384,13 +394,18 @@ function layoutFlat(graphModel, sizes) {
   // others reuse its route. Dagre offsets parallel edges apart, and with an odd number of them
   // one runs through a node's center, which makes dagre throw.
   const representative = new Map();
+  const sharing = new Map();
   for (const edge of graphModel.edges) {
     if (touchesSubgraph(edge)) continue;
     const [v, w] = rankPair(edge);
     const key = `${v}\u0000${w}`;
-    if (representative.has(key)) continue;
-    representative.set(key, edge);
-    graph.setEdge(v, w, edgeLabel(edge, sizes.labels), edge.id);
+    sharing.set(key, [...(sharing.get(key) ?? []), edge]);
+    if (!representative.has(key)) representative.set(key, edge);
+  }
+  // The edge handed to dagre makes room for the labels of every edge that shares its route.
+  for (const [key, edge] of representative) {
+    const [v, w] = rankPair(edge);
+    graph.setEdge(v, w, stackedLabel(sharing.get(key), sizes.labels), edge.id);
   }
 
   layout(graph);
@@ -410,21 +425,32 @@ function layoutFlat(graphModel, sizes) {
     return isUpward(edge) ? points.toReversed() : points;
   };
 
-  // Only the edge handed to dagre gets a label position. Edges that share its route get none, so
-  // their labels don't stack on top of it.
+  // The labels of edges that share a route are stacked where dagre put the room for them. An
+  // edge without a label that shares a route gets no label position, so where its label would go
+  // doesn't land on another label.
   const labelPos = (edge) => {
     if (touchesSubgraph(edge)) return null;
     const [v, w] = rankPair(edge);
-    const repEdge = representative.get(`${v}\u0000${w}`);
-    if (repEdge !== edge) return null;
+    const key = `${v}\u0000${w}`;
+    const repEdge = representative.get(key);
     // A self-loop's label (or where one would go) sits on its outer side.
     if (edge.source === edge.target) {
+      if (repEdge !== edge) return null;
       const node = graph.node(edge.source);
       return { x: node.x + node.width / 2 + SELF_LOOP_REACH, y: node.y };
     }
     if (!edge.label) return null;
     const { x, y } = graph.edge(v, w, repEdge.id);
-    return { x, y };
+    const labeled = sharing.get(key).filter((e) => e.label);
+    const heights = labeled.map((e) => sizes.labels.get(e.id)?.height ?? 0);
+    const total =
+      heights.reduce((sum, h) => sum + h, 0) +
+      LABEL_STACK_GAP * (labeled.length - 1);
+    const index = labeled.indexOf(edge);
+    const above =
+      heights.slice(0, index).reduce((sum, h) => sum + h, 0) +
+      LABEL_STACK_GAP * index;
+    return { x, y: y - total / 2 + above + heights[index] / 2 };
   };
 
   // Box of a laid out node, anchored at its top-left corner.

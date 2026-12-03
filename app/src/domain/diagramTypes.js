@@ -23,8 +23,8 @@ export const DIAGRAM_TYPES = [
   },
   {
     type: "State diagram",
-    starter: null,
-    isEditable: false,
+    starter: "stateDiagram-v2\n    [*] --> Idle\n    Idle --> [*]\n",
+    isEditable: true,
   },
   {
     type: "Swimlane",

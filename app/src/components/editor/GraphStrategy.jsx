@@ -11,7 +11,9 @@ import { ClassRelationInspector } from "./ClassRelationInspector";
 import { EdgeInspector } from "./EdgeInspector";
 import { MindmapInspector } from "./MindmapInspector";
 import { NodeInspector } from "./NodeInspector";
+import { StateInspector } from "./StateInspector";
 import { SubgraphInspector } from "./SubgraphInspector";
+import { TransitionInspector } from "./TransitionInspector";
 
 const inspectorsByType = {
   Flowchart: { NodeInspector, EdgeInspector, SubgraphInspector },
@@ -20,6 +22,11 @@ const inspectorsByType = {
     EdgeInspector: ClassRelationInspector,
   },
   Mindmap: { NodeInspector: MindmapInspector, EdgeInspector: NoInspector },
+  "State diagram": {
+    NodeInspector: StateInspector,
+    EdgeInspector: TransitionInspector,
+    SubgraphInspector,
+  },
 };
 
 /**
@@ -32,8 +39,8 @@ function NoInspector() {
 }
 
 /**
- * Render strategy for the diagram types drawn as a graph, which are flowcharts, class diagrams and
- * mindmaps
+ * Render strategy for the diagram types drawn as a graph, which are flowcharts, class diagrams,
+ * mindmaps and state diagrams
  *
  * Renders a diagram's positional model and the editor features
  *

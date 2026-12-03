@@ -272,3 +272,36 @@ describe("subgraphs with a direction of their own", () => {
     expect(box("b").y).toBeLessThan(box("c").y);
   });
 });
+
+describe("relations between the same two nodes", () => {
+  it("stacks their labels where they share a route, so no label covers another", () => {
+    const node = (id) => ({ id, label: id, type: "Process", parent: null });
+    const edge = (id, label) => ({
+      id,
+      source: "A",
+      target: "B",
+      relation: "arrow",
+      label,
+    });
+    const graphModel = {
+      nodes: [node("A"), node("B")],
+      edges: [
+        edge("e1", "a long label for the first relation"),
+        edge("e2", "second"),
+        edge("e3", null),
+      ],
+    };
+    const sizes = drawnSizes(graphModel);
+    const positioned = DagreAdapter.layout(graphModel, sizes);
+    const [first, second, third] = positioned.edges;
+    expect(third.labelPos).toBe(null);
+    expect(first.labelPos.x).toBe(second.labelPos.x);
+    const gap = second.labelPos.y - first.labelPos.y;
+    expect(gap).toBeGreaterThanOrEqual(
+      (sizes.labels.get("e1").height + sizes.labels.get("e2").height) / 2,
+    );
+    const [a, b] = positioned.nodes;
+    expect(first.labelPos.y).toBeGreaterThan(a.y + a.height);
+    expect(second.labelPos.y).toBeLessThan(b.y);
+  });
+});

@@ -19,6 +19,7 @@ import {
 import { isOwnChange } from "../../domain/diff";
 import { dropLanding } from "../../domain/geometry/navigation";
 import { NODE_TYPES } from "../../domain/flowchart";
+import { isStartOrEnd, STATE_NODE_TYPES } from "../../domain/stateDiagram";
 import { MIN_ZOOM } from "./viewport";
 import { drawnRoutes, drawnSizes } from "../../domain/geometry/drawnGeometry";
 import { useLayoutTransition } from "./useLayoutTransition";
@@ -310,8 +311,15 @@ function subgraphNodes(
             canEdit && changes?.marks.subgraphs.get(subgraph.id) !== "removed",
           selected: open?.kind === "subgraph" && open.id === subgraph.id,
           renaming: isRenaming(rename.current, "subgraph", subgraph.id),
-          select: () => select({ kind: "subgraph", id: subgraph.id }),
+          // A concurrent region of a composite state is part of it, so clicking it selects the
+          // composite state, and it has no title to rename.
+          select: () =>
+            select({
+              kind: "subgraph",
+              id: subgraph.isRegion ? subgraph.parent : subgraph.id,
+            }),
           startRename: () =>
+            !subgraph.isRegion &&
             rename.send({
               type: "open",
               target: { kind: "subgraph", id: subgraph.id },
@@ -379,7 +387,10 @@ function toFlow(
       position: { x, y },
       className:
         [
-          n.type === NODE_TYPES.Decision && "graph-node-wrapper-diamond",
+          (n.type === NODE_TYPES.Decision ||
+            n.type === STATE_NODE_TYPES.Choice) &&
+            "graph-node-wrapper-diamond",
+          isStartOrEnd(n) && "graph-node-wrapper-round",
           n.type === NODE_TYPES.Terminator && "graph-node-wrapper-stadium",
           open?.kind === "node" &&
             open.id === n.id &&
@@ -940,6 +951,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
           apply={following.apply}
           onGroup={() => group(open.id)}
           onRemoved={() => setOpen(null)}
+          name={editing.rules.subgraphName}
         />
       )}
     </ReactFlow>

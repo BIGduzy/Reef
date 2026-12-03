@@ -20,4 +20,6 @@ export const RELATIONS = {
   noteLink: { dashed: true },
   // Mindmap relation, from an idea to each idea below it.
   branch: {},
+  // State diagram transition.
+  transition: { marker: "arrow" }, //       -->
 };

@@ -26,6 +26,16 @@ const GLYPHS = {
       <path d="M26 12l4 3-4 3" />
     </>
   ),
+  "State diagram": (
+    <>
+      <circle cx="6" cy="18" r="3" fill="currentColor" />
+      <path d="M9 18h5M12 16l2 2-2 2" />
+      <rect x="14" y="12" width="18" height="12" rx="4" />
+      <path d="M32 18h5M35 16l2 2-2 2" />
+      <circle cx="41" cy="18" r="4" />
+      <circle cx="41" cy="18" r="2" fill="currentColor" />
+    </>
+  ),
 };
 
 /**
@@ -46,7 +56,7 @@ export function DiagramSelector({ tabName }) {
           key={type}
           type="button"
           className="diagram-selector-type"
-          title={`Start a ${type.toLowerCase()} diagram`}
+          title={`Start a ${type.toLowerCase().replace(/( diagram)?$/, " diagram")}`}
           onClick={() => applySource(tabName, starter)}
         >
           <svg

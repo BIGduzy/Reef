@@ -3,6 +3,7 @@ export const HEADERS = {
   Flowchart: /^\s*(flowchart|graph)\b/,
   Class: /^\s*classDiagram(-v2)?\b/,
   Mindmap: /^\s*mindmap\b/,
+  "State diagram": /^\s*stateDiagram(-v2)?\b/,
 };
 
 // Words that start a statement which doesn't declare a node itself.
@@ -61,6 +62,18 @@ function classNameIn(rest) {
 }
 
 /**
+ * Name of the state a state statement declares, after its quoted label (if any)
+ *
+ * @param {string} rest Statement after its keyword
+ * @returns {string}
+ */
+function stateNameIn(rest) {
+  const named = rest.match(/"[^"]*"\s+as\s+([^\s{]+)/);
+  if (named) return named[1];
+  return rest.trim().split(/[\s{<]/)[0];
+}
+
+/**
  * What a statement line declares, so a comment above it can be written back above the same thing
  *
  * A relation is known by its ends, a node, subgraph or class by its id or name. A class or style
@@ -71,9 +84,11 @@ function classNameIn(rest) {
  * for a statement that declares nothing, such as `end`
  */
 export function statementKey(line) {
-  const statement = line.trim();
+  // The start or end of a state diagram, [*], is written like a label.
+  const statement = line.trim().replace(/\[\*\]/g, "[*]_");
   const [word, second = ""] = statement.split(/\s+/);
   if (word === "classDef") return `classDef:${second}`;
+  if (word === "state") return `node:${stateNameIn(statement.slice(5))}`;
   if (word === "namespace") return `subgraph:${second}`;
   if (word === "note") return `note:${withoutLabels(statement).trim()}`;
   if (word === "subgraph")

@@ -15,6 +15,13 @@ import {
   PICKABLE_MINDMAP_TYPES,
   plainText,
 } from "../domain/mindmap";
+import {
+  isStateNode,
+  nextStateId,
+  PICKABLE_STATE_TYPES,
+  STATE_NODE_TYPES,
+  TRANSITION,
+} from "../domain/stateDiagram";
 import { nextNodeId } from "./applyEditToGraph";
 import { canSetNodeType } from "./rules/canSetNodeType";
 
@@ -133,10 +140,42 @@ const MINDMAP = {
   },
 };
 
+/**
+ * How editing works in a state diagram
+ *
+ * New states are plain states joined by a transition. Composite states and their regions are
+ * subgraphs. The number keys pick the kind of a state, which a start or an end doesn't have, and
+ * transitions have nothing to pick.
+ */
+const STATE = {
+  relation: TRANSITION,
+  editsSubgraphs: true,
+  subgraphName: "composite state",
+  newNode: (nodes) => {
+    const id = nextStateId({ nodes });
+    return {
+      id,
+      fields: { label: id, type: STATE_NODE_TYPES.State, role: null },
+    };
+  },
+  pickForNode: (graph, id, index) => {
+    const node = graph.nodes.find((n) => n.id === id);
+    const type = PICKABLE_STATE_TYPES[index];
+    if (!type || !PICKABLE_STATE_TYPES.includes(node?.type)) return null;
+    return isStateNode(node) ? { kind: "setNodeType", node: id, type } : null;
+  },
+  pickForEdge: () => null,
+};
+
 // Room around an idea that still counts as dropping onto it.
 const DROP_MARGIN = 10;
 
-const BY_TYPE = { Flowchart: FLOWCHART, Class: CLASS, Mindmap: MINDMAP };
+const BY_TYPE = {
+  Flowchart: FLOWCHART,
+  Class: CLASS,
+  Mindmap: MINDMAP,
+  "State diagram": STATE,
+};
 
 /**
  * How editing works in a diagram type, with the relation new relations get, how a new node is

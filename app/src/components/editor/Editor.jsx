@@ -13,6 +13,7 @@ const editorRegistry = {
   Flowchart: GraphStrategy,
   Class: GraphStrategy,
   Mindmap: GraphStrategy,
+  "State diagram": GraphStrategy,
 };
 
 /**

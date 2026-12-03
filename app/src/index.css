@@ -2342,6 +2342,52 @@ body,
 
 /* A lollipop interface is only its name, beside the circle at the end of
    its relation. */
+/* A state of a state diagram is a rounded box, a little smaller than a step. */
+.graph-node-state {
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+/* The start of a state diagram's scope is a filled circle, and the end a
+   filled circle in a ring. Neither shows a label. */
+.graph-node-state-start,
+.graph-node-state-end {
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.graph-node-state-end {
+  border: 2px solid var(--ink);
+  background: radial-gradient(
+    circle,
+    var(--ink) 0 45%,
+    var(--surface-raised) 47% 100%
+  );
+}
+
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-round,
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-round:focus,
+.react-flow__node.selectable.graph-node-wrapper-selected.graph-node-wrapper-round:focus-visible {
+  border-radius: 50%;
+}
+
+/* A choice is a small diamond without a label. */
+.graph-node-state-choice {
+  padding: 0;
+}
+
+/* A fork or a join is a filled bar. */
+.graph-node-state-bar {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: var(--node-fill, var(--ink));
+  box-shadow: none;
+}
+
 .graph-node-interface {
   padding: 0 4px;
   border: none;

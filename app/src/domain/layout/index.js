@@ -8,6 +8,7 @@ const layoutEngines = {
   Flowchart: { dagre: DagreAdapter },
   Class: { dagre: DagreAdapter },
   Mindmap: { mindmap: MindmapLayout },
+  "State diagram": { dagre: DagreAdapter },
 };
 
 /**

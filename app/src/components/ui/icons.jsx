@@ -179,3 +179,52 @@ export function GroupIcon() {
     </svg>
   );
 }
+
+/**
+ * Icon of a filled circle with an arrow out of it, for a transition from the start
+ *
+ * @returns {JSX.Element}
+ */
+export function StartIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="6" cy="12" r="3.5" fill="currentColor" />
+      <path d="M10 12h11M17 8l4 4-4 4" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of an arrow into a ringed circle, for a transition to the end
+ *
+ * @returns {JSX.Element}
+ */
+export function EndIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12h10M8 8l4 4-4 4" />
+      <circle cx="18" cy="12" r="4.5" />
+      <circle cx="18" cy="12" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

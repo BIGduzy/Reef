@@ -4,6 +4,7 @@ import {
   nearestLineInDirection,
 } from "../../domain/geometry/navigation";
 import { sampleRoute } from "../../domain/geometry/routePath";
+import { hidesLabel } from "../../domain/stateDiagram";
 import { keyAction } from "../../editing/keymap";
 import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { assignableClasses } from "../../editing/rules/assignableClasses";
@@ -238,7 +239,8 @@ export function useKeyboardEditing(options) {
           return;
         }
         case "rename":
-          rename.send({ type: "open", target: open });
+          // A start, an end, a choice, a fork and a join have no label to edit.
+          if (!hidesLabel(node)) rename.send({ type: "open", target: open });
           return;
         case "connect": {
           const target = firstTarget(drawn, open.id);

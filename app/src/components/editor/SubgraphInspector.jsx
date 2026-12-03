@@ -25,11 +25,13 @@ const ARROWS = { TB: "↓", LR: "→", BT: "↑", RL: "←" };
  * @param {(command: Object) => void} props.apply Applies an edit command to the diagram
  * @param {() => void} props.onGroup Called when the user puts the subgraph in a new subgraph
  * @param {() => void} props.onRemoved Called when the subgraph is ungrouped or deleted
+ * @param {string} [props.name] What the diagram type calls a subgraph, such as composite state
  * @returns {JSX.Element}
  */
 export function SubgraphInspector({
   subgraphId,
   subgraph,
+  name = "subgraph",
   classDefs,
   apply,
   onGroup,
@@ -70,8 +72,8 @@ export function SubgraphInspector({
           type="button"
           className="inspector-action"
           onClick={onGroup}
-          aria-label="Put in a new subgraph"
-          title="Put in a new subgraph (G)"
+          aria-label={`Put in a new ${name}`}
+          title={`Put in a new ${name} (G)`}
         >
           <GroupIcon />
         </button>
@@ -94,8 +96,8 @@ export function SubgraphInspector({
             apply({ kind: "deleteSubgraph", subgraph: subgraphId });
             onRemoved();
           }}
-          aria-label="Delete subgraph with everything in it"
-          title="Delete subgraph with everything in it"
+          aria-label={`Delete ${name} with everything in it`}
+          title={`Delete ${name} with everything in it`}
         >
           <TrashIcon />
         </button>

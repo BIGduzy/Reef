@@ -13,6 +13,7 @@ import {
   MINDMAP_NODE_TYPES,
   shownLines,
 } from "../../domain/mindmap";
+import { hidesLabel, STATE_NODE_TYPES } from "../../domain/stateDiagram";
 import { AcceptChangeButton } from "./AcceptChangeButton";
 import { MindmapShapeOutline, SVG_SHAPES } from "./MindmapShape";
 import { ClassBox, clickedPart, InPlaceField } from "./ClassBox";
@@ -33,6 +34,12 @@ const SHAPE_CLASSES = {
   [MINDMAP_NODE_TYPES.Bang]: "graph-node-mindmap graph-node-mindmap-outlined",
   [MINDMAP_NODE_TYPES.Hexagon]:
     "graph-node-mindmap graph-node-mindmap-outlined",
+  [STATE_NODE_TYPES.State]: "graph-node-state",
+  [STATE_NODE_TYPES.Start]: "graph-node-state-start",
+  [STATE_NODE_TYPES.End]: "graph-node-state-end",
+  [STATE_NODE_TYPES.Choice]: "graph-node-diamond graph-node-state-choice",
+  [STATE_NODE_TYPES.Fork]: "graph-node-state-bar",
+  [STATE_NODE_TYPES.Join]: "graph-node-state-bar",
 };
 
 /**
@@ -128,7 +135,8 @@ export function handleClassName(editing, type, activeType, isOrigin) {
  * Double-clicking the node renames it when the diagram is editable. A class is drawn as a class box,
  * where double-clicking the name renames it and double-clicking the attributes or methods edits
  * them. A note is drawn as a note, and a lollipop interface as its name only. A node that is a change in a diff can have a button that accepts
- * the change. A node of a mindmap is drawn in its shape, with its icon and its label's markdown.
+ * the change. A node of a mindmap is drawn in its shape, with its icon and its label's markdown. A
+ * start, an end, a choice, a fork or a join of a state diagram is drawn as its mark only.
  *
  * @param {Object} props
  * @param {string} props.id Id of the node
@@ -156,9 +164,11 @@ export function GraphNode({ id, data, width, height }) {
   const isClass = data.type === CLASS_NODE_TYPE;
   const isNote = data.type === NOTE_NODE_TYPE;
   const isIdea = isMindmapNode({ type: data.type });
+  // A start, an end, a choice, a fork and a join of a state diagram are drawn without their label.
+  const isMark = hidesLabel({ type: data.type });
   const lastPart = useRef(null);
   const onDoubleClick = useDoubleClick(id, () => {
-    if (!data.editing) return;
+    if (!data.editing || isMark) return;
     const part = lastPart.current;
     if (isClass && (part === "attributes" || part === "methods"))
       data.startEditMembers(part);
@@ -250,7 +260,7 @@ export function GraphNode({ id, data, width, height }) {
         {isIdea && !renaming && (
           <MindmapLabel label={data.label} icon={data.icon} />
         )}
-        {!isClass && !isIdea && !renaming && (
+        {!isClass && !isIdea && !isMark && !renaming && (
           <span className="graph-node-label">{data.label}</span>
         )}
         <Handle

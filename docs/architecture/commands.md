@@ -21,6 +21,10 @@ Which edit commands exist, what triggers them, which rule applies?
 | `deleteSubgraph` | SubgraphInspector: delete | Deletes everything in it, with their relations |
 | `setNodeIcon` | MindmapInspector: icon field, Enter or click away | Trimmed; empty removes the icon |
 | `moveBranch` | Shift+drag an idea of a mindmap | Moves the idea with everything below it under another idea at a place among its children (`branchMoves`, `dropLanding`); refused under itself; the central idea doesn't move |
+| `addScopeStart` | StateInspector: start here | Adds a transition to the state from the start of the scope it is in, and that start when the scope has none yet. Does nothing when the transition is there already |
+| `addScopeEnd` | StateInspector: lead to the end | Adds a transition from the state to the end of the scope it is in, and that end when the scope has none yet |
+| `addStateNote` | StateInspector: add note | Adds a note on the right of the state, in the same scope, which is selected and edited right away |
+| `setNotePosition` | StateInspector on a note: Left or Right | Puts the note on that side of its state |
 | `setEdgeMultiplicity` | ClassRelationInspector: the field of either end, Enter or click away | Trimmed; empty removes it |
 | `flipEdge` | ClassRelationInspector: swap the ends | The multiplicities swap with the ends |
 | `moveNode` | Shift+drag a node | Moves the node into another subgraph or to the top (as the last node there), or before another node in its own subgraph; the layout follows the order nodes are written in. The drag offers only moves that change something (`nodeMoves`) |
