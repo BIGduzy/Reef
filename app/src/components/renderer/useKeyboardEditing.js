@@ -5,6 +5,7 @@ import {
 } from "../../domain/geometry/navigation";
 import { sampleRoute } from "../../domain/geometry/routePath";
 import { keyAction } from "../../editing/keymap";
+import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { assignableClasses } from "../../editing/rules/assignableClasses";
 import {
   selectionAfterEdgeDelete,
@@ -47,6 +48,8 @@ const POINTS_PER_RELATION = 16;
 function lookFrom(drawn, selected) {
   if (selected.kind === "node")
     return drawn.nodes.find((n) => n.id === selected.id) ?? null;
+  if (selected.kind === "subgraph")
+    return drawn.subgraphs?.find((s) => s.id === selected.id) ?? null;
   const route = drawn.edges.find((e) => e.id === selected.id);
   const point =
     route?.labelPos ?? route?.points[Math.floor(route.points.length / 2)];
@@ -103,6 +106,22 @@ function firstTarget(drawn, source) {
 }
 
 /**
+ * Command that sets a subgraph's direction to the one a number key picks (if any)
+ *
+ * @param {string} subgraph Subgraph to set the direction of
+ * @param {number} index Place of the direction in the inspector's order
+ * @returns {Object|null}
+ */
+function subgraphDirectionPick(subgraph, index) {
+  if (index < 0 || index >= SUBGRAPH_DIRECTIONS.length) return null;
+  return {
+    kind: "setSubgraphDirection",
+    subgraph,
+    direction: SUBGRAPH_DIRECTIONS[index].direction,
+  };
+}
+
+/**
  * Handles a key press while a new relation's target is picked
  *
  * Arrow keys move the target to the nearest node in that direction, Enter adds the relation when
@@ -156,6 +175,8 @@ function handleConnecting(event, options) {
  * @param {() => void} options.fit Zooms to fit the whole diagram
  * @param {{source: string, target: string}|null} options.connecting New relation whose target is
  * being picked (if any)
+ * @param {(id: string) => void} options.group Puts a node or subgraph in a new subgraph and renames
+ * it
  * @param {(connecting: Object|null) => void} options.setConnecting Starts, moves or stops picking
  * the target of a new relation
  * @returns {void}
@@ -236,13 +257,31 @@ export function useKeyboardEditing(options) {
           const edge =
             open.kind === "edge" && graph.edges.find((e) => e.id === open.id);
           const command =
-            open.kind === "node"
-              ? editing.rules.pickForNode(graph, open.id, index)
-              : edge && editing.rules.pickForEdge(edge, index);
+            open.kind === "subgraph"
+              ? subgraphDirectionPick(open.id, index)
+              : open.kind === "node"
+                ? editing.rules.pickForNode(graph, open.id, index)
+                : edge && editing.rules.pickForEdge(edge, index);
           if (command) editing.apply(command);
           return;
         }
+        case "group":
+          if (editing.rules.editsSubgraphs) latest.current.group(open.id);
+          return;
         case "cycleClass":
+          if (open.kind === "subgraph") {
+            const subgraph = graph.subgraphs?.find((s) => s.id === open.id);
+            editing.apply({
+              kind: "setSubgraphClass",
+              subgraph: open.id,
+              className: cycledClass(
+                graph.classDefs ?? [],
+                subgraph?.className ?? null,
+                key.shift,
+              ),
+            });
+            return;
+          }
           editing.apply({
             kind: "setNodeClass",
             node: open.id,
@@ -254,6 +293,11 @@ export function useKeyboardEditing(options) {
           });
           return;
         case "delete":
+          if (open.kind === "subgraph") {
+            editing.apply({ kind: "ungroupSubgraph", subgraph: open.id });
+            select(null);
+            return;
+          }
           if (open.kind === "node") {
             const after = selectionAfterNodeDelete(graph, open.id);
             editing.apply({ kind: "deleteNode", node: open.id });

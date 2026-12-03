@@ -111,7 +111,7 @@ function MindmapLabel({ label, icon }) {
  *   doesn't look like a refused drop
  * @returns {string}
  */
-function handleClassName(editing, type, activeType, isOrigin) {
+export function handleClassName(editing, type, activeType, isOrigin) {
   if (!editing) return "graph-node-handle";
   return [
     "graph-node-handle graph-node-handle-overlay",

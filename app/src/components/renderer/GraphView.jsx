@@ -38,6 +38,7 @@ import { KeyboardShortcuts } from "../ui/KeyboardShortcuts";
 import { Button } from "../ui/Button";
 import { applyEditToGraph } from "../../editing/applyEditToGraph";
 import { newNodeCommand } from "../../editing/diagramEditing";
+import { nextSubgraphId } from "../../editing/subgraphEdits";
 import { useReconnectRelation } from "./useReconnectRelation";
 import { CameraFollower, useSharedCamera } from "./viewportSync";
 
@@ -262,14 +263,23 @@ function subgraphDepth(subgraphs, subgraph) {
  * React Flow nodes for the boxes around subgraphs
  *
  * The boxes are drawn below every node, nested boxes above the boxes they're in. They let the
- * pointer through.
+ * pointer through, except in a diagram whose subgraphs can be edited, where a click on a box selects
+ * its subgraph.
  *
  * @param {Object} graph Diagram's graph model
  * @param {Object} drawnModel Positions of the subgraph boxes as drawn
  * @param {Object} [changes] Differences shown on the graph (if any)
+ * @param {Object} context Editor features (if any), the selection, the rename gesture and a
+ * function that selects
  * @returns {Object[]}
  */
-function subgraphNodes(graph, drawnModel, changes) {
+function subgraphNodes(
+  graph,
+  drawnModel,
+  changes,
+  { editing, open, rename, select },
+) {
+  const canEdit = !!editing?.rules?.editsSubgraphs;
   const subgraphs = graph.subgraphs ?? [];
   const boxById = new Map((drawnModel.subgraphs ?? []).map((s) => [s.id, s]));
   return subgraphs
@@ -280,11 +290,34 @@ function subgraphNodes(graph, drawnModel, changes) {
         id: subgraph.id,
         type: "subgraph",
         position: { x, y },
-        className: diffClassName(changes?.marks.subgraphs.get(subgraph.id)),
+        className:
+          [
+            diffClassName(changes?.marks.subgraphs.get(subgraph.id)),
+            open?.kind === "subgraph" &&
+              open.id === subgraph.id &&
+              "subgraph-wrapper-selected",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined,
         data: {
           label: subgraph.label,
           labelBefore: changes?.before.subgraphs.get(subgraph.id)?.label,
           accept: acceptFor(changes, "subgraph", subgraph.id),
+          style: drawnStyle(subgraph, graph.classDefs),
+          direction: subgraph.direction ?? null,
+          // A removed subgraph in a diff can't be edited.
+          editable:
+            canEdit && changes?.marks.subgraphs.get(subgraph.id) !== "removed",
+          selected: open?.kind === "subgraph" && open.id === subgraph.id,
+          renaming: isRenaming(rename.current, "subgraph", subgraph.id),
+          select: () => select({ kind: "subgraph", id: subgraph.id }),
+          startRename: () =>
+            rename.send({
+              type: "open",
+              target: { kind: "subgraph", id: subgraph.id },
+            }),
+          commitRename: (value) => rename.send({ type: "commit", value }),
+          cancelRename: () => rename.send({ type: "cancel" }),
         },
         zIndex: subgraphDepth(subgraphs, subgraph) - 100,
         selectable: false,
@@ -307,11 +340,12 @@ function subgraphNodes(graph, drawnModel, changes) {
  * @param {Object} drawnModel Positions of the nodes and routes of the edges as drawn
  * @param {Object} entering Nodes and edges that are fading in
  * @param {Object} [editing] Editor features (if any)
- * @param {Object} [open] Selected node or edge (if any)
+ * @param {Object} [open] Selected node, edge or subgraph (if any)
  * @param {Object} rename Inline rename gesture
  * @param {string} [movingEdgeId] Edge whose end is being moved (if any)
  * @param {Object} reconnect Gesture for moving the end of a relation
  * @param {Object} [changes] Differences shown on the graph (if any)
+ * @param {(item: Object|null) => void} select Selects a node, edge or subgraph, or nothing
  * @returns {{nodes: Object[], edges: Object[]}}
  */
 function toFlow(
@@ -324,6 +358,7 @@ function toFlow(
   movingEdgeId,
   reconnect,
   changes,
+  select,
 ) {
   const capacityModel = withoutEdge(
     withoutRemoved(graph, changes),
@@ -448,7 +483,12 @@ function toFlow(
   return {
     nodes: [
       ...titleNodes(graph, drawnModel),
-      ...subgraphNodes(graph, drawnModel, changes),
+      ...subgraphNodes(graph, drawnModel, changes, {
+        editing,
+        open,
+        rename,
+        select,
+      }),
       ...beforeNodes(graph, layoutById, changes),
       ...nodes,
     ],
@@ -471,6 +511,8 @@ function toFlow(
  * @param {(command: Object) => void} props.editing.apply Applies an edit command to the diagram
  * @param {Function} props.editing.NodeInspector Inspector shown for a selected node
  * @param {Function} props.editing.EdgeInspector Inspector shown for a selected edge
+ * @param {Function} [props.editing.SubgraphInspector] Inspector shown for a selected subgraph (if
+ * the diagram type edits subgraphs)
  * @param {Object} props.editing.rules How editing works in the diagram type, see editing/diagramEditing.js
  * @param {Function} [props.editing.layoutMoves] Lays out every place a dragged node can move to (if
  * nodes can be moved)
@@ -484,7 +526,7 @@ function toFlow(
  * @returns {JSX.Element}
  */
 export function GraphView({ graph, positioned, editing, changes }) {
-  const [open, setOpen] = useState(null); // Selected node or edge as { kind, id }, or null.
+  const [open, setOpen] = useState(null); // Selected node, edge or subgraph as { kind, id }, or null.
   // Camera, shared with the other views of a review (if any).
   const camera = useSharedCamera();
   // React Flow instance of this view, which Space fits to the diagram.
@@ -572,7 +614,23 @@ export function GraphView({ graph, positioned, editing, changes }) {
     [shownGraph, shownPositioned],
   );
   const { model: shownModel, entering } = useLayoutTransition(drawnModel);
+  // A node or subgraph goes in a new subgraph, which is selected and renamed right away.
+  const group = useCallback(
+    (id) => {
+      const subgraph = nextSubgraphId(editedGraph);
+      following.apply({
+        kind: "groupInSubgraph",
+        item: id,
+        id: subgraph,
+        label: subgraph,
+      });
+      setOpen({ kind: "subgraph", id: subgraph });
+      rename.send({ type: "open", target: { kind: "subgraph", id: subgraph } });
+    },
+    [editedGraph, following, rename],
+  );
   useKeyboardEditing({
+    group,
     editing: following,
     graph: editedGraph,
     drawn: shownModel,
@@ -598,6 +656,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
         movingEdgeId,
         reconnect,
         changes,
+        setOpen,
       ),
     [
       shownGraph,
@@ -821,6 +880,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
       {editing && (
         <editing.NodeInspector
           nodeId={open?.kind === "node" ? open.id : undefined}
+          onGroup={() => group(open.id)}
           isVisible={!!openNode}
           node={openNode}
           graph={editedGraph}
@@ -865,6 +925,21 @@ export function GraphView({ graph, positioned, editing, changes }) {
             editing.apply({ kind: "deleteEdge", edge: open.id });
             setOpen(after);
           }}
+        />
+      )}
+      {editing?.SubgraphInspector && (
+        <editing.SubgraphInspector
+          subgraphId={open?.kind === "subgraph" ? open.id : undefined}
+          subgraph={
+            open?.kind === "subgraph"
+              ? ((editedGraph.subgraphs ?? []).find((s) => s.id === open.id) ??
+                null)
+              : null
+          }
+          classDefs={classDefs}
+          apply={following.apply}
+          onGroup={() => group(open.id)}
+          onRemoved={() => setOpen(null)}
         />
       )}
     </ReactFlow>

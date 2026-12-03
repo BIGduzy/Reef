@@ -11,6 +11,7 @@ import {
   renameInterface,
 } from "./classEdits";
 import { applyMindmapEdit } from "./mindmapEdits";
+import { applySubgraphEdit } from "./subgraphEdits";
 
 /**
  * Node id that isn't taken yet, such as Node4
@@ -129,6 +130,8 @@ export function applyEditToGraph(graph, command) {
   if (classEdited) return classEdited;
   const mindmapEdited = applyMindmapEdit(graph, command);
   if (mindmapEdited) return mindmapEdited;
+  const subgraphEdited = applySubgraphEdit(graph, command);
+  if (subgraphEdited) return subgraphEdited;
   switch (command.kind) {
     case "takeChange":
       return takeChange(graph, command.incoming, command.change);

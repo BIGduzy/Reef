@@ -72,6 +72,14 @@ function serializeContent(graphModel, parent, indent) {
           text: `${indent}subgraph ${subgraph.id}${title}`,
           key: `subgraph:${subgraph.id}`,
         },
+        ...(subgraph.direction
+          ? [
+              {
+                text: `${indent}    direction ${subgraph.direction}`,
+                key: null,
+              },
+            ]
+          : []),
         ...serializeContent(graphModel, subgraph.id, `${indent}    `),
         { text: `${indent}end`, key: null },
       ];
@@ -90,10 +98,45 @@ function serializeClassDefs(classDefs) {
 }
 
 /**
+ * Lines that give nodes and subgraphs their own style, and subgraphs their class
+ *
+ * A node's class is written with the node, but Mermaid only reads a subgraph's class from a class
+ * statement.
+ *
+ * @param {Object} graphModel Graph model of the flowchart
+ * @returns {{text: string, key: string|null}[]}
+ */
+function serializeStyles(graphModel) {
+  const styleLine = (id, style) => ({
+    text: `    style ${id} ${Object.entries(style)
+      .map(([prop, value]) => `${prop}:${value}`)
+      .join(",")}`,
+    key: `node:${id}`,
+  });
+  const subgraphs = graphModel.subgraphs ?? [];
+  return [
+    ...graphModel.nodes
+      .filter((node) => node.ownStyle)
+      .map((node) => styleLine(node.id, node.ownStyle)),
+    ...subgraphs
+      .filter((subgraph) => subgraph.style)
+      .map((subgraph) => styleLine(subgraph.id, subgraph.style)),
+    ...subgraphs
+      .filter((subgraph) => subgraph.className)
+      .map((subgraph) => ({
+        text: `    class ${subgraph.id} ${subgraph.className}`,
+        key: `node:${subgraph.id}`,
+      })),
+  ];
+}
+
+/**
  * Serializes a flowchart graph model to Mermaid source text
  *
- * Writes class definitions, then nodes and subgraphs, then edges, with a blank line between
- * sections and empty sections left out. Newlines in labels are written as line breaks.
+ * Writes class definitions, then nodes and subgraphs, then edges, then the styles of nodes and
+ * subgraphs and the classes of subgraphs, with a blank line between sections and empty sections
+ * left out. A subgraph's direction is written inside it. Newlines in labels are written as line
+ * breaks.
  *
  * With the text the diagram had before, what its graph model doesn't hold is kept, the front matter
  * and anything else above the header, the header itself, and every comment. A comment is written
@@ -110,6 +153,7 @@ export function serializeFlowchart(graphModel, previousSource = "") {
       serializeClassDefs(graphModel.classDefs ?? []),
       serializeContent(graphModel, null, "    "),
       graphModel.edges.map(serializeEdge),
+      serializeStyles(graphModel),
     ],
     {
       previousSource,

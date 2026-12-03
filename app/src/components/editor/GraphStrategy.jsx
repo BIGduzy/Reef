@@ -11,9 +11,10 @@ import { ClassRelationInspector } from "./ClassRelationInspector";
 import { EdgeInspector } from "./EdgeInspector";
 import { MindmapInspector } from "./MindmapInspector";
 import { NodeInspector } from "./NodeInspector";
+import { SubgraphInspector } from "./SubgraphInspector";
 
 const inspectorsByType = {
-  Flowchart: { NodeInspector, EdgeInspector },
+  Flowchart: { NodeInspector, EdgeInspector, SubgraphInspector },
   Class: {
     NodeInspector: ClassInspector,
     EdgeInspector: ClassRelationInspector,

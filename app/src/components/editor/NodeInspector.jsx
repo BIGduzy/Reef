@@ -1,5 +1,5 @@
 import { NodeToolbar, Position } from "@xyflow/react";
-import { TrashIcon } from "../ui/icons";
+import { GroupIcon, TrashIcon } from "../ui/icons";
 import { NODE_TYPES, PICKABLE_NODE_TYPES } from "../../domain/flowchart";
 import { StyleClassSwatches } from "./StyleClassSwatches";
 
@@ -17,8 +17,8 @@ const INSPECTOR_STYLE = { zIndex: 20 };
 /**
  * Inspector for a node in a flowchart
  *
- * Shows the node types to pick from, a button to delete the node and the classes (if any) to
- * assign. A node type the node's relations don't fit can't be picked. Picking the current class
+ * Shows the node types to pick from, a button that puts the node in a new subgraph, a button to
+ * delete the node and the classes (if any) to assign. A node type the node's relations don't fit can't be picked. Picking the current class
  * again removes it.
  *
  * @param {Object} props
@@ -29,6 +29,7 @@ const INSPECTOR_STYLE = { zIndex: 20 };
  * @param {(type: string) => boolean} props.canSetType Whether the node's relations fit a node type
  * @param {(type: string) => void} props.onSetType Called with the picked node type
  * @param {(className: string|null) => void} props.onSetClass Called with the picked class, or null to remove it
+ * @param {() => void} props.onGroup Called when the user puts the node in a new subgraph
  * @param {() => void} props.onDelete Called when the user deletes the node
  * @returns {JSX.Element}
  */
@@ -40,6 +41,7 @@ export function NodeInspector({
   canSetType,
   onSetType,
   onSetClass,
+  onGroup,
   onDelete,
 }) {
   return (
@@ -71,6 +73,15 @@ export function NodeInspector({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          className="inspector-action"
+          onClick={onGroup}
+          aria-label="Put in a new subgraph"
+          title="Put in a new subgraph (G)"
+        >
+          <GroupIcon />
+        </button>
         <button
           type="button"
           className="inspector-delete"

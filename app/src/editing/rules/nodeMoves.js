@@ -1,6 +1,7 @@
 import { isTiedToClass } from "../../domain/classDiagram";
 import { branchIds, isMindmapNode, mindmapTree } from "../../domain/mindmap";
 import { applyEditToGraph } from "../applyEditToGraph";
+import { isSubgraph, subgraphsWithin } from "../subgraphEdits";
 
 /**
  * Order of the nodes and the subgraph each is in, to tell moves that change nothing apart
@@ -15,7 +16,8 @@ function placementKey(graph) {
 /**
  * Moves a drag of a node can lead to
  *
- * A node of a mindmap moves with its branch, see branchMoves.
+ * A node of a mindmap moves with its branch, see branchMoves, and a subgraph with its content, see
+ * subgraphMoves.
  *
  * Into each other subgraph or to the top, as the last node there, and to each place among the
  * nodes next to it in its own subgraph or at the top. Moves that change nothing are left out.
@@ -25,6 +27,7 @@ function placementKey(graph) {
  * @returns {{kind: "moveNode", node: string, parent: string|null, before: string|null}[]}
  */
 export function nodeMoves(graph, nodeId) {
+  if (isSubgraph(graph, nodeId)) return subgraphMoves(graph, nodeId);
   const node = graph.nodes.find((n) => n.id === nodeId);
   if (isMindmapNode(node)) return branchMoves(graph, nodeId);
   // A note stays outside namespaces, and its place among the nodes doesn't show.
@@ -111,4 +114,23 @@ export function branchMoves(graph, nodeId) {
         index,
       }));
     });
+}
+
+/**
+ * Moves a drag of a subgraph can lead to
+ *
+ * The subgraph moves with its content into each other subgraph, or to the top, but not into
+ * itself, a subgraph inside it or the subgraph it is in already.
+ *
+ * @param {Object} graph Graph model
+ * @param {string} subgraphId Subgraph that is dragged
+ * @returns {{kind: "moveSubgraph", subgraph: string, parent: string|null}[]}
+ */
+export function subgraphMoves(graph, subgraphId) {
+  const subgraph = graph.subgraphs.find((s) => s.id === subgraphId);
+  const within = subgraphsWithin(graph, subgraphId);
+  return [null, ...graph.subgraphs.map((s) => s.id)]
+    .filter((parent) => !within.has(parent))
+    .filter((parent) => parent !== (subgraph.parent ?? null))
+    .map((parent) => ({ kind: "moveSubgraph", subgraph: subgraphId, parent }));
 }

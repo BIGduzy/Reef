@@ -12,6 +12,13 @@ Which edit commands exist, what triggers them, which rule applies?
 | `setClassAnnotations` | ClassInspector: a stereotype, or 1 to 5 | The class's stereotype again, or None, removes it |
 | `addNote` | ClassInspector: add note | Adds a note named `noteN` for the class, tied to it by a note link; its text is edited right away |
 | `setNodeClass` in a mindmap | MindmapInspector: a swatch, or C and Shift+C | Gives the selected idea a color of the palette, and every idea below it that has the color it had, written as each one's class after `:::`; ideas with a color of their own keep it; the palette is CSS in the front matter's `themeCSS`, with the color's text color when it reads well on the fill, else a readable one. The idea's color again removes it |
+| `setSubgraphLabel` | Double-click a subgraph's title, or Enter on a selected subgraph | Trimmed; empty shows the id |
+| `setSubgraphDirection` | SubgraphInspector: a direction, or 1 to 5 | None follows the diagram's direction |
+| `setSubgraphClass` | SubgraphInspector: a class swatch, or C and Shift+C | The subgraph's own class again clears it |
+| `groupInSubgraph` | NodeInspector or SubgraphInspector: put in a new subgraph, or G on a selected node or subgraph | A new subgraph `GroupN` takes the item's place and holds it; it is selected and renamed |
+| `moveSubgraph` | Shift+drag a subgraph's title | Into another subgraph or to the top, with its content; never into itself or a subgraph inside it (`subgraphMoves`, `dropLanding`) |
+| `ungroupSubgraph` | SubgraphInspector: ungroup, or Delete on a selected subgraph | Its content goes where the subgraph was; relations to the subgraph itself go with it |
+| `deleteSubgraph` | SubgraphInspector: delete | Deletes everything in it, with their relations |
 | `setNodeIcon` | MindmapInspector: icon field, Enter or click away | Trimmed; empty removes the icon |
 | `moveBranch` | Shift+drag an idea of a mindmap | Moves the idea with everything below it under another idea at a place among its children (`branchMoves`, `dropLanding`); refused under itself; the central idea doesn't move |
 | `setEdgeMultiplicity` | ClassRelationInspector: the field of either end, Enter or click away | Trimmed; empty removes it |

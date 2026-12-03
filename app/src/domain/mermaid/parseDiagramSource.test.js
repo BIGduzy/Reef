@@ -171,8 +171,8 @@ describe("text that does not parse", () => {
 describe("subgraphs and line breaks", () => {
   it("lists subgraphs apart from the nodes, and gives every node and subgraph the subgraph it is in", async () => {
     const diagram = flowchartDiagram({
+      // Mermaid lists subgraphs from the last one declared to the first.
       nodes: [
-        { id: "outer", label: "Outer", shape: "rect", isGroup: true },
         {
           id: "inner",
           label: "Inner",
@@ -180,6 +180,7 @@ describe("subgraphs and line breaks", () => {
           isGroup: true,
           parentId: "outer",
         },
+        { id: "outer", label: "Outer", shape: "rect", isGroup: true },
         node("a", "squareRect", { parentId: "outer" }),
         node("b", "squareRect", { parentId: "inner" }),
         node("c", "squareRect"),
@@ -196,8 +197,22 @@ describe("subgraphs and line breaks", () => {
       ["c", null],
     ]);
     expect(graphModel.subgraphs).toEqual([
-      { id: "outer", label: "Outer", parent: null },
-      { id: "inner", label: "Inner", parent: "outer" },
+      {
+        id: "outer",
+        label: "Outer",
+        parent: null,
+        direction: null,
+        style: null,
+        className: null,
+      },
+      {
+        id: "inner",
+        label: "Inner",
+        parent: "outer",
+        direction: null,
+        style: null,
+        className: null,
+      },
     ]);
   });
 

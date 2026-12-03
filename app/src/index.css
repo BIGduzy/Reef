@@ -900,9 +900,12 @@ body,
   position: relative;
   width: 100%;
   height: 100%;
-  border: 1.5px dashed var(--line);
+  border: 1.5px dashed var(--subgraph-stroke, var(--line));
   border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  background: var(
+    --subgraph-fill,
+    color-mix(in srgb, var(--surface) 60%, transparent)
+  );
 }
 
 .subgraph-title {
@@ -913,6 +916,83 @@ body,
   font-weight: 600;
   color: var(--ink-soft);
   white-space: pre;
+}
+
+/* In a diagram whose subgraphs can be edited, the title takes the pointer:
+   click selects, double-click renames, Shift+drag moves the subgraph, and a
+   relation can be dragged out of it or dropped onto it. The rest of the box
+   lets the pointer through to the nodes in it. */
+.subgraph-title-editable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: 5px;
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.subgraph-title-editable:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.subgraph-direction {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.subgraph-title-field {
+  position: relative;
+  z-index: 2;
+  min-width: 120px;
+  border: none;
+  border-radius: 3px;
+  padding: 0 2px;
+  outline: 1.5px solid var(--accent);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* A click on the box of an editable subgraph selects it. Without nopan, a
+   drag on it still pans the canvas. */
+.subgraph-box-editable {
+  pointer-events: all;
+}
+
+/* On React Flow's own wrapper of a selected subgraph, like a selected node. */
+.react-flow__node.subgraph-wrapper-selected .subgraph-box {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Subgraph inspector: the directions its content can flow in. */
+.subgraph-inspector-directions {
+  display: flex;
+  gap: 2px;
+}
+
+.subgraph-inspector-directions button {
+  min-width: 30px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.subgraph-inspector-directions button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.subgraph-inspector-directions button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
 }
 
 .graph-node {

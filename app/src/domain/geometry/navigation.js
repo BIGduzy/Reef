@@ -126,7 +126,10 @@ export function nearestLanding(layouts, nodeId, point) {
   let best = -1;
   let bestDistance = Infinity;
   layouts.forEach((layout, index) => {
-    const box = layout.positioned.nodes.find((n) => n.id === nodeId);
+    // The node can be a subgraph, which has a box among the subgraphs.
+    const box =
+      layout.positioned.nodes.find((n) => n.id === nodeId) ??
+      layout.positioned.subgraphs?.find((s) => s.id === nodeId);
     if (!box) return;
     const center = centerOf(box);
     const distance = Math.hypot(center.x - point.x, center.y - point.y);
@@ -139,14 +142,17 @@ export function nearestLanding(layouts, nodeId, point) {
 }
 
 /**
- * Subgraph a node is in (if any)
+ * Subgraph a node or a subgraph is in (if any)
  *
  * @param {Object} graph Graph model
- * @param {string} id Node
+ * @param {string} id Node or subgraph
  * @returns {string|null}
  */
 function subgraphOf(graph, id) {
-  return graph.nodes.find((n) => n.id === id)?.parent ?? null;
+  const item =
+    graph.nodes.find((n) => n.id === id) ??
+    graph.subgraphs?.find((s) => s.id === id);
+  return item?.parent ?? null;
 }
 
 /**
@@ -188,22 +194,16 @@ export function innermostBoxAt(boxes, point) {
  * @param {{x: number, y: number}} pointer Pointer, in diagram coordinates
  * @param {{x: number, y: number}} center Center of the dropped node, in diagram coordinates
  * @param {Object[]} boxes Boxes of the diagram as it was when the drag started
- * @param {(graph: Object, id: string) => string|null} [placeOf] Box a node is in, in a graph, its
- * subgraph by default
+ * @param {((graph: Object, id: string) => string|null)|null} [placeOf] Box a node is in, in a graph,
+ * its subgraph without one
  * @returns {number} Index of the layout, or -1 when there is none
  */
-export function dropLanding(
-  layouts,
-  nodeId,
-  pointer,
-  center,
-  boxes,
-  placeOf = subgraphOf,
-) {
+export function dropLanding(layouts, nodeId, pointer, center, boxes, placeOf) {
+  const placeIn = placeOf ?? subgraphOf;
   const parent = innermostBoxAt(boxes, pointer);
   const candidates = layouts
     .map((layout, index) => ({ layout, index }))
-    .filter(({ layout }) => placeOf(layout.graph, nodeId) === parent);
+    .filter(({ layout }) => placeIn(layout.graph, nodeId) === parent);
   const nearest = nearestLanding(
     candidates.map(({ layout }) => layout),
     nodeId,

@@ -2,6 +2,7 @@ import { useReactFlow, useStore, ViewportPortal } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { dropLanding, innermostBoxAt } from "../../domain/geometry/navigation";
 import { DRAG_THRESHOLD } from "../../editing/gestures/createRelation";
+import { subgraphsWithin } from "../../editing/subgraphEdits";
 
 // Room around a target's box in the shown layout that still keeps it the target.
 const STICKY_MARGIN = 10;
@@ -24,7 +25,7 @@ function grownBox(box, margin) {
 }
 
 /**
- * Moves a node by dragging it with Shift held
+ * Moves a node, or a subgraph by its title, by dragging it with Shift held
  *
  * When the drag starts, every place the node can move to is laid out. While dragging, the node
  * follows the pointer. The box under the pointer decides where the node goes, a subgraph, or what
@@ -100,7 +101,10 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         graph: layout.graph,
         positioned: layout.positioned,
         float,
-        landing: layout.positioned.nodes.find((n) => n.id === drag.id),
+        landing: (drag.isSubgraph
+          ? layout.positioned.subgraphs
+          : layout.positioned.nodes
+        )?.find((n) => n.id === drag.id),
         // A node the drop goes onto is marked, so the drag shows what it lands under.
         target: drag.target,
       });
@@ -140,14 +144,24 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
       } = latest.current;
       if (!event.shiftKey || event.button !== 0 || !features?.layoutMoves)
         return;
-      const nodeElement = event.target.closest?.(".react-flow__node-graphNode");
+      // A subgraph moves by its title, in a diagram type whose subgraphs can be edited.
+      const nodeElement = event.target.closest?.(
+        features.rules?.editsSubgraphs
+          ? ".react-flow__node-graphNode, .react-flow__node-subgraph"
+          : ".react-flow__node-graphNode",
+      );
       const id = nodeElement?.dataset.id;
       if (!id || nodeElement.classList.contains("diff-removed")) return;
+      const isSubgraph = nodeElement.classList.contains(
+        "react-flow__node-subgraph",
+      );
       // A Shift press on a node moves it, so the node doesn't start drawing a relation.
       event.stopPropagation();
       event.preventDefault();
       if (event.type !== "pointerdown" || drag) return;
-      const box = layout.nodes.find((n) => n.id === id);
+      const box = (isSubgraph ? layout.subgraphs : layout.nodes)?.find(
+        (n) => n.id === id,
+      );
       if (!box) return;
       const point = screenToFlowPosition({
         x: event.clientX,
@@ -161,7 +175,13 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         start: { x: event.clientX, y: event.clientY },
         grab: { x: point.x - box.x, y: point.y - box.y },
         size: { width: box.width, height: box.height },
-        boxes: targets?.boxes ?? layout.subgraphs ?? [],
+        // A subgraph can't go into itself or a subgraph inside it.
+        boxes:
+          targets?.boxes ??
+          (layout.subgraphs ?? []).filter(
+            (s) => !isSubgraph || !subgraphsWithin(model, id).has(s.id),
+          ),
+        isSubgraph,
         placeOf: targets?.placeOf ?? null,
         target: null,
         hasStarted: false,

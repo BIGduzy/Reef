@@ -131,7 +131,8 @@ function plainLabel(label) {
  * Graph model of a flowchart
  *
  * Subgraphs are listed apart from the nodes. Each node and subgraph knows the subgraph it is in
- * (if any).
+ * (if any). A subgraph keeps its direction, its own style and its class. A node's style is the
+ * one it is drawn with, its class's and its own, and its own style is kept apart too.
  *
  * @param {Object} db Mermaid diagram db
  * @returns {Object}
@@ -153,16 +154,22 @@ function extractFlowchartModel(db) {
           type,
           role: flowchartNodeRole(node.id, type, graphEdges),
           style: parseNodeStyle(node),
+          ownStyle: declarationsToStyle(node.cssStyles ?? []),
           className: className(node),
           parent: node.parentId ?? null,
         };
       }),
+    // Mermaid lists subgraphs from the last one declared to the first.
     subgraphs: nodes
       .filter((node) => node.isGroup)
+      .toReversed()
       .map((group) => ({
         id: group.id,
         label: plainLabel(group.label) ?? group.id,
         parent: group.parentId ?? null,
+        direction: group.dir ?? null,
+        style: declarationsToStyle(group.cssStyles ?? []),
+        className: className(group),
       })),
     edges: graphEdges,
     classDefs: extractClassDefs(db),

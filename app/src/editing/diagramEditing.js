@@ -25,6 +25,8 @@ import { canSetNodeType } from "./rules/canSetNodeType";
  */
 const FLOWCHART = {
   relation: "arrow",
+  // Subgraphs can be created, renamed, styled, moved and removed.
+  editsSubgraphs: true,
   newNode: (nodes) => ({ id: nextNodeId(nodes) }),
   pickForNode: (graph, id, index) => {
     const type = PICKABLE_NODE_TYPES[index];

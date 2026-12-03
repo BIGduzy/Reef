@@ -246,7 +246,14 @@ describe("subgraphs and line breaks", () => {
     a --> b
 `);
     expect(readDiagram("boxes.mmd").graph.subgraphs).toEqual([
-      { id: "outer", label: "Outer box", parent: null },
+      {
+        id: "outer",
+        label: "Outer box",
+        parent: null,
+        direction: null,
+        style: null,
+        className: null,
+      },
     ]);
   });
 });

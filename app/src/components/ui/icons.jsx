@@ -129,3 +129,53 @@ export function BothEndsIcon() {
     </svg>
   );
 }
+
+/**
+ * Icon of an arrow leaving a dashed box, for taking content out of a subgraph
+ *
+ * @returns {JSX.Element}
+ */
+export function UngroupIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path
+        d="M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-8"
+        strokeDasharray="3 3"
+      />
+      <path d="M10 14L21 3M15 3h6v6" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of a dashed box around a small box, for putting something in a new subgraph
+ *
+ * @returns {JSX.Element}
+ */
+export function GroupIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="3" strokeDasharray="3 3" />
+      <rect x="8" y="8" width="8" height="8" rx="1" />
+    </svg>
+  );
+}

@@ -1,5 +1,5 @@
-// Keys of the graph editor. Each binding works on the selection it names: a node, a relation, any
-// selection, or with or without one. Keys pressed with Ctrl, Cmd or Alt are left to the browser.
+// Keys of the graph editor. Each binding works on the selection it names, a node, a node or a
+// subgraph (an item), any selection, or with or without one. Keys pressed with Ctrl, Cmd or Alt are left to the browser.
 export const KEYMAP = [
   {
     keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
@@ -14,7 +14,7 @@ export const KEYMAP = [
     label: "Enter",
     action: "rename",
     on: "selection",
-    description: "Rename the selected node or relation",
+    description: "Rename the selected node, relation or subgraph",
   },
   {
     keys: ["n", "N"],
@@ -38,21 +38,31 @@ export const KEYMAP = [
     action: "pick",
     on: "selection",
     description:
-      "Pick what the inspector offers, in its order. Flowchart node: Process, Decision, Terminator. Class: no stereotype, then the stereotypes. Relation: its kinds",
+      "Pick what the inspector offers, in its order. Flowchart node: Process, Decision, Terminator. Subgraph: its direction. Class: no stereotype, then the stereotypes. Idea: its shape. Relation: its kinds",
   },
   {
     keys: ["c", "C"],
     label: "C, Shift+C",
     action: "cycleClass",
-    on: "node",
-    description: "Give the selected node the next or previous style class",
+    on: "item",
+    description:
+      "Give the selected node or subgraph the next or previous style class",
+  },
+  {
+    keys: ["g", "G"],
+    label: "G",
+    action: "group",
+    on: "item",
+    description:
+      "Put the selected node or subgraph in a new subgraph and rename it (flowcharts)",
   },
   {
     keys: ["Delete"],
     label: "Delete",
     action: "delete",
     on: "selection",
-    description: "Delete the selected node or relation",
+    description:
+      "Delete the selected node or relation. A selected subgraph is ungrouped, its content stays",
   },
   {
     keys: [" "],
@@ -99,5 +109,7 @@ export function keyAction(event, selection) {
   if (!binding) return null;
   if (binding.on === "selection" && !selection) return null;
   if (binding.on === "node" && selection !== "node") return null;
+  if (binding.on === "item" && selection !== "node" && selection !== "subgraph")
+    return null;
   return { action: binding.action, key: event.key, shift: event.shiftKey };
 }

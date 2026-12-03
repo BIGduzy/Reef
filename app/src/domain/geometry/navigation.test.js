@@ -98,5 +98,7 @@ describe("dropping a node", () => {
     expect(dropLanding(layouts, "N", pointer, pointer, [outer])).toBe(1);
     const inside = { x: 500, y: 320 };
     expect(dropLanding(layouts, "N", inside, inside, [outer])).toBe(0);
+    // A drag without a rule of its own for what a node is in, as for a flowchart, passes null.
+    expect(dropLanding(layouts, "N", inside, inside, [outer], null)).toBe(0);
   });
 });

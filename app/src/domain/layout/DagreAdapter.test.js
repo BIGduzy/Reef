@@ -200,3 +200,75 @@ describe("class relations", () => {
     expect(positions.B.x).toBeGreaterThan(positions.A.x);
   });
 });
+
+describe("subgraphs with a direction of their own", () => {
+  const process = (id, parent = null) => ({
+    id,
+    label: id,
+    type: "Process",
+    role: "Process",
+    style: null,
+    className: null,
+    parent,
+  });
+  const arrow = (source, target) => ({
+    id: `${source}-${target}`,
+    source,
+    target,
+    relation: "arrow",
+    label: null,
+  });
+  const model = (edges) => ({
+    nodes: [
+      process("start"),
+      process("a", "row"),
+      process("b", "row"),
+      process("c", "row"),
+    ],
+    subgraphs: [
+      {
+        id: "row",
+        label: "Row",
+        parent: null,
+        direction: "LR",
+        style: null,
+        className: null,
+      },
+    ],
+    edges: [arrow("a", "b"), arrow("b", "c"), ...edges],
+    classDefs: [],
+  });
+  const laidOut = (graphModel) => {
+    const positioned = DagreAdapter.layout(graphModel, drawnSizes(graphModel));
+    return {
+      positioned,
+      box: (id) =>
+        positioned.nodes.find((n) => n.id === id) ??
+        positioned.subgraphs.find((s) => s.id === id),
+    };
+  };
+
+  it("flow that way when nothing crosses into them, and their box holds their content", () => {
+    const { box } = laidOut(model([arrow("start", "row")]));
+    expect(box("a").x).toBeLessThan(box("b").x);
+    expect(box("b").x).toBeLessThan(box("c").x);
+    expect(Math.abs(box("a").y - box("c").y)).toBeLessThan(1);
+    const row = box("row");
+    for (const id of ["a", "b", "c"]) {
+      expect(box(id).x).toBeGreaterThanOrEqual(row.x);
+      expect(box(id).x + box(id).width).toBeLessThanOrEqual(row.x + row.width);
+      expect(box(id).y).toBeGreaterThan(row.y);
+      expect(box(id).y + box(id).height).toBeLessThanOrEqual(
+        row.y + row.height,
+      );
+    }
+    // The relation to the subgraph itself runs to its box, below the start.
+    expect(box("row").y).toBeGreaterThan(box("start").y);
+  });
+
+  it("follow the diagram when a relation crosses into them, like Mermaid", () => {
+    const { box } = laidOut(model([arrow("start", "a")]));
+    expect(box("a").y).toBeLessThan(box("b").y);
+    expect(box("b").y).toBeLessThan(box("c").y);
+  });
+});

@@ -130,6 +130,9 @@ export const DagreAdapter = {
    * Nodes and subgraphs are anchored at their top-left corner. Each route starts and ends on the
    * node boxes. A relation to or from a subgraph runs straight between the box centers.
    *
+   * A subgraph with a direction of its own flows that way when no relation crosses into its
+   * content from outside it, as Mermaid does. Relations to the subgraph itself don't count.
+   *
    * @param {Object} graphModel Graph model to lay out
    * @param {Object} sizes Sizes to lay out
    * @param {Map<string, Object>} sizes.nodes Size of each node's box, by node id
@@ -137,110 +140,315 @@ export const DagreAdapter = {
    * @returns {Object} Positioned model
    */
   layout(graphModel, sizes) {
-    const graph = new Graph({ multigraph: true, compound: true });
-    graph.setGraph({
-      rankdir: RANK_DIRECTIONS[graphModel.direction] ?? "TB",
-      nodesep: 60,
-      ranksep: 80,
-    });
-    graph.setDefaultEdgeLabel(() => ({}));
-
-    const subgraphs = graphModel.subgraphs ?? [];
-    const subgraphIds = new Set(subgraphs.map((subgraph) => subgraph.id));
-    const hasContent = new Set(
-      [...graphModel.nodes, ...subgraphs].map((item) => item.parent),
-    );
-    for (const subgraph of subgraphs) {
-      graph.setNode(
-        subgraph.id,
-        hasContent.has(subgraph.id) ? {} : { ...EMPTY_SUBGRAPH_SIZE },
-      );
-    }
-    for (const subgraph of subgraphs) {
-      if (subgraph.parent) graph.setParent(subgraph.id, subgraph.parent);
-    }
-    for (const node of graphModel.nodes) {
-      graph.setNode(node.id, { ...sizes.nodes.get(node.id) });
-      if (node.parent) graph.setParent(node.id, node.parent);
-    }
-    const touchesSubgraph = (edge) =>
-      subgraphIds.has(edge.source) || subgraphIds.has(edge.target);
-    // An edge ranks from the end its text writes first, so a relation written with its target first
-    // ranks upwards and its target is drawn before its source.
-    const isUpward = (edge) => edge.markerFirst === true;
-    const rankPair = (edge) =>
-      isUpward(edge) ? [edge.target, edge.source] : [edge.source, edge.target];
-
-    // Only the first edge between two nodes in the same direction is handed to dagre, and the
-    // others reuse its route. Dagre offsets parallel edges apart, and with an odd number of them
-    // one runs through a node's center, which makes dagre throw.
-    const representative = new Map();
-    for (const edge of graphModel.edges) {
-      if (touchesSubgraph(edge)) continue;
-      const [v, w] = rankPair(edge);
-      const key = `${v}\u0000${w}`;
-      if (representative.has(key)) continue;
-      representative.set(key, edge);
-      graph.setEdge(v, w, edgeLabel(edge, sizes.labels), edge.id);
-    }
-
-    layout(graph);
-
-    // Upward edges were laid out from target to source, so their route is reversed.
-    const route = (edge) => {
-      if (touchesSubgraph(edge))
-        return [
-          centerOf(graph.node(edge.source)),
-          centerOf(graph.node(edge.target)),
-        ];
-      if (edge.source === edge.target)
-        return selfLoopPoints(graph.node(edge.source));
-      const [v, w] = rankPair(edge);
-      const repEdge = representative.get(`${v}\u0000${w}`);
-      const points = graph.edge(v, w, repEdge.id).points;
-      return isUpward(edge) ? points.toReversed() : points;
-    };
-
-    // Only the edge handed to dagre gets a label position. Edges that share its route get none, so
-    // their labels don't stack on top of it.
-    const labelPos = (edge) => {
-      if (touchesSubgraph(edge)) return null;
-      const [v, w] = rankPair(edge);
-      const repEdge = representative.get(`${v}\u0000${w}`);
-      if (repEdge !== edge) return null;
-      // A self-loop's label (or where one would go) sits on its outer side.
-      if (edge.source === edge.target) {
-        const node = graph.node(edge.source);
-        return { x: node.x + node.width / 2 + SELF_LOOP_REACH, y: node.y };
-      }
-      if (!edge.label) return null;
-      const { x, y } = graph.edge(v, w, repEdge.id);
-      return { x, y };
-    };
-
-    // Box of a laid out node, anchored at its top-left corner.
-    const nodeBox = (id) => {
-      const { x, y, width, height } = graph.node(id);
-      return { id, x: x - width / 2, y: y - height / 2, width, height };
-    };
-
-    return {
-      nodes: graphModel.nodes.map((node) => nodeBox(node.id)),
-      subgraphs: fitSubgraphBoxes(
-        subgraphs,
-        graphModel.nodes.map((node) => ({
-          ...nodeBox(node.id),
-          parent: node.parent,
-        })),
-        (id) => graph.node(id),
-      ),
-      edges: graphModel.edges.map((edge) => ({
-        id: edge.id,
-        points: route(edge),
-        labelPos: labelPos(edge),
-      })),
-      // Dagre's points are control points, not a finished path, so they're drawn as a basis curve.
-      edgeCurve: "basis",
-    };
+    return layoutWithDirections(graphModel, sizes);
   },
 };
+
+/**
+ * Ids of the nodes and subgraphs inside a subgraph, at any depth
+ *
+ * @param {Object} graphModel Graph model
+ * @param {string} id Subgraph
+ * @returns {Set<string>}
+ */
+function contentOf(graphModel, id) {
+  const inside = new Set();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const item of [...graphModel.nodes, ...(graphModel.subgraphs ?? [])]) {
+      const isIn = item.parent === id || inside.has(item.parent);
+      if (isIn && !inside.has(item.id)) {
+        inside.add(item.id);
+        grew = true;
+      }
+    }
+  }
+  return inside;
+}
+
+/**
+ * Subgraphs that flow in a direction of their own, the outermost ones only
+ *
+ * Mermaid only uses a subgraph's direction when no relation joins something inside it to
+ * something outside it.
+ *
+ * @param {Object} graphModel Graph model
+ * @returns {Object[]}
+ */
+function ownDirectionSubgraphs(graphModel) {
+  const subgraphs = graphModel.subgraphs ?? [];
+  const isolated = subgraphs.filter((subgraph) => {
+    if (!subgraph.direction) return false;
+    const inside = contentOf(graphModel, subgraph.id);
+    return graphModel.edges.every(
+      (e) =>
+        inside.has(e.source) === inside.has(e.target) ||
+        e.source === subgraph.id ||
+        e.target === subgraph.id,
+    );
+  });
+  const ids = new Set(isolated.map((s) => s.id));
+  const isInside = (subgraph) => {
+    let parent = subgraph.parent;
+    while (parent) {
+      if (ids.has(parent)) return true;
+      parent = subgraphs.find((s) => s.id === parent)?.parent ?? null;
+    }
+    return false;
+  };
+  return isolated.filter((subgraph) => !isInside(subgraph));
+}
+
+/**
+ * Positioned model moved by an offset
+ *
+ * @param {Object} positioned Positioned model
+ * @param {{x: number, y: number}} offset Offset to move by
+ * @returns {Object}
+ */
+function moved(positioned, { x, y }) {
+  const move = (point) => point && { ...point, x: point.x + x, y: point.y + y };
+  return {
+    nodes: positioned.nodes.map(move),
+    subgraphs: (positioned.subgraphs ?? []).map(move),
+    edges: positioned.edges.map((edge) => ({
+      ...edge,
+      points: edge.points.map(move),
+      labelPos: move(edge.labelPos),
+    })),
+  };
+}
+
+/**
+ * Lays out a graph model, each subgraph with a direction of its own on its own first
+ *
+ * The content of such a subgraph is laid out in its direction, and the subgraph then takes part in
+ * the rest of the layout as one box of that size, which its content is moved into.
+ *
+ * @param {Object} graphModel Graph model to lay out
+ * @param {Object} sizes Sizes to lay out
+ * @returns {Object} Positioned model
+ */
+function layoutWithDirections(graphModel, sizes) {
+  const own = ownDirectionSubgraphs(graphModel);
+  if (own.length === 0) return layoutFlat(graphModel, sizes);
+
+  const insides = new Map(own.map((s) => [s.id, contentOf(graphModel, s.id)]));
+  const hidden = new Set(
+    [...insides.values()].flatMap((inside) => [...inside]),
+  );
+  const inner = new Map(
+    own.map((subgraph) => {
+      const inside = insides.get(subgraph.id);
+      const lift = (item) =>
+        item.parent === subgraph.id ? { ...item, parent: null } : item;
+      const model = {
+        ...graphModel,
+        direction: subgraph.direction,
+        nodes: graphModel.nodes.filter((n) => inside.has(n.id)).map(lift),
+        subgraphs: (graphModel.subgraphs ?? [])
+          .filter((s) => inside.has(s.id))
+          .map(lift),
+        edges: graphModel.edges.filter(
+          (e) => inside.has(e.source) && inside.has(e.target),
+        ),
+      };
+      return [subgraph.id, layoutWithDirections(model, sizes)];
+    }),
+  );
+  const boundsOf = (positioned) => {
+    const boxes = [...positioned.nodes, ...(positioned.subgraphs ?? [])];
+    if (boxes.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+    const left = Math.min(...boxes.map((b) => b.x));
+    const top = Math.min(...boxes.map((b) => b.y));
+    return {
+      x: left,
+      y: top,
+      width: Math.max(...boxes.map((b) => b.x + b.width)) - left,
+      height: Math.max(...boxes.map((b) => b.y + b.height)) - top,
+    };
+  };
+
+  // Each such subgraph is one node of its size in the rest of the layout.
+  const nodeSizes = new Map(sizes.nodes);
+  const stands = own.map((subgraph) => {
+    const bounds = boundsOf(inner.get(subgraph.id));
+    nodeSizes.set(subgraph.id, {
+      width: Math.max(
+        bounds.width + 2 * SUBGRAPH_PADDING,
+        EMPTY_SUBGRAPH_SIZE.width,
+      ),
+      height: bounds.height + 2 * SUBGRAPH_PADDING + SUBGRAPH_TITLE_HEIGHT,
+    });
+    return { id: subgraph.id, parent: subgraph.parent ?? null };
+  });
+  const ownIds = new Set(own.map((s) => s.id));
+  const outer = layoutFlat(
+    {
+      ...graphModel,
+      nodes: [...graphModel.nodes.filter((n) => !hidden.has(n.id)), ...stands],
+      subgraphs: (graphModel.subgraphs ?? []).filter(
+        (s) => !hidden.has(s.id) && !ownIds.has(s.id),
+      ),
+      edges: graphModel.edges.filter(
+        (e) => !hidden.has(e.source) && !hidden.has(e.target),
+      ),
+    },
+    { ...sizes, nodes: nodeSizes },
+  );
+
+  // The content goes into the box its subgraph got, below the title.
+  const placed = own.map((subgraph) => {
+    const box = outer.nodes.find((n) => n.id === subgraph.id);
+    const positioned = inner.get(subgraph.id);
+    const bounds = boundsOf(positioned);
+    return {
+      box: { ...box, id: subgraph.id },
+      content: moved(positioned, {
+        x: box.x + (box.width - bounds.width) / 2 - bounds.x,
+        y: box.y + SUBGRAPH_TITLE_HEIGHT + SUBGRAPH_PADDING - bounds.y,
+      }),
+    };
+  });
+  const allNodes = new Map(
+    [
+      ...outer.nodes.filter((n) => !ownIds.has(n.id)),
+      ...placed.flatMap((p) => p.content.nodes),
+    ].map((n) => [n.id, n]),
+  );
+  const allSubgraphs = new Map(
+    [
+      ...(outer.subgraphs ?? []),
+      ...placed.map((p) => p.box),
+      ...placed.flatMap((p) => p.content.subgraphs),
+    ].map((s) => [s.id, s]),
+  );
+  const allEdges = new Map(
+    [...outer.edges, ...placed.flatMap((p) => p.content.edges)].map((e) => [
+      e.id,
+      e,
+    ]),
+  );
+  return {
+    ...outer,
+    nodes: graphModel.nodes.map((n) => allNodes.get(n.id)),
+    subgraphs: (graphModel.subgraphs ?? []).map((s) => allSubgraphs.get(s.id)),
+    edges: graphModel.edges.map((e) => allEdges.get(e.id)),
+  };
+}
+
+/**
+ * Lays out a graph model in one direction, with dagre
+ *
+ * @param {Object} graphModel Graph model to lay out
+ * @param {Object} sizes Sizes to lay out
+ * @returns {Object} Positioned model
+ */
+function layoutFlat(graphModel, sizes) {
+  const graph = new Graph({ multigraph: true, compound: true });
+  graph.setGraph({
+    rankdir: RANK_DIRECTIONS[graphModel.direction] ?? "TB",
+    nodesep: 60,
+    ranksep: 80,
+  });
+  graph.setDefaultEdgeLabel(() => ({}));
+
+  const subgraphs = graphModel.subgraphs ?? [];
+  const subgraphIds = new Set(subgraphs.map((subgraph) => subgraph.id));
+  const hasContent = new Set(
+    [...graphModel.nodes, ...subgraphs].map((item) => item.parent),
+  );
+  for (const subgraph of subgraphs) {
+    graph.setNode(
+      subgraph.id,
+      hasContent.has(subgraph.id) ? {} : { ...EMPTY_SUBGRAPH_SIZE },
+    );
+  }
+  for (const subgraph of subgraphs) {
+    if (subgraph.parent) graph.setParent(subgraph.id, subgraph.parent);
+  }
+  for (const node of graphModel.nodes) {
+    graph.setNode(node.id, { ...sizes.nodes.get(node.id) });
+    if (node.parent) graph.setParent(node.id, node.parent);
+  }
+  const touchesSubgraph = (edge) =>
+    subgraphIds.has(edge.source) || subgraphIds.has(edge.target);
+  // An edge ranks from the end its text writes first, so a relation written with its target first
+  // ranks upwards and its target is drawn before its source.
+  const isUpward = (edge) => edge.markerFirst === true;
+  const rankPair = (edge) =>
+    isUpward(edge) ? [edge.target, edge.source] : [edge.source, edge.target];
+
+  // Only the first edge between two nodes in the same direction is handed to dagre, and the
+  // others reuse its route. Dagre offsets parallel edges apart, and with an odd number of them
+  // one runs through a node's center, which makes dagre throw.
+  const representative = new Map();
+  for (const edge of graphModel.edges) {
+    if (touchesSubgraph(edge)) continue;
+    const [v, w] = rankPair(edge);
+    const key = `${v}\u0000${w}`;
+    if (representative.has(key)) continue;
+    representative.set(key, edge);
+    graph.setEdge(v, w, edgeLabel(edge, sizes.labels), edge.id);
+  }
+
+  layout(graph);
+
+  // Upward edges were laid out from target to source, so their route is reversed.
+  const route = (edge) => {
+    if (touchesSubgraph(edge))
+      return [
+        centerOf(graph.node(edge.source)),
+        centerOf(graph.node(edge.target)),
+      ];
+    if (edge.source === edge.target)
+      return selfLoopPoints(graph.node(edge.source));
+    const [v, w] = rankPair(edge);
+    const repEdge = representative.get(`${v}\u0000${w}`);
+    const points = graph.edge(v, w, repEdge.id).points;
+    return isUpward(edge) ? points.toReversed() : points;
+  };
+
+  // Only the edge handed to dagre gets a label position. Edges that share its route get none, so
+  // their labels don't stack on top of it.
+  const labelPos = (edge) => {
+    if (touchesSubgraph(edge)) return null;
+    const [v, w] = rankPair(edge);
+    const repEdge = representative.get(`${v}\u0000${w}`);
+    if (repEdge !== edge) return null;
+    // A self-loop's label (or where one would go) sits on its outer side.
+    if (edge.source === edge.target) {
+      const node = graph.node(edge.source);
+      return { x: node.x + node.width / 2 + SELF_LOOP_REACH, y: node.y };
+    }
+    if (!edge.label) return null;
+    const { x, y } = graph.edge(v, w, repEdge.id);
+    return { x, y };
+  };
+
+  // Box of a laid out node, anchored at its top-left corner.
+  const nodeBox = (id) => {
+    const { x, y, width, height } = graph.node(id);
+    return { id, x: x - width / 2, y: y - height / 2, width, height };
+  };
+
+  return {
+    nodes: graphModel.nodes.map((node) => nodeBox(node.id)),
+    subgraphs: fitSubgraphBoxes(
+      subgraphs,
+      graphModel.nodes.map((node) => ({
+        ...nodeBox(node.id),
+        parent: node.parent,
+      })),
+      (id) => graph.node(id),
+    ),
+    edges: graphModel.edges.map((edge) => ({
+      id: edge.id,
+      points: route(edge),
+      labelPos: labelPos(edge),
+    })),
+    // Dagre's points are control points, not a finished path, so they're drawn as a basis curve.
+    edgeCurve: "basis",
+  };
+}
