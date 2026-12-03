@@ -242,7 +242,7 @@ describe("tabs", () => {
     ]);
   });
 
-  it("+ adds untitled-N, a Flowchart with one Start node, active, with its name selected for renaming", async () => {
+  it("+ adds untitled-N, an empty diagram showing the diagram selector, active, with its name selected for renaming", async () => {
     app = renderApp();
     fireEvent.click(q(".tab-new"));
     await waitFor(() =>
@@ -257,14 +257,13 @@ describe("tabs", () => {
       0,
       input.value.length,
     ]);
-    await waitFor(() =>
-      expect(readDiagram(first).graph?.nodes).toHaveLength(1),
-    );
-    expect(readDiagram(first).graph.nodes[0]).toMatchObject({
-      id: "Start",
-      role: "Start",
-    });
-    await waitFor(() => expect(qa(".react-flow__node")).toHaveLength(1));
+    expect(readDiagram(first).source).toBe("");
+    await waitFor(() => expect(q(".diagram-selector")).not.toBe(null));
+    expect(
+      qa(".diagram-selector-type").map(
+        (b) => b.querySelector(".diagram-selector-name").textContent,
+      ),
+    ).toEqual(["Flowchart", "Class"]);
 
     commitInput(q(".tab-rename-input"), "");
     fireEvent.click(q(".tab-new"));
@@ -273,6 +272,44 @@ describe("tabs", () => {
       expect(useDiagramStore.getState().activeTab).toBe(
         `untitled-${n + 1}.mmd`,
       ),
+    );
+  });
+
+  it("picking a diagram type in the selector starts the diagram with that type's starter text", async () => {
+    await addDiagram("blank.mmd", "");
+    useDiagramStore.setState({ activeTab: "blank.mmd" });
+    app = renderApp();
+    await waitFor(() => expect(q(".diagram-selector")).not.toBe(null));
+    fireEvent.click(
+      qa(".diagram-selector-type").find((b) => b.textContent.includes("Class")),
+    );
+    await waitFor(() => expect(readDiagram("blank.mmd").type).toBe("Class"));
+    expect(readDiagram("blank.mmd").source).toBe(
+      "classDiagram\n    class NewClass\n",
+    );
+    await waitFor(() => expect(q(".diagram-selector")).toBe(null));
+    expect(q(".graph-node-class")).not.toBe(null);
+  });
+
+  it("the selector stays while typed text doesn't parse, with the error above it, and picking replaces the text", async () => {
+    await addDiagram("typing.mmd", "");
+    useDiagramStore.setState({ activeTab: "typing.mmd" });
+    app = renderApp();
+    await waitFor(() => expect(q(".diagram-selector")).not.toBe(null));
+    await commitSource("typing.mmd", "flow");
+    await waitFor(() => expect(q(".editor-error-banner")).not.toBe(null));
+    expect(q(".diagram-selector")).not.toBe(null);
+    expect(q(".read-only-badge")).toBe(null);
+    fireEvent.click(
+      qa(".diagram-selector-type").find((b) =>
+        b.textContent.includes("Flowchart"),
+      ),
+    );
+    await waitFor(() =>
+      expect(readDiagram("typing.mmd").type).toBe("Flowchart"),
+    );
+    expect(readDiagram("typing.mmd").source).toBe(
+      "flowchart TD\n    Start([Start])\n",
     );
   });
 

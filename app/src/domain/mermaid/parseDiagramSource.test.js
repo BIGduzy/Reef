@@ -219,3 +219,20 @@ describe("subgraphs and line breaks", () => {
     expect(graphModel.subgraphs[0].label).toBe("One\nbox");
   });
 });
+
+describe("a diagram without text", () => {
+  it("parses without a diagram type or graph model, and without asking Mermaid", async () => {
+    const mermaid = {
+      mermaidAPI: {
+        getDiagramFromText: async () => {
+          throw new Error("No diagram type detected");
+        },
+      },
+    };
+    expect(await parseDiagramSource("  \n", mermaid)).toEqual({
+      type: null,
+      graphModel: null,
+      error: null,
+    });
+  });
+});

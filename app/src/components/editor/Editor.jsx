@@ -5,6 +5,7 @@ import { Loading } from "../ui/Loading";
 import { IncomingChanges } from "../review/IncomingChanges";
 import { ReviewBar } from "../review/ReviewBar";
 import { ViewportSync } from "../renderer/viewportSync";
+import { DiagramSelector } from "./DiagramSelector";
 import { FallbackStrategy } from "./FallbackStrategy";
 import { FlowchartClassStrategy } from "./FlowchartClassStrategy";
 
@@ -58,7 +59,8 @@ function DiagramErrorBoundary({ diagram, children }) {
 }
 
 /**
- * Diagram with its editor, or the spinner or error while it has no matched set
+ * Diagram with its editor, the spinner or error while it has no matched set, or the choice of
+ * diagram type while nothing has parsed yet
  *
  * @param {Object} props
  * @param {Object} props.diagram Diagram to show
@@ -68,6 +70,15 @@ function DiagramErrorBoundary({ diagram, children }) {
 function DiagramView({ diagram, tabName }) {
   if (diagram.status === "loading") return <Loading />;
   if (diagram.status === "failed") return <ErrorBanner />;
+  // Nothing has parsed yet, so there is no diagram to draw. Text typed in the source panel that
+  // doesn't parse shows its error above the choice.
+  if (!diagram.type && !diagram.source.trim())
+    return (
+      <>
+        <ErrorBanner />
+        <DiagramSelector tabName={tabName} />
+      </>
+    );
   // A diagram type with no registered strategy isn't supported and resolves to the read-only
   // fallback, so every diagram still opens.
   const Strategy = editorRegistry[diagram.type] ?? FallbackStrategy;

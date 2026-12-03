@@ -11,7 +11,7 @@ import { projectFiles } from "./projectFiles";
 const CONFLICT = 409;
 
 /**
- * Creates an untitled flowchart next to the active diagram, as a new file and a new tab
+ * Creates an untitled, empty diagram next to the active diagram, as a new file and a new tab
  *
  * The file is created first, so there is never a tab without a file. A name that is taken on disk
  * is skipped for the next untitled name. The new tab becomes the active one and its name opens for

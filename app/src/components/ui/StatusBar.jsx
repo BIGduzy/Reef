@@ -5,18 +5,17 @@ import {
 } from "../../stores/diagramStore";
 import { applyAllSources } from "../../pipeline/applySource";
 import { changeDiagramType } from "../../pipeline/changeDiagramType";
+import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
 import { SyncStatus } from "./SyncStatus";
 
-// Diagram types a user can switch to. The disabled ones can't be picked yet.
-const DIAGRAM_TYPE_OPTIONS = [
-  { value: "Class", label: "Class" },
-  { value: "Flowchart", label: "Flowchart" },
-  { value: "Sequence", label: "Sequence" },
-  { value: "State diagram", label: "State diagram", disabled: true },
-  { value: "Swimlane", label: "Swimlane", disabled: true },
-];
+// Diagram types a user can switch to, by name. The ones without starter text can't be picked yet.
+const DIAGRAM_TYPE_OPTIONS = DIAGRAM_TYPES.map(({ type, starter }) => ({
+  value: type,
+  label: type,
+  disabled: !starter,
+})).toSorted((a, b) => a.label.localeCompare(b.label));
 
 // Layout engines a user can switch to. The disabled ones aren't supported.
 const LAYOUT_OPTIONS = [
@@ -27,7 +26,7 @@ const LAYOUT_OPTIONS = [
 /**
  * Bar at the bottom of the app with details of the active diagram
  *
- * Shows whether the diagram is synced with disk, the layout engine, the diagram type and the
+ * Shows whether the diagram is synced with disk, the layout engine, the diagram type (if it has one) and the
  * diagram name. Changing the layout engine lays out every diagram again.
  *
  * @returns {JSX.Element}
@@ -57,12 +56,17 @@ export function StatusBar() {
           applyAllSources();
         }}
       />
-      <span className="statusbar-sep">·</span>
-      <Dropdown
-        value={diagram.type}
-        options={DIAGRAM_TYPE_OPTIONS}
-        onChange={(type) => changeDiagramType(activeTab, type)}
-      />
+      {/* A diagram without a diagram type picks one in the diagram selector. */}
+      {diagram.type && (
+        <>
+          <span className="statusbar-sep">·</span>
+          <Dropdown
+            value={diagram.type}
+            options={DIAGRAM_TYPE_OPTIONS}
+            onChange={(type) => changeDiagramType(activeTab, type)}
+          />
+        </>
+      )}
       <span className="statusbar-sep">·</span>
       <span>{stripExt(activeTab)}</span>
     </footer>

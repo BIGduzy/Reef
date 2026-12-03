@@ -57,13 +57,8 @@ function unparsedDiagram(fields) {
 
 // Source of a new diagram. It has one Start node, since new nodes are added by dragging a
 // connection out of an existing node.
-export const NEW_DIAGRAM_SOURCE = "flowchart TD\n    Start([Start])\n";
-
-// Text a new diagram of each diagram type that can be edited starts with.
-export const STARTER_SOURCES = {
-  Flowchart: NEW_DIAGRAM_SOURCE,
-  Class: "classDiagram\n    class NewClass\n",
-};
+// A new diagram starts without text, and its diagram type is picked after.
+export const NEW_DIAGRAM_SOURCE = "";
 
 /**
  * Whether a diagram's file holds the diagram's latest text

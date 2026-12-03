@@ -2289,3 +2289,49 @@ body,
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* Choice of diagram type for a diagram that has nothing parsed yet
+   (DiagramSelector): a large picture of each diagram type Reef can edit. */
+.diagram-selector {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.diagram-selector-type {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 32px 20px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 100ms ease-out,
+    color 100ms ease-out,
+    transform 100ms ease-out;
+}
+
+.diagram-selector-type:hover,
+.diagram-selector-type:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+  transform: translateY(-2px);
+}
+
+.diagram-selector-name {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}

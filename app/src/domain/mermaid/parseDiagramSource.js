@@ -198,13 +198,16 @@ function cleanErrorMessage(message) {
  * Parses Mermaid source text into its diagram type and graph model
  *
  * Only flowcharts and class diagrams get a graph model, other diagram types are still validated.
- * Source that fails to parse gets an error and no diagram type or graph model.
+ * Source that fails to parse gets an error and no diagram type or graph model. Source without text
+ * parses as a diagram without a diagram type.
  *
  * @param {string} source Mermaid source text
  * @param {Object} mermaid Loaded Mermaid instance
  * @returns {Promise<{type: string|null, graphModel: Object|null, error: string|null}>}
  */
 export async function parseDiagramSource(source, mermaid) {
+  // A diagram without text has no diagram type yet.
+  if (!source.trim()) return { type: null, graphModel: null, error: null };
   let diagram;
   try {
     // Mermaid's internal API is undocumented and can change between versions, but
