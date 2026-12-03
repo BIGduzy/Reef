@@ -459,8 +459,9 @@ export function layoutEngineFor(type, preferredEngine) {
     ```jsx
 // src/components/editor/Editor.jsx: routing only
 const editorRegistry = {
-  Flowchart: FlowchartClassStrategy,
-  Class: FlowchartClassStrategy,
+  Flowchart: GraphStrategy,
+  Class: GraphStrategy,
+  Mindmap: GraphStrategy,
 }
 
 const EditorImpl = diagram.positioned
@@ -520,14 +521,14 @@ flowchart TD
     App --> ErrorBanner
     App --> Editor
     App --> StatusBar
-    Editor -->|"diagram, tabName"| FlowchartClassStrategy
+    Editor -->|"diagram, tabName"| GraphStrategy
     Editor -->|"diagram, tabName"| FallbackStrategy
     Editor -->|"diagram"| MermaidFallback
-    FlowchartClassStrategy -->|"graph, positioned"| Renderer
-    FlowchartClassStrategy -->|"node"| NodeInspector
-    FlowchartClassStrategy -->|"edge"| EdgeInspector
-    FlowchartClassStrategy -->|"classes"| Legend
-    class App,AppBar,TabBar,SourcePanel,ErrorBanner,Editor,StatusBar,FlowchartClassStrategy,FallbackStrategy,MermaidFallback,Renderer,NodeInspector,EdgeInspector,Legend component
+    GraphStrategy -->|"graph, positioned"| Renderer
+    GraphStrategy -->|"node"| NodeInspector
+    GraphStrategy -->|"edge"| EdgeInspector
+    GraphStrategy -->|"classes"| Legend
+    class App,AppBar,TabBar,SourcePanel,ErrorBanner,Editor,StatusBar,GraphStrategy,FallbackStrategy,MermaidFallback,Renderer,NodeInspector,EdgeInspector,Legend component
 ```
 
   ** Example: `stores.md` **

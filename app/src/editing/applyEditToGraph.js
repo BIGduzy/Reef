@@ -10,6 +10,7 @@ import {
   renameClass,
   renameInterface,
 } from "./classEdits";
+import { applyMindmapEdit } from "./mindmapEdits";
 
 /**
  * Node id that isn't taken yet, such as Node4
@@ -126,6 +127,8 @@ function moveNode(graph, { node, parent, before }) {
 export function applyEditToGraph(graph, command) {
   const classEdited = applyClassEdit(graph, command);
   if (classEdited) return classEdited;
+  const mindmapEdited = applyMindmapEdit(graph, command);
+  if (mindmapEdited) return mindmapEdited;
   switch (command.kind) {
     case "takeChange":
       return takeChange(graph, command.incoming, command.change);

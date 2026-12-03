@@ -10,6 +10,13 @@ const GLYPHS = {
       <rect x="16" y="30" width="16" height="5" rx="1" />
     </>
   ),
+  Mindmap: (
+    <>
+      <ellipse cx="24" cy="18" rx="8" ry="5" />
+      <path d="M32 16c4-6 6-8 10-8M32 20c4 6 6 8 10 8M16 16c-4-6-6-8-10-8M16 20c-4 6-6 8-10 8" />
+      <path d="M40 8h6M40 28h6M2 8h6M2 28h6" />
+    </>
+  ),
   Class: (
     <>
       <rect x="4" y="4" width="16" height="22" rx="1" />

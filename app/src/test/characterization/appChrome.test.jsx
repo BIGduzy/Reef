@@ -263,7 +263,7 @@ describe("tabs", () => {
       qa(".diagram-selector-type").map(
         (b) => b.querySelector(".diagram-selector-name").textContent,
       ),
-    ).toEqual(["Flowchart", "Class"]);
+    ).toEqual(["Flowchart", "Class", "Mindmap"]);
 
     commitInput(q(".tab-rename-input"), "");
     fireEvent.click(q(".tab-new"));
@@ -393,6 +393,7 @@ describe("status bar and app bar", () => {
     expect(options).toEqual([
       ["Class", false],
       ["Flowchart", false],
+      ["Mindmap", false],
       ["Sequence", false],
       ["State diagram", true],
       ["Swimlane", true],

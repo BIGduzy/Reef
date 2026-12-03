@@ -224,9 +224,13 @@ export function useKeyboardEditing(options) {
           if (target) latest.current.setConnecting({ source: open.id, target });
           return;
         }
-        case "addNext":
-          if (canAddNodeFrom(graph, open.id)) addNext(open.id);
+        case "addNext": {
+          // With Shift, a diagram type with nodes next to each other adds one next to the node.
+          const sibling = key.shift && editing.rules.sibling?.(graph, open.id);
+          if (sibling) addNext(sibling.source, null, { index: sibling.index });
+          else if (canAddNodeFrom(graph, open.id)) addNext(open.id);
           return;
+        }
         case "pick": {
           // What a number picks depends on the diagram type.
           const edge =

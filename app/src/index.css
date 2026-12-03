@@ -6,6 +6,9 @@
   --surface: #f4f6f7;
   --surface-raised: #ffffff;
   --note-fill: #fff8dc;
+  --mindmap-fill: #e9edf0;
+  --mindmap-root: #d5dbe0;
+  --mindmap-line: #b4bec5;
   --note-stroke: #e3d08f;
   --line: #d8dee1;
   --accent: #2f6fed;
@@ -29,6 +32,9 @@
     --surface: #1b2126;
     --surface-raised: #20272c;
     --note-fill: #262e34;
+    --mindmap-fill: #2b343a;
+    --mindmap-root: #4a555c;
+    --mindmap-line: #4f5a61;
     --note-stroke: #3c474e;
     --line: #2d363c;
     --accent: #6d9bff;
@@ -2334,4 +2340,145 @@ body,
   color: var(--ink);
   font-size: 15px;
   font-weight: 600;
+}
+
+/* Nodes of a mindmap (GraphNode.jsx). Ideas are filled shapes without a
+   border, in their branch's color, or a neutral fill while their branch has
+   no color. A cloud, a bang and a hexagon are an SVG outline behind the
+   label. */
+.graph-node-mindmap {
+  position: relative;
+  flex-direction: column;
+  border: none;
+  border-radius: 6px;
+  background: var(--node-fill, var(--mindmap-fill));
+  box-shadow: none;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.graph-node-mindmap-square {
+  border-radius: 2px;
+}
+
+.graph-node-mindmap-rounded {
+  border-radius: 999px;
+}
+
+.graph-node-mindmap-circle {
+  border-radius: 50%;
+}
+
+.graph-node-mindmap-outlined {
+  background: transparent;
+}
+
+.mindmap-shape {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mindmap-shape > * {
+  fill: var(--node-fill, var(--mindmap-fill));
+  stroke: none;
+}
+
+.mindmap-label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mindmap-label-line {
+  line-height: 20px;
+  white-space: pre;
+}
+
+.mindmap-icon-glyph {
+  height: 18px;
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.mindmap-icon {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  font-size: 11px;
+  line-height: 18px;
+  opacity: 0.85;
+}
+
+/* The central idea of a mindmap stands out. */
+.graph-node-mindmap.graph-node-core {
+  /* A root without a color of its own is neutral, not the accent other
+     diagrams give their core nodes. */
+  --node-fill: var(--mindmap-root);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* A mindmap's branches are lines from idea to idea, in their branch's color
+   (set on the line) or a neutral one. */
+.react-flow__edge-branch .react-flow__edge-path.relation-edge {
+  stroke: var(--mindmap-line);
+}
+
+/* Mindmap inspector: the shapes, the icon field and delete. */
+.mindmap-inspector-shapes {
+  display: flex;
+  gap: 2px;
+}
+
+.mindmap-inspector-shapes button {
+  display: flex;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.mindmap-inspector-shapes button:hover {
+  background: var(--surface);
+}
+
+.mindmap-inspector-shapes button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mindmap-inspector-shapes svg > * {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+}
+
+.mindmap-inspector-icon {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.mindmap-inspector-icon input {
+  width: 96px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.inspector-delete:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }

@@ -18,4 +18,6 @@ export const RELATIONS = {
   lollipop: { marker: "circle" }, //        ()--
   // Line between a note and the class it is for.
   noteLink: { dashed: true },
+  // Mindmap relation, from an idea to each idea below it.
+  branch: {},
 };

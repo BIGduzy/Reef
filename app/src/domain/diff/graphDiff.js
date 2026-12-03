@@ -65,7 +65,7 @@ function ownStyle(node, classDefs) {
  * @param {Map<string, Object>} baseClasses Classes before the change by name
  * @param {Map<string, Object>} incomingClasses Classes after the change by name
  * @returns {{label: boolean, type: boolean, style: boolean, parent: boolean, members: boolean,
- * attachedTo: boolean}}
+ * attachedTo: boolean, icon: boolean}}
  */
 function nodeParts(a, b, baseClasses, incomingClasses) {
   const members = (n) =>
@@ -80,6 +80,7 @@ function nodeParts(a, b, baseClasses, incomingClasses) {
     parent: (a.parent ?? null) !== (b.parent ?? null),
     members: members(a) !== members(b),
     attachedTo: (a.attachedTo ?? null) !== (b.attachedTo ?? null),
+    icon: (a.icon ?? null) !== (b.icon ?? null),
   };
 }
 
@@ -251,6 +252,7 @@ export function diffGraphs(base, incoming) {
     graph: {
       ...(incoming.direction && { direction: incoming.direction }),
       ...(incoming.title && { title: incoming.title }),
+      ...(incoming.layoutStyle && { layoutStyle: incoming.layoutStyle }),
       nodes: nodes.items.map((node) =>
         partsById.get(node.id)?.members
           ? withMemberDiff(node, nodes.before.get(node.id))

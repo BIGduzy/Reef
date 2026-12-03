@@ -1,4 +1,5 @@
 import { isTiedToClass } from "../../domain/classDiagram";
+import { isMindmapNode } from "../../domain/mindmap";
 import { nodeBehaviorFor } from "../../domain/flowchart/nodeBehavior";
 
 /**
@@ -15,6 +16,8 @@ import { nodeBehaviorFor } from "../../domain/flowchart/nodeBehavior";
 export function canTakeEdge(graph, nodeId, direction) {
   const node = graph.nodes.find((n) => n.id === nodeId);
   if (isTiedToClass(node)) return false;
+  // A node of a mindmap hangs from one branch, so it only takes new branches below it.
+  if (isMindmapNode(node)) return direction === "outgoing";
   const { maxOutgoing, maxIncoming } = nodeBehaviorFor(node?.role);
   const limit = direction === "outgoing" ? maxOutgoing : maxIncoming;
   const edgeEnd = direction === "outgoing" ? "source" : "target";

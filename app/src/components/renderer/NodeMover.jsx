@@ -1,22 +1,46 @@
 import { useReactFlow, useStore, ViewportPortal } from "@xyflow/react";
 import { useEffect, useRef } from "react";
-import { dropLanding } from "../../domain/geometry/navigation";
+import { dropLanding, innermostBoxAt } from "../../domain/geometry/navigation";
 import { DRAG_THRESHOLD } from "../../editing/gestures/createRelation";
 
+// Room around a target's box in the shown layout that still keeps it the target.
+const STICKY_MARGIN = 10;
+
 /**
- * Moves a flowchart node by dragging it with Shift held
+ * Box grown on every side
+ *
+ * @param {{id: string, x: number, y: number, width: number, height: number}} box Box to grow
+ * @param {number} margin Room to add on every side
+ * @returns {Object}
+ */
+function grownBox(box, margin) {
+  return {
+    ...box,
+    x: box.x - margin,
+    y: box.y - margin,
+    width: box.width + 2 * margin,
+    height: box.height + 2 * margin,
+  };
+}
+
+/**
+ * Moves a node by dragging it with Shift held
  *
  * When the drag starts, every place the node can move to is laid out. While dragging, the node
- * follows the pointer. The subgraph under the pointer decides where the node goes, and among the
- * layouts that put it there, the diagram shows the one in which the node lands nearest. Dropping applies that move, and Escape cancels. A plain drag still draws a relation. Goes
- * inside the view's React Flow.
+ * follows the pointer. The box under the pointer decides where the node goes, a subgraph, or what
+ * the diagram type drops onto, such as an idea of a mindmap, which is marked and stays the target
+ * while the pointer follows it where the shown layout puts it. Among the layouts that put the node
+ * there, the diagram shows the one in which it lands nearest, and where nothing can take the node
+ * it stays where it is. Dropping applies that move, and Escape cancels. A plain drag still draws a relation. Goes inside the view's React
+ * Flow.
  *
  * @param {Object} props
  * @param {Object} [props.editing] Editor features (if any), nothing moves without layoutMoves
  * @param {Object} props.graph Graph model as it is
  * @param {Object} props.positioned Positional model of the graph as it is
  * @param {(preview: Object|null) => void} props.onPreview Called with what the diagram shows while
- * dragging, as { nodeId, graph, positioned, float, landing }, and with null when the drag ends
+ * dragging, as { nodeId, graph, positioned, float, landing, target }, and with null when the drag
+ * ends
  * @returns {null}
  */
 export function NodeMover({ editing, graph, positioned, onPreview }) {
@@ -49,13 +73,27 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         x: float.x + drag.size.width / 2,
         y: float.y + drag.size.height / 2,
       };
-      drag.index = dropLanding(
+      // A node dropped onto stays the target while the pointer is where it was or where the shown
+      // layout has it, so a layout that moves it doesn't take it away from under the pointer.
+      const shown = drag.target
+        ? drag.layouts[drag.index]?.positioned.nodes.find(
+            (n) => n.id === drag.target,
+          )
+        : null;
+      const boxes = shown
+        ? [...drag.boxes, grownBox(shown, STICKY_MARGIN)]
+        : drag.boxes;
+      const index = dropLanding(
         drag.layouts,
         drag.id,
         point,
         center,
-        drag.boxes,
+        boxes,
+        drag.placeOf,
       );
+      // Where nothing can take the node, it stays where it is.
+      drag.index = index === -1 ? 0 : index;
+      drag.target = drag.placeOf ? innermostBoxAt(boxes, point) : null;
       const layout = drag.layouts[drag.index];
       latest.current.onPreview({
         nodeId: drag.id,
@@ -63,6 +101,8 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         positioned: layout.positioned,
         float,
         landing: layout.positioned.nodes.find((n) => n.id === drag.id),
+        // A node the drop goes onto is marked, so the drag shows what it lands under.
+        target: drag.target,
       });
     };
 
@@ -113,13 +153,17 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         x: event.clientX,
         y: event.clientY,
       });
+      // Boxes as they are now, which decide what the pointer is in. They are the subgraphs, or what
+      // the diagram type drops onto, such as the ideas of a mindmap.
+      const targets = features.rules?.dropTargets?.(model, layout, id);
       drag = {
         id,
         start: { x: event.clientX, y: event.clientY },
         grab: { x: point.x - box.x, y: point.y - box.y },
         size: { width: box.width, height: box.height },
-        // Subgraph boxes as they are now, which decide what the pointer is in.
-        boxes: layout.subgraphs ?? [],
+        boxes: targets?.boxes ?? layout.subgraphs ?? [],
+        placeOf: targets?.placeOf ?? null,
+        target: null,
         hasStarted: false,
         layouts: null,
         index: 0,

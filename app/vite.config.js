@@ -30,5 +30,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.js"],
+    // A test of the whole app waits for parses and layouts, each wait up to the four seconds
+    // src/test/setup.js allows, so a test gets room for several of them.
+    testTimeout: 20000,
   },
 });

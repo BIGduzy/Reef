@@ -3,6 +3,12 @@ import {
   INTERFACE_NODE_TYPE,
   NOTE_NODE_TYPE,
 } from "../classDiagram";
+import {
+  isMindmapNode,
+  MINDMAP_NODE_TYPES,
+  shownLength,
+  shownLines,
+} from "../mindmap";
 import { NODE_TYPES } from "../flowchart/nodeTypes";
 import { sampleRoute } from "./routePath";
 
@@ -35,6 +41,40 @@ export const CLASS_BOX = {
   sidePadding: 12,
   charWidth: 7.5,
 };
+
+// Room around the text of each node type of a mindmap, across and down. An icon adds a line above
+// the text.
+const MINDMAP_PADDING = {
+  [MINDMAP_NODE_TYPES.Plain]: [28, 18],
+  [MINDMAP_NODE_TYPES.Square]: [28, 20],
+  [MINDMAP_NODE_TYPES.Rounded]: [28, 20],
+  [MINDMAP_NODE_TYPES.Circle]: [24, 24],
+  [MINDMAP_NODE_TYPES.Cloud]: [56, 40],
+  [MINDMAP_NODE_TYPES.Bang]: [64, 48],
+  [MINDMAP_NODE_TYPES.Hexagon]: [48, 20],
+};
+const MINDMAP_ICON_HEIGHT = 18;
+
+/**
+ * Size of a node of a mindmap, from its wrapped label and the room its shape needs around it
+ *
+ * A circle is as wide as it is high.
+ *
+ * @param {Object} node Node of a mindmap
+ * @returns {{width: number, height: number}}
+ */
+function mindmapSize(node) {
+  const lines = shownLines(node.label || " ");
+  const [padX, padY] = MINDMAP_PADDING[node.type];
+  const width = Math.max(...lines.map(shownLength), 1) * CHAR_WIDTH + padX;
+  const height =
+    lines.length * NODE_LINE_HEIGHT +
+    padY +
+    (node.icon ? MINDMAP_ICON_HEIGHT : 0);
+  if (node.type !== MINDMAP_NODE_TYPES.Circle) return { width, height };
+  const side = Math.max(width, height);
+  return { width: side, height: side };
+}
 
 // A note has its text, with room for the folded corner.
 const NOTE = { minWidth: 120, padding: 24 };
@@ -102,6 +142,7 @@ function classSize(node) {
 
 function nodeSize(node) {
   if (node.type === CLASS_NODE_TYPE) return classSize(node);
+  if (isMindmapNode(node)) return mindmapSize(node);
   // A lollipop interface is only its name, next to the circle at the end of its relation.
   if (node.type === INTERFACE_NODE_TYPE)
     return { width: node.label.length * CHAR_WIDTH + 16, height: 24 };
@@ -256,9 +297,12 @@ export function drawnRoutes(graphModel, positionedModel) {
       const edge = edgeById.get(route.id);
       const source = edge && outlineById.get(edge.source);
       const target = edge && outlineById.get(edge.target);
-      // A route whose relation or nodes the graph doesn't have is drawn as laid out.
+      // A route whose relation or nodes the graph doesn't have is drawn as laid out, and so is a
+      // straight branch of a mindmap, which runs from the middle of an idea under its box.
+      const isUnderBoxes =
+        edge?.relation === "branch" && positionedModel.edgeCurve === "linear";
       const points =
-        source?.box && target?.box
+        source?.box && target?.box && !isUnderBoxes
           ? routeToOutlines(route.points, source, target)
           : route.points;
       const labelPos =

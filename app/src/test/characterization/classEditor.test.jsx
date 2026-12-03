@@ -7,6 +7,7 @@ import {
   renderEditor,
   settle,
   waitForStartup,
+  doubleClick,
 } from "../harness";
 
 const TAB = "classes-edit.mmd";
@@ -57,8 +58,7 @@ function doubleClickPart(id, part) {
     },
   );
   const box = nodeEl(id).querySelector(".graph-node");
-  fireEvent.click(box, { clientY: tops[part] + 10 });
-  fireEvent.click(box, { clientY: tops[part] + 10 });
+  doubleClick(box, { clientY: tops[part] + 10 });
 }
 
 /**

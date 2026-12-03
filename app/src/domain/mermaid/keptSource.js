@@ -2,6 +2,7 @@
 export const HEADERS = {
   Flowchart: /^\s*(flowchart|graph)\b/,
   Class: /^\s*classDiagram(-v2)?\b/,
+  Mindmap: /^\s*mindmap\b/,
 };
 
 // Words that start a statement which doesn't declare a node itself.
@@ -105,7 +106,15 @@ export function keptSource(source, header = HEADERS.Flowchart) {
   const lines = source.split("\n");
   if (lines.at(-1) === "") lines.pop();
   const kept = { before: [], header: null, comments: [], after: [] };
-  const headerAt = lines.findIndex((line) => header.test(line));
+  // The header comes after the front matter, whose lines can start with the same word, such as a
+  // mindmap's configuration.
+  const frontMatterEnd =
+    lines[0]?.trim() === "---"
+      ? lines.findIndex((line, i) => i > 0 && line.trim() === "---")
+      : -1;
+  const headerAt = lines.findIndex(
+    (line, i) => i > frontMatterEnd && header.test(line),
+  );
   if (headerAt === -1) return kept;
   kept.before = lines.slice(0, headerAt);
   kept.header = lines[headerAt].trim();
@@ -128,6 +137,23 @@ export function keptSource(source, header = HEADERS.Flowchart) {
 }
 
 /**
+ * Lines above a diagram's header with their front matter replaced, or with front matter added at
+ * the start when they have none
+ *
+ * @param {string[]} before Lines above the header
+ * @param {string[]} frontMatter Lines of the front matter, without the lines of dashes around it
+ * @returns {string[]}
+ */
+function withFrontMatter(before, frontMatter) {
+  const end =
+    before[0]?.trim() === "---"
+      ? before.findIndex((line, i) => i > 0 && line.trim() === "---")
+      : -1;
+  const rest = end === -1 ? before : before.slice(end + 1);
+  return ["---", ...frontMatter, "---", ...rest];
+}
+
+/**
  * Source text from sections of written lines, with what the previous text had that the graph
  * model doesn't hold
  *
@@ -141,13 +167,16 @@ export function keptSource(source, header = HEADERS.Flowchart) {
  * @param {string} [options.previousSource] Text the diagram had before (if any)
  * @param {RegExp} options.header Start of the diagram's header line
  * @param {string} options.defaultHeader Header to write when the previous text has none
+ * @param {string[]} [options.frontMatter] Lines of the front matter to write in place of the
+ * previous text's front matter (if any), without the lines of dashes around it
  * @returns {string}
  */
 export function writeWithKept(
   sections,
-  { previousSource = "", header, defaultHeader },
+  { previousSource = "", header, defaultHeader, frontMatter },
 ) {
   const kept = keptSource(previousSource, header);
+  if (frontMatter) kept.before = withFrontMatter(kept.before, frontMatter);
   const commentsByKey = new Map();
   for (const { lines, key } of kept.comments) {
     commentsByKey.set(key, [...(commentsByKey.get(key) ?? []), ...lines]);

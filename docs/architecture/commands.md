@@ -6,11 +6,14 @@ Which edit commands exist, what triggers them, which rule applies?
 | --- | --- | --- |
 | `setNodeType` | NodeInspector: Process, Decision, Terminator | `canSetNodeType`: the node's relations must fit the role the type gives it, so a node with relations in and out can't become a Terminator; types that don't fit are disabled |
 | `setNodeClass` | NodeInspector: class swatch | The node's own class again clears it |
-| `deleteNode` | NodeInspector: delete, or Delete | Also deletes its relations, and leaves the notes of a deleted class free; the node before it in the flow is selected, or the node after it, or nothing |
+| `deleteNode` | NodeInspector: delete, or Delete | Also deletes its relations, leaves the notes of a deleted class free, and in a mindmap deletes everything below the idea (never the central idea); the node before it in the flow is selected, or the node after it, or nothing |
 | `setNodeLabel` | Double-click node, type, Enter, click away or select something else | A class takes the name as its id when it is a plain id no other node has, and its relations and notes follow; otherwise only its label changes. A generic type typed with the name (`List<T>` or `List~T~`) becomes the class's generic type |
 | `setClassMembers` | Double-click a class's attributes or methods, one member per line, Ctrl+Enter or Cmd+Enter, click away or select something else | Lines are trimmed; empty lines are dropped |
 | `setClassAnnotations` | ClassInspector: a stereotype, or 1 to 5 | The class's stereotype again, or None, removes it |
 | `addNote` | ClassInspector: add note | Adds a note named `noteN` for the class, tied to it by a note link; its text is edited right away |
+| `setNodeClass` in a mindmap | MindmapInspector: a swatch, or C and Shift+C | Gives the selected idea a color of the palette, and every idea below it that has the color it had, written as each one's class after `:::`; ideas with a color of their own keep it; the palette is CSS in the front matter's `themeCSS`, with the color's text color when it reads well on the fill, else a readable one. The idea's color again removes it |
+| `setNodeIcon` | MindmapInspector: icon field, Enter or click away | Trimmed; empty removes the icon |
+| `moveBranch` | Shift+drag an idea of a mindmap | Moves the idea with everything below it under another idea at a place among its children (`branchMoves`, `dropLanding`); refused under itself; the central idea doesn't move |
 | `setEdgeMultiplicity` | ClassRelationInspector: the field of either end, Enter or click away | Trimmed; empty removes it |
 | `flipEdge` | ClassRelationInspector: swap the ends | The multiplicities swap with the ends |
 | `moveNode` | Shift+drag a node | Moves the node into another subgraph or to the top (as the last node there), or before another node in its own subgraph; the layout follows the order nodes are written in. The drag offers only moves that change something (`nodeMoves`) |
@@ -21,7 +24,7 @@ Which edit commands exist, what triggers them, which rule applies?
 | `deleteEdge` | EdgeInspector: delete, or Delete | The node the relation started at is selected; deleting a note link leaves the note free |
 | `setEdgeLabel` | Double-click label or "+ Label", type, Enter, click away or select something else | Trimmed; empty text removes the label |
 | `addClass` | Legend: New swatch (opens its style menu), New label (opens its name) | Named `ClassN`; light blue fill |
-| `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened |
+| `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened. In a mindmap, every idea with the color takes the new one |
 | `renameClass` | Legend: double-click class name | Empty or unchanged does nothing; nodes using it follow |
 | `deleteClass` | Legend: × | Nodes using it lose the class |
 | `takeChange` | Review: ✓ on a change, or on a class in the legend | Copies one node, relation, subgraph or class from the changed file (a removed class leaves its nodes without it), with the nodes, subgraph and class it needs; a new node brings its relations to the nodes the diagram has; a removed node goes with its relations. A relation of a new or removed node has no ✓ of its own (`isOwnChange`) |

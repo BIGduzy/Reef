@@ -3,10 +3,10 @@
 import { useDiagramStore } from "../stores/diagramStore";
 import { useConfigStore } from "../stores/configStore";
 import { ReactFlowProvider, useStoreApi } from "@xyflow/react";
-import { expect } from "vitest";
-import { act, render, waitFor } from "@testing-library/react";
+import { expect, vi } from "vitest";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import App from "../components/App";
-import { FlowchartClassStrategy } from "../components/editor/FlowchartClassStrategy";
+import { GraphStrategy } from "../components/editor/GraphStrategy";
 import { nextClassName } from "../editing/applyEditToGraph";
 import { applySource } from "../pipeline/applySource";
 import { startDiskSync } from "../pipeline/diskSync";
@@ -29,6 +29,29 @@ export { drawnSizes, drawnRoutes } from "../domain/geometry/drawnGeometry";
 export { sampleRoute } from "../domain/geometry/routePath";
 export { MermaidView } from "../components/renderer/MermaidView";
 export { ConnectionPreview } from "../components/renderer/ConnectionPreview";
+
+/**
+ * Clicks an element twice as a double-click
+ *
+ * The clock stands still between the two clicks, so a slow render after the first one can't push
+ * the second past the time a double-click allows.
+ *
+ * @param {Element|(() => Element)} element Element to click, or a function that finds it for each
+ * click when the first click can replace it
+ * @param {Object} [init] Event fields of both clicks (if any), such as where they land
+ * @returns {void}
+ */
+export function doubleClick(element, init) {
+  const now = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(now);
+  const target = () => (typeof element === "function" ? element() : element);
+  try {
+    fireEvent.click(target(), init);
+    fireEvent.click(target(), init);
+  } finally {
+    clock.mockRestore();
+  }
+}
 
 /**
  * Lets effects, promises and real timers run for a while
@@ -246,7 +269,7 @@ export async function renderEditor(tab) {
   }
   function Tab() {
     const diagram = useDiagramStore((state) => state.diagrams[tab]);
-    return <FlowchartClassStrategy diagram={diagram} tabName={tab} />;
+    return <GraphStrategy diagram={diagram} tabName={tab} />;
   }
   const view = render(
     <ReactFlowProvider>

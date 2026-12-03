@@ -22,7 +22,7 @@ export const KEYMAP = [
     action: "addNext",
     on: "node",
     description:
-      "Add a node after the selected node, a step or a class, and rename it",
+      "Add a node after the selected node, a step, a class or an idea, and rename it. In a mindmap, Shift+N adds the idea next to it",
   },
   {
     keys: ["r", "R"],

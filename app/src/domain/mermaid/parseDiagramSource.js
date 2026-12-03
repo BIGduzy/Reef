@@ -2,11 +2,13 @@ import { flowchartNodeRole } from "../flowchart/nodeTypes";
 import { nodeTypeOfShape } from "./mermaidShapes";
 import { frontMatterTitle } from "./entities";
 import { extractClassModel } from "./parseClassDiagram";
+import { extractMindmapModel } from "./parseMindmap";
 
 // Diagram type of each Mermaid diagram id.
 const TYPE_LABELS = {
   "flowchart-v2": "Flowchart",
   classDiagram: "Class",
+  mindmap: "Mindmap",
   sequence: "Sequence",
   pie: "Pie",
 };
@@ -172,6 +174,7 @@ function extractFlowchartModel(db) {
 const graphExtractors = {
   "flowchart-v2": extractFlowchartModel,
   classDiagram: extractClassModel,
+  mindmap: extractMindmapModel,
 };
 
 /**
@@ -197,7 +200,7 @@ function cleanErrorMessage(message) {
 /**
  * Parses Mermaid source text into its diagram type and graph model
  *
- * Only flowcharts and class diagrams get a graph model, other diagram types are still validated.
+ * Only flowcharts, class diagrams and mindmaps get a graph model, other diagram types are still validated.
  * Source that fails to parse gets an error and no diagram type or graph model. Source without text
  * parses as a diagram without a diagram type.
  *

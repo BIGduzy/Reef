@@ -1,18 +1,20 @@
 import { parseDiagramSource } from "./parseDiagramSource";
 import { serializeClassDiagram } from "./serializeClassDiagram";
 import { serializeFlowchart } from "./serializeFlowchart";
+import { serializeMindmap } from "./serializeMindmap";
 
 export { loadMermaid } from "./mermaidRuntime";
 
 const SERIALIZERS = {
   Flowchart: serializeFlowchart,
   Class: serializeClassDiagram,
+  Mindmap: serializeMindmap,
 };
 
 /**
  * Parses Mermaid source text
  *
- * Validates the source and reads its diagram type and, for flowcharts and class diagrams, its
+ * Validates the source and reads its diagram type and, for flowcharts, class diagrams and mindmaps, its
  * graph model.
  *
  * @param {string} source Mermaid source text

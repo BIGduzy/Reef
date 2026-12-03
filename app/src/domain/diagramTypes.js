@@ -12,6 +12,11 @@ export const DIAGRAM_TYPES = [
     isEditable: true,
   },
   {
+    type: "Mindmap",
+    starter: "mindmap\n  root((Central idea))\n",
+    isEditable: true,
+  },
+  {
     type: "Sequence",
     starter: "sequenceDiagram\n    Alice->>Bob: Hello\n",
     isEditable: false,

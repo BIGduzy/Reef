@@ -6,6 +6,7 @@ import {
 import { applyAllSources } from "../../pipeline/applySource";
 import { changeDiagramType } from "../../pipeline/changeDiagramType";
 import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
+import { layoutEnginesFor } from "../../domain/layout";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
 import { SyncStatus } from "./SyncStatus";
@@ -41,6 +42,12 @@ export function StatusBar() {
     return <footer className="statusbar"></footer>;
   }
 
+  const engines = layoutEnginesFor(diagram.type);
+  const ownLayout =
+    engines && !(layoutEngine in engines)
+      ? `${Object.keys(engines)[0].replace(/^./, (c) => c.toUpperCase())} layout`
+      : null;
+
   return (
     <footer className="statusbar">
       <SyncStatus
@@ -48,14 +55,19 @@ export function StatusBar() {
         isUnderReview={!!diagram.review}
       />
       <span className="statusbar-sep">·</span>
-      <Dropdown
-        value={layoutEngine}
-        options={LAYOUT_OPTIONS}
-        onChange={(engine) => {
-          setLayoutEngine(engine);
-          applyAllSources();
-        }}
-      />
+      {/* A diagram type with a layout of its own, such as a mindmap's tree, has nothing to pick. */}
+      {ownLayout ? (
+        <span>{ownLayout}</span>
+      ) : (
+        <Dropdown
+          value={layoutEngine}
+          options={LAYOUT_OPTIONS}
+          onChange={(engine) => {
+            setLayoutEngine(engine);
+            applyAllSources();
+          }}
+        />
+      )}
       {/* A diagram without a diagram type picks one in the diagram selector. */}
       {diagram.type && (
         <>

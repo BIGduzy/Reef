@@ -14,6 +14,7 @@ import {
   renderEditor,
   settle,
   waitForStartup,
+  doubleClick,
 } from "../harness";
 
 const TAB = "graph.mmd";
@@ -151,8 +152,7 @@ describe("node inspector", () => {
 
 describe("renaming a node", () => {
   it("two clicks within 400 ms open the label; Enter commits", async () => {
-    fireEvent.click(nodeEl("Step").querySelector(".graph-node"));
-    fireEvent.click(nodeEl("Step").querySelector(".graph-node"));
+    doubleClick(nodeEl("Step").querySelector(".graph-node"));
     const input = q(".graph-node-label-input");
     expect(input).not.toBe(null);
     expect(document.activeElement).toBe(input);
@@ -174,8 +174,7 @@ describe("renaming a node", () => {
 
   it("selecting something else commits what was typed", async () => {
     fireEvent.click(nodeEl("Extra"));
-    fireEvent.click(nodeEl("Extra").querySelector(".graph-node"));
-    fireEvent.click(nodeEl("Extra").querySelector(".graph-node"));
+    doubleClick(nodeEl("Extra").querySelector(".graph-node"));
     await typeInto(q(".graph-node-label-input"), "Typed", null);
     fireEvent.click(q(".react-flow__pane"));
     await waitFor(() =>
@@ -380,8 +379,7 @@ describe("relation inspector and labels", () => {
       [...document.querySelectorAll(".relation-edge-label")].find(
         (l) => l.textContent === "go",
       );
-    fireEvent.click(label());
-    fireEvent.click(label());
+    doubleClick(label);
     await typeInto(
       document.querySelector(".relation-edge-label-input"),
       "  next  ",
@@ -393,8 +391,7 @@ describe("relation inspector and labels", () => {
         (l) => l.textContent === "next",
       );
     await waitFor(() => expect(next()).toBeTruthy());
-    fireEvent.click(next());
-    fireEvent.click(next());
+    doubleClick(next);
     await typeInto(document.querySelector(".relation-edge-label-input"), "   ");
     await waitFor(() => expect(edgeOf("Step", "Check")?.label).toBe(null));
     expect(
@@ -415,8 +412,7 @@ describe("relation labels, continued", () => {
       '.react-flow__edge[data-id="' + edgeOf("Step", "Check").id + '"]',
     );
     fireEvent.click(edgeEl);
-    fireEvent.click(label());
-    fireEvent.click(label());
+    doubleClick(label);
     await typeInto(
       document.querySelector(".relation-edge-label-input"),
       "later",

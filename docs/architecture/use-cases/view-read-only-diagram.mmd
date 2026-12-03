@@ -9,7 +9,7 @@ sequenceDiagram
         participant Editor
         participant FallbackStrategy
         participant MermaidView
-        participant FlowchartClassStrategy
+        participant GraphStrategy
     end
     box rgb(15,85,90)   Domain
         participant render
@@ -29,8 +29,8 @@ sequenceDiagram
         render-->>MermaidView: drawing, or error
         MermaidView-->>User: drawing that zooms, pans and fits
     else a Class diagram
-        Editor->>FlowchartClassStrategy: diagram, without edit actions
-        FlowchartClassStrategy-->>User: graph view, nothing selectable
+        Editor->>GraphStrategy: diagram, without edit actions
+        GraphStrategy-->>User: graph view, nothing selectable
     end
 %% `MermaidView` shows a spinner during its first drawing, keeps the last drawing when a later one
 %% fails, and says "Can't preview" when it never drew.

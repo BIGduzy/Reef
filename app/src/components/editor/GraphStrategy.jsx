@@ -9,6 +9,7 @@ import {
 import { ClassInspector } from "./ClassInspector";
 import { ClassRelationInspector } from "./ClassRelationInspector";
 import { EdgeInspector } from "./EdgeInspector";
+import { MindmapInspector } from "./MindmapInspector";
 import { NodeInspector } from "./NodeInspector";
 
 const inspectorsByType = {
@@ -17,10 +18,21 @@ const inspectorsByType = {
     NodeInspector: ClassInspector,
     EdgeInspector: ClassRelationInspector,
   },
+  Mindmap: { NodeInspector: MindmapInspector, EdgeInspector: NoInspector },
 };
 
 /**
- * Render strategy for flowcharts and class diagrams
+ * Inspector of something that has nothing to inspect
+ *
+ * @returns {null}
+ */
+function NoInspector() {
+  return null;
+}
+
+/**
+ * Render strategy for the diagram types drawn as a graph, which are flowcharts, class diagrams and
+ * mindmaps
  *
  * Renders a diagram's positional model and the editor features
  *
@@ -29,7 +41,7 @@ const inspectorsByType = {
  * @param {string} props.tabName Tab the diagram is open in
  * @returns {JSX.Element}
  */
-export function FlowchartClassStrategy({ diagram, tabName }) {
+export function GraphStrategy({ diagram, tabName }) {
   // Editor features for this diagram type, which apply edits and show the node and edge
   // inspectors. Diagram types without inspectors get no editor features and are shown read-only.
   const editing = useMemo(() => {

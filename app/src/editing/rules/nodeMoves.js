@@ -1,4 +1,5 @@
 import { isTiedToClass } from "../../domain/classDiagram";
+import { branchIds, isMindmapNode, mindmapTree } from "../../domain/mindmap";
 import { applyEditToGraph } from "../applyEditToGraph";
 
 /**
@@ -14,6 +15,8 @@ function placementKey(graph) {
 /**
  * Moves a drag of a node can lead to
  *
+ * A node of a mindmap moves with its branch, see branchMoves.
+ *
  * Into each other subgraph or to the top, as the last node there, and to each place among the
  * nodes next to it in its own subgraph or at the top. Moves that change nothing are left out.
  *
@@ -23,6 +26,7 @@ function placementKey(graph) {
  */
 export function nodeMoves(graph, nodeId) {
   const node = graph.nodes.find((n) => n.id === nodeId);
+  if (isMindmapNode(node)) return branchMoves(graph, nodeId);
   // A note stays outside namespaces, and its place among the nodes doesn't show.
   if (!node || isTiedToClass(node)) return [];
   const parent = node.parent ?? null;
@@ -57,13 +61,54 @@ export function nodeMoves(graph, nodeId) {
 /**
  * Places a new step after a node can go: into each subgraph, or at the top
  *
+ * A new node of a mindmap goes under its source, at each place among the source's children.
+ *
  * @param {Object} graph Graph the step is added to
  * @param {Object} step Command that adds the step
  * @returns {Object[]} The command once for each place, with the subgraph as its `parent`
  */
 export function newStepPlacements(graph, step) {
+  const source = graph.nodes.find((n) => n.id === step.source);
+  if (isMindmapNode(source))
+    return Array.from(
+      { length: mindmapTree(graph).childrenOf(step.source).length + 1 },
+      (_, index) => ({ ...step, index }),
+    );
   return [null, ...(graph.subgraphs ?? []).map((s) => s.id)].map((parent) => ({
     ...step,
     parent,
   }));
+}
+
+/**
+ * Moves a drag of a node of a mindmap can lead to
+ *
+ * The node moves with everything below it, under any node outside its branch other than its
+ * parent, at each place among that node's children. It doesn't move among its siblings, because
+ * the layout of such a swap moves the siblings it is dragged towards out from under the pointer.
+ * The root doesn't move.
+ *
+ * @param {Object} graph Graph model of the mindmap
+ * @param {string} nodeId Node that is dragged
+ * @returns {{kind: "moveBranch", node: string, parent: string, index: number}[]}
+ */
+export function branchMoves(graph, nodeId) {
+  const tree = mindmapTree(graph);
+  if (tree.root === nodeId || !tree.parentOf.has(nodeId)) return [];
+  const branch = new Set(branchIds(graph, nodeId));
+  const parent = tree.parentOf.get(nodeId);
+  return graph.nodes
+    .filter((n) => !branch.has(n.id) && n.id !== parent)
+    .flatMap((n) => {
+      const children = tree.childrenOf(n.id);
+      return Array.from(
+        { length: children.length + 1 },
+        (_, index) => index,
+      ).map((index) => ({
+        kind: "moveBranch",
+        node: nodeId,
+        parent: n.id,
+        index,
+      }));
+    });
 }

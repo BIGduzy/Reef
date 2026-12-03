@@ -6,7 +6,15 @@ import {
   INTERFACE_NODE_TYPE,
   NOTE_NODE_TYPE,
 } from "../../domain/classDiagram";
+import {
+  isFontAwesome,
+  isMindmapNode,
+  markdownParts,
+  MINDMAP_NODE_TYPES,
+  shownLines,
+} from "../../domain/mindmap";
 import { AcceptChangeButton } from "./AcceptChangeButton";
+import { MindmapShapeOutline, SVG_SHAPES } from "./MindmapShape";
 import { ClassBox, clickedPart, InPlaceField } from "./ClassBox";
 import { useDoubleClick } from "./useDoubleClick";
 
@@ -17,6 +25,14 @@ const SHAPE_CLASSES = {
   [CLASS_NODE_TYPE]: "graph-node-class",
   [NOTE_NODE_TYPE]: "graph-node-note",
   [INTERFACE_NODE_TYPE]: "graph-node-interface",
+  [MINDMAP_NODE_TYPES.Plain]: "graph-node-mindmap graph-node-mindmap-plain",
+  [MINDMAP_NODE_TYPES.Square]: "graph-node-mindmap graph-node-mindmap-square",
+  [MINDMAP_NODE_TYPES.Rounded]: "graph-node-mindmap graph-node-mindmap-rounded",
+  [MINDMAP_NODE_TYPES.Circle]: "graph-node-mindmap graph-node-mindmap-circle",
+  [MINDMAP_NODE_TYPES.Cloud]: "graph-node-mindmap graph-node-mindmap-outlined",
+  [MINDMAP_NODE_TYPES.Bang]: "graph-node-mindmap graph-node-mindmap-outlined",
+  [MINDMAP_NODE_TYPES.Hexagon]:
+    "graph-node-mindmap graph-node-mindmap-outlined",
 };
 
 /**
@@ -40,6 +56,45 @@ function nodeStyle(style) {
     "--node-border-style": style["stroke-dasharray"] ? "dashed" : undefined,
     color: style.color,
   };
+}
+
+/**
+ * Label of a node of a mindmap, wrapped the way its size was worked out, with **bold** and
+ * *italic* text, below its icon (if any)
+ *
+ * A Font Awesome icon is drawn as the icon. Any other icon, whose font Reef doesn't have, is shown
+ * by its name.
+ *
+ * @param {Object} props
+ * @param {string} props.label Label of the node
+ * @param {string|null} [props.icon] Icon of the node (if any), such as fa fa-book
+ * @returns {JSX.Element}
+ */
+function MindmapLabel({ label, icon }) {
+  return (
+    <span className="graph-node-label mindmap-label">
+      {icon && isFontAwesome(icon) && (
+        <i className={`${icon} mindmap-icon-glyph`} title={icon} />
+      )}
+      {icon && !isFontAwesome(icon) && (
+        <span className="mindmap-icon" title={icon}>
+          {icon
+            .split(" ")
+            .at(-1)
+            .replace(/^(fa|mdi)-/, "")}
+        </span>
+      )}
+      {shownLines(label).map((line, i) => (
+        <span key={i} className="mindmap-label-line">
+          {markdownParts(line).map((part, j) => {
+            if (part.bold) return <strong key={j}>{part.text}</strong>;
+            if (part.italic) return <em key={j}>{part.text}</em>;
+            return <span key={j}>{part.text}</span>;
+          })}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -73,14 +128,16 @@ function handleClassName(editing, type, activeType, isOrigin) {
  * Double-clicking the node renames it when the diagram is editable. A class is drawn as a class box,
  * where double-clicking the name renames it and double-clicking the attributes or methods edits
  * them. A note is drawn as a note, and a lollipop interface as its name only. A node that is a change in a diff can have a button that accepts
- * the change.
+ * the change. A node of a mindmap is drawn in its shape, with its icon and its label's markdown.
  *
  * @param {Object} props
  * @param {string} props.id Id of the node
  * @param {Object} props.data Label, node type, style, rename state and editor callbacks of the node
+ * @param {number} [props.width] Width of the node's box
+ * @param {number} [props.height] Height of the node's box
  * @returns {JSX.Element}
  */
-export function GraphNode({ id, data }) {
+export function GraphNode({ id, data, width, height }) {
   const inputRef = useRef(null);
   const renaming = data.renaming;
   const isEditingText = renaming || !!data.editingPart;
@@ -98,6 +155,7 @@ export function GraphNode({ id, data }) {
   // edited.
   const isClass = data.type === CLASS_NODE_TYPE;
   const isNote = data.type === NOTE_NODE_TYPE;
+  const isIdea = isMindmapNode({ type: data.type });
   const lastPart = useRef(null);
   const onDoubleClick = useDoubleClick(id, () => {
     if (!data.editing) return;
@@ -162,11 +220,25 @@ export function GraphNode({ id, data }) {
           isConnectableStart={false}
           isConnectableEnd={canConnectIncoming}
         />
+        {SVG_SHAPES.has(data.type) && width && height && (
+          <svg
+            className="mindmap-shape"
+            width={width}
+            height={height}
+            aria-hidden="true"
+          >
+            <MindmapShapeOutline
+              type={data.type}
+              width={width}
+              height={height}
+            />
+          </svg>
+        )}
         {isClass && <ClassBox data={data} fieldRef={inputRef} />}
         {!isClass && renaming && (
           <InPlaceField
             value={data.label}
-            multiline={isNote}
+            multiline={isNote || (isIdea && data.label.includes("\n"))}
             className={
               isNote ? "graph-node-note-field" : "graph-node-label-input"
             }
@@ -175,7 +247,10 @@ export function GraphNode({ id, data }) {
             fieldRef={inputRef}
           />
         )}
-        {!isClass && !renaming && (
+        {isIdea && !renaming && (
+          <MindmapLabel label={data.label} icon={data.icon} />
+        )}
+        {!isClass && !isIdea && !renaming && (
           <span className="graph-node-label">{data.label}</span>
         )}
         <Handle

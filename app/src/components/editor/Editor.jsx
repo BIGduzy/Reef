@@ -7,11 +7,12 @@ import { ReviewBar } from "../review/ReviewBar";
 import { ViewportSync } from "../renderer/viewportSync";
 import { DiagramSelector } from "./DiagramSelector";
 import { FallbackStrategy } from "./FallbackStrategy";
-import { FlowchartClassStrategy } from "./FlowchartClassStrategy";
+import { GraphStrategy } from "./GraphStrategy";
 
 const editorRegistry = {
-  Flowchart: FlowchartClassStrategy,
-  Class: FlowchartClassStrategy,
+  Flowchart: GraphStrategy,
+  Class: GraphStrategy,
+  Mindmap: GraphStrategy,
 };
 
 /**

@@ -7,6 +7,32 @@ import { useDoubleClick } from "./useDoubleClick";
 import { useReconnectDrag } from "./useReconnectDrag";
 
 /**
+ * Style of a mindmap branch, thick near the root and thinner further out, in its section's color
+ * (if any)
+ *
+ * A selected or changed branch keeps the color that shows it.
+ *
+ * @param {Object} data Data of the edge
+ * @returns {Object|undefined}
+ */
+function branchStyle(data) {
+  if (data.relation !== "branch") return undefined;
+  const width = BRANCH_WIDTHS[data.depth] ?? BRANCH_WIDTHS.deeper;
+  const isMarked = data.selected || data.mark;
+  return {
+    strokeWidth: width,
+    strokeLinecap: "round",
+    ...(data.stroke && !isMarked && { stroke: data.stroke }),
+  };
+}
+
+// Width of a mindmap branch by the depth of the idea it leads to.
+const BRANCH_WIDTHS = { 1: 9, 2: 5, 3: 3.5, deeper: 2.5 };
+
+// Relations that have no label.
+const UNLABELED_RELATIONS = new Set(["noteLink", "branch"]);
+
+/**
  * Class name of a relation's line for a relation style
  *
  * @param {Object} style Relation style
@@ -145,8 +171,8 @@ function relationEdge({ marker, dashed, thick }) {
   return function RelationEdge({ id, source, target, data }) {
     const inputRef = useRef(null);
     const editingLabel = data.labelEditing;
-    // A note's link to its class has no label.
-    const takesLabel = data.editing && data.relation !== "noteLink";
+    // A note's link to its class and a mindmap's branch have no label.
+    const takesLabel = data.editing && !UNLABELED_RELATIONS.has(data.relation);
     const className = [baseClassName, data.selected && "relation-edge-selected"]
       .filter(Boolean)
       .join(" ");
@@ -217,6 +243,7 @@ function relationEdge({ marker, dashed, thick }) {
           className={className}
           markerEnd={markerEnd}
           markerStart={markerStart}
+          style={branchStyle(data)}
           interactionWidth={data.editing ? 0 : undefined}
         />
         {data.editing && (

@@ -36,6 +36,7 @@ import { RelationPicker } from "./RelationPicker";
 import { MoveLanding, NodeMover } from "./NodeMover";
 import { KeyboardShortcuts } from "../ui/KeyboardShortcuts";
 import { Button } from "../ui/Button";
+import { applyEditToGraph } from "../../editing/applyEditToGraph";
 import { newNodeCommand } from "../../editing/diagramEditing";
 import { useReconnectRelation } from "./useReconnectRelation";
 import { CameraFollower, useSharedCamera } from "./viewportSync";
@@ -372,6 +373,7 @@ function toFlow(
         methods: n.methods,
         memberDiff: n.memberDiff,
         hidesEmptyMembers: n.hidesEmptyMembers,
+        icon: n.icon ?? null,
         editingPart: editingPartOf(rename.current, n.id),
         startEditMembers: (part) =>
           rename.send({
@@ -420,6 +422,8 @@ function toFlow(
         label: e.label,
         relation: e.relation,
         sourceRelation: e.sourceRelation ?? null,
+        stroke: e.stroke ?? null,
+        depth: e.depth ?? null,
         sourceMultiplicity: e.sourceMultiplicity ?? null,
         targetMultiplicity: e.targetMultiplicity ?? null,
         labelPos: route.labelPos,
@@ -485,20 +489,41 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const camera = useSharedCamera();
   // React Flow instance of this view, which Space fits to the diagram.
   const flowInstance = useRef(null);
-  // Gestures for renaming a label, moving the end of a relation and dragging out a new relation.
-  const rename = useInlineRename(editing?.apply);
   // Graph the edits and their rules work on.
   const editedGraph = useMemo(
     () => withoutRemoved(graph, changes),
     [graph, changes],
   );
+  // An edit can give the selected node another id, such as renaming a class or a plain idea of a
+  // mindmap, which is named by its text. The selection follows the node to its new id.
+  const applyAndFollow = useCallback(
+    (command) => {
+      editing.apply(command);
+      if (open?.kind !== "node") return;
+      const after = applyEditToGraph(editedGraph, command);
+      if (after.nodes.some((n) => n.id === open.id)) return;
+      const at = editedGraph.nodes.findIndex((n) => n.id === open.id);
+      if (after.nodes.length === editedGraph.nodes.length && after.nodes[at])
+        setOpen({ kind: "node", id: after.nodes[at].id });
+    },
+    [editing, open, editedGraph],
+  );
+  const following = useMemo(
+    () => editing && { ...editing, apply: applyAndFollow },
+    [editing, applyAndFollow],
+  );
+  // Gestures for renaming a label, moving the end of a relation and dragging out a new relation.
+  const rename = useInlineRename(following?.apply);
   const reconnect = useReconnectRelation(editedGraph, editing?.apply);
   // A new step, from the keyboard or dropped on empty canvas, is selected and renamed right away.
   // A new step dropped on the canvas goes into the subgraph under the drop point, or at the top
   // outside every subgraph. Without a drop point, it goes into its source's subgraph.
   const addNext = useCallback(
-    async (source, dropPoint = null) => {
-      let command = newNodeCommand(editing.rules, editedGraph, source);
+    async (source, dropPoint = null, extra = {}) => {
+      let command = {
+        ...newNodeCommand(editing.rules, editedGraph, source),
+        ...extra,
+      };
       const { id } = command;
       if (dropPoint && editing.layoutNewSteps) {
         const placements = await editing.layoutNewSteps(editedGraph, command);
@@ -548,7 +573,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
   );
   const { model: shownModel, entering } = useLayoutTransition(drawnModel);
   useKeyboardEditing({
-    editing,
+    editing: following,
     graph: editedGraph,
     drawn: shownModel,
     open,
@@ -628,17 +653,20 @@ export function GraphView({ graph, positioned, editing, changes }) {
         n.id === connecting.target ? withClass(n, mark) : n,
       );
     }
-    // The moved node follows the pointer, above the rest.
+    // The moved node follows the pointer, above the rest. The node it would go under (if any) is
+    // marked like the target of a new relation.
     if (movePreview) {
-      marked = marked.map((n) =>
-        n.id === movePreview.nodeId
-          ? {
-              ...withClass(n, "graph-node-wrapper-moving"),
-              position: movePreview.float,
-              zIndex: 1000,
-            }
-          : n,
-      );
+      marked = marked.map((n) => {
+        if (n.id === movePreview.nodeId)
+          return {
+            ...withClass(n, "graph-node-wrapper-moving"),
+            position: movePreview.float,
+            zIndex: 1000,
+          };
+        if (n.id === movePreview.target)
+          return withClass(n, "graph-node-wrapper-connect-target");
+        return n;
+      });
     }
     return marked;
   }, [nodes, picking, connecting, movePreview]);
@@ -796,7 +824,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
           isVisible={!!openNode}
           node={openNode}
           graph={editedGraph}
-          apply={editing.apply}
+          apply={following.apply}
           onEditNode={(id) => {
             setOpen({ kind: "node", id });
             rename.send({ type: "open", target: { kind: "node", id } });
@@ -807,7 +835,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
             !!openNode && canSetNodeType(editedGraph, openNode.id, type)
           }
           onSetType={(type) =>
-            editing.apply({ kind: "setNodeType", node: open.id, type })
+            following.apply({ kind: "setNodeType", node: open.id, type })
           }
           onSetClass={(className) =>
             editing.apply({ kind: "setNodeClass", node: open.id, className })
@@ -828,7 +856,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
           edge={openEdge}
           graph={editedGraph}
           isVisible={!!openEdge}
-          apply={editing.apply}
+          apply={following.apply}
           onSetRelation={(relation) =>
             editing.apply({ kind: "setEdgeRelation", edge: open.id, relation })
           }

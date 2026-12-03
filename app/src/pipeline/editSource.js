@@ -5,7 +5,7 @@
 // out, and stops with a layout error when the graph can't be laid out.
 // layOutGraph returns source, type, graph and positioned, and stops with a layout error.
 import { loadMermaid, parse as parseMermaid } from "../domain/mermaid";
-import { layoutEnginesFor } from "../domain/layout";
+import { layoutEngineFor, layoutEnginesFor } from "../domain/layout";
 import { drawnSizes } from "../domain/geometry/drawnGeometry";
 import { stop } from "./runPipeline";
 
@@ -51,7 +51,7 @@ function findLayoutEngine(ctx) {
     });
   if (!ctx.graph)
     return stop(layoutError(ctx, `This text isn't a ${ctx.type} diagram`));
-  const engine = engines[ctx.preferredEngine];
+  const engine = layoutEngineFor(ctx.type, ctx.preferredEngine);
   if (!engine)
     return stop(
       layoutError(

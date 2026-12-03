@@ -15,9 +15,9 @@ flowchart TD
         App --> StatusBar
         Editor -->|"loading"| Loading
         Editor -->|"failed"| ErrorBanner
-        Editor -->|"diagram, tabName"| FlowchartClassStrategy
+        Editor -->|"diagram, tabName"| GraphStrategy
         Editor -->|"diagram"| FallbackStrategy
-        FlowchartClassStrategy -->|"graph, positioned, editing"| Renderer
+        GraphStrategy -->|"graph, positioned, editing"| Renderer
         Renderer --> ErrorBanner
         Renderer -->|"graph, positioned, editing"| GraphView
         GraphView -->|"node, actions"| NodeInspector
@@ -25,11 +25,11 @@ flowchart TD
         GraphView -->|"classes, onEdit"| Legend
         FallbackStrategy -->|"source"| MermaidView
     end
-    class App,AppBar,Breadcrumb,DiagramBrowser,TabBar,SourcePanel,Editor,StatusBar,FlowchartClassStrategy,FallbackStrategy,Loading,Renderer,ErrorBanner,GraphView,NodeInspector,EdgeInspector,Legend,MermaidView component
+    class App,AppBar,Breadcrumb,DiagramBrowser,TabBar,SourcePanel,Editor,StatusBar,GraphStrategy,FallbackStrategy,Loading,Renderer,ErrorBanner,GraphView,NodeInspector,EdgeInspector,Legend,MermaidView component
 %% `Editor` routes on the diagram's `status`, then on its type:
 %% - `loading` (its first run hasn't finished): `Loading`, the spinner.
 %% - `failed` (every run so far failed to parse or lay out): only `ErrorBanner`.
-%% - `ready`, and the type is in `editorRegistry`: its strategy (`FlowchartClassStrategy`).
+%% - `ready`, and the type is in `editorRegistry`: its strategy (`GraphStrategy`).
 %% - `ready`, any other type: `FallbackStrategy`, the one read-only fallback for diagrams Reef doesn't
 %%   support, with the Read-only badge. It also renders `ErrorBanner`. Inside `GraphView`, React Flow
 %% draws `GraphNode` and the relation edges; `MermaidView` draws Mermaid's SVG in a `ZoomPane`.

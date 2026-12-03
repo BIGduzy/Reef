@@ -1,5 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+// Icons of mindmap ideas, written as Font Awesome classes such as fa fa-book. The shims read
+// the names of earlier Font Awesome versions, which Mermaid's examples use.
+import "@fortawesome/fontawesome-free/css/all.min.css";
+import "@fortawesome/fontawesome-free/css/v4-shims.min.css";
 import "./index.css";
 import App from "./components/App";
 import { startDiskSync } from "./pipeline/diskSync";

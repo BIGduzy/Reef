@@ -139,6 +139,17 @@ export function nearestLanding(layouts, nodeId, point) {
 }
 
 /**
+ * Subgraph a node is in (if any)
+ *
+ * @param {Object} graph Graph model
+ * @param {string} id Node
+ * @returns {string|null}
+ */
+function subgraphOf(graph, id) {
+  return graph.nodes.find((n) => n.id === id)?.parent ?? null;
+}
+
+/**
  * Innermost box that holds a point, such as the subgraph the pointer is in
  *
  * A box inside another is smaller than it, so the smallest box holding the point is the innermost.
@@ -162,33 +173,37 @@ export function innermostBoxAt(boxes, point) {
 }
 
 /**
- * Layout to drop a node in: among the layouts that put it in the subgraph under the pointer, the
- * one in which it lands nearest to the pointer
+ * Layout to drop a node in, among the layouts that put it in the box under the pointer the one in
+ * which it lands nearest to the pointer
  *
- * The subgraph is the innermost box under the pointer in the diagram as it was when the drag
- * started, so the boxes don't move under the pointer while it drags. Outside every box, the node
- * goes to the top.
+ * The box is the innermost one under the pointer in the diagram as it was when the drag started,
+ * so the boxes don't move under the pointer while it drags. Outside every box, the node goes to
+ * the top. Boxes are subgraphs by default, a node is in a subgraph when it is its parent. A diagram
+ * type can drop onto other boxes, such as the ideas of a mindmap, with what a node is in. When no
+ * layout puts the node in the box under the pointer, or outside every box when there it can't be,
+ * there is nothing to drop it in.
  *
  * @param {{graph: Object, positioned: Object}[]} layouts Layouts to choose from
  * @param {string} nodeId Node that is dropped
  * @param {{x: number, y: number}} pointer Pointer, in diagram coordinates
  * @param {{x: number, y: number}} center Center of the dropped node, in diagram coordinates
- * @param {Object[]} boxes Subgraph boxes of the diagram as it was when the drag started
+ * @param {Object[]} boxes Boxes of the diagram as it was when the drag started
+ * @param {(graph: Object, id: string) => string|null} [placeOf] Box a node is in, in a graph, its
+ * subgraph by default
  * @returns {number} Index of the layout, or -1 when there is none
  */
-export function dropLanding(layouts, nodeId, pointer, center, boxes) {
+export function dropLanding(
+  layouts,
+  nodeId,
+  pointer,
+  center,
+  boxes,
+  placeOf = subgraphOf,
+) {
   const parent = innermostBoxAt(boxes, pointer);
-  const inParent = layouts
+  const candidates = layouts
     .map((layout, index) => ({ layout, index }))
-    .filter(
-      ({ layout }) =>
-        (layout.graph.nodes.find((n) => n.id === nodeId)?.parent ?? null) ===
-        parent,
-    );
-  const candidates =
-    inParent.length > 0
-      ? inParent
-      : layouts.map((layout, index) => ({ layout, index }));
+    .filter(({ layout }) => placeOf(layout.graph, nodeId) === parent);
   const nearest = nearestLanding(
     candidates.map(({ layout }) => layout),
     nodeId,

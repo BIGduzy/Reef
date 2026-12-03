@@ -6,6 +6,15 @@ import {
   nextClassId,
 } from "../domain/classDiagram";
 import { PICKABLE_NODE_TYPES, PICKABLE_RELATIONS } from "../domain/flowchart";
+import {
+  BRANCH,
+  branchIds,
+  MINDMAP_NODE_TYPES,
+  mindmapTree,
+  newIdeaLabel,
+  PICKABLE_MINDMAP_TYPES,
+  plainText,
+} from "../domain/mindmap";
 import { nextNodeId } from "./applyEditToGraph";
 import { canSetNodeType } from "./rules/canSetNodeType";
 
@@ -73,11 +82,64 @@ const CLASS = {
   },
 };
 
-const BY_TYPE = { Flowchart: FLOWCHART, Class: CLASS };
+/**
+ * How editing works in a mindmap
+ *
+ * New nodes are plain ideas under the selected node, or next to it with Shift. The number keys
+ * pick a node's shape. Branches have nothing to pick. A dragged branch dropped onto an idea goes
+ * under that idea.
+ */
+const MINDMAP = {
+  relation: BRANCH,
+  newNode: (nodes) => {
+    const label = newIdeaLabel(nodes);
+    return {
+      id: plainText(label),
+      fields: { label, type: MINDMAP_NODE_TYPES.Plain },
+    };
+  },
+  sibling: (graph, id) => {
+    const tree = mindmapTree(graph);
+    const parent = tree.parentOf.get(id);
+    if (parent === undefined) return null;
+    return {
+      source: parent,
+      index: tree.childrenOf(parent).indexOf(id) + 1,
+    };
+  },
+  pickForNode: (graph, id, index) => {
+    const type = PICKABLE_MINDMAP_TYPES[index];
+    return type ? { kind: "setNodeType", node: id, type } : null;
+  },
+  pickForEdge: () => null,
+  // A branch dropped onto an idea goes under it. The ideas of the branch itself don't count.
+  dropTargets: (graph, positioned, nodeId) => {
+    const branch = new Set(branchIds(graph, nodeId));
+    return {
+      boxes: positioned.nodes
+        .filter((box) => !branch.has(box.id))
+        .map((box) => ({
+          ...box,
+          x: box.x - DROP_MARGIN,
+          y: box.y - DROP_MARGIN,
+          width: box.width + 2 * DROP_MARGIN,
+          height: box.height + 2 * DROP_MARGIN,
+        })),
+      placeOf: (layoutGraph, id) =>
+        mindmapTree(layoutGraph).parentOf.get(id) ?? null,
+    };
+  },
+};
+
+// Room around an idea that still counts as dropping onto it.
+const DROP_MARGIN = 10;
+
+const BY_TYPE = { Flowchart: FLOWCHART, Class: CLASS, Mindmap: MINDMAP };
 
 /**
- * How editing works in a diagram type, with the relation new relations get, how a new node is made and
- * what the number keys pick
+ * How editing works in a diagram type, with the relation new relations get, how a new node is
+ * made, where a node next to another goes (if the diagram type has such nodes) and what the number
+ * keys pick
  *
  * @param {string} type Diagram type
  * @returns {Object|undefined} Undefined for a diagram type that can't be edited
