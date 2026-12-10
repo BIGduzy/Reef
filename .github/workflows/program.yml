@@ -25,7 +25,9 @@ jobs:
       - run: npm ci
       - run: npm run build:program
       - run: node program/checkProgram.js
+      # Uploaded even when the check fails, so the program can be tried by hand.
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: program-${{ matrix.runner }}
           path: app/out/reef-*

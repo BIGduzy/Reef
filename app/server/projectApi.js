@@ -48,7 +48,8 @@ function displayPath(dir) {
  * GET /api/changes is a stream of server-sent events, one for each diagram file changed or deleted
  * outside Reef, as `{ kind: "changed", path, source }` or `{ kind: "removed", path }`. A change to
  * text Reef already knows, such as Reef's own write, isn't sent. The directory is only watched while
- * a client listens.
+ * a client listens. The stream first sends the comment `: watching` once the watch runs, so changes
+ * made after it are sent, or `: not watching` when the directory can't be watched.
  *
  * @param {Object} options
  * @param {string} options.workingDir Absolute path of the working directory
@@ -133,20 +134,26 @@ export function projectApi({ workingDir }) {
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
     });
-    response.write(": watching\n\n");
     listeners.add(response);
     request.on("close", async () => {
       listeners.delete(response);
       if (listeners.size === 0 && stopWatching) {
         const stop = await stopWatching;
         stopWatching = null;
-        await stop();
+        await stop?.();
       }
     });
-    // A directory that can't be watched sends no changes.
-    stopWatching ??= watchDiagramFiles(workingDir, broadcast).catch(
-      () => async () => {},
-    );
+    // A directory that can't be watched sends no changes, and says so once.
+    stopWatching ??= watchDiagramFiles(workingDir, broadcast).catch((error) => {
+      console.error(
+        `Reef can't watch ${workingDir} for changes. ${error.message}`,
+      );
+      return null;
+    });
+    // The stream says it is watching only once the watch runs, so a change made after that is sent.
+    const stop = await stopWatching;
+    if (!response.destroyed)
+      response.write(stop ? ": watching\n\n" : ": not watching\n\n");
   });
 
   return router;

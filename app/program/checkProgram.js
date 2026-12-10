@@ -61,6 +61,14 @@ async function expectChange(file, change) {
     () => fail(`no change for ${file} came through`),
     10000,
   );
+  // The stream says when the watch runs. A change made before that could be missed.
+  while (!text.includes(": watching")) {
+    const { value, done } = await reader.read();
+    if (done) fail("the change stream closed");
+    text += decoder.decode(value);
+    if (text.includes(": not watching"))
+      fail("the program can't watch the folder");
+  }
   change();
   while (!text.includes(`"path":"${file}"`)) {
     const { value, done } = await reader.read();

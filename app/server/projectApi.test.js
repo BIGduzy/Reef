@@ -208,3 +208,42 @@ describe("writing diagram files", () => {
     expect(await read("a.mmd")).toBe("pie\n");
   });
 });
+
+describe("the change stream", () => {
+  beforeEach(async () => {
+    workingDir = await mkdtemp(join(tmpdir(), "reef-changes-"));
+  });
+
+  afterEach(async () => {
+    await rm(workingDir, { recursive: true, force: true });
+  });
+
+  it("says it is watching only once a change right after it comes through", async () => {
+    const app = express().use(projectApi({ workingDir }));
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const controller = new AbortController();
+    try {
+      const { port } = server.address();
+      const response = await fetch(`http://127.0.0.1:${port}/api/changes`, {
+        signal: controller.signal,
+      });
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      const readUntil = async (part) => {
+        while (!text.includes(part))
+          text += decoder.decode((await reader.read()).value);
+      };
+      await readUntil(": watching");
+      await writeProjectFile("new.mmd", "pie\n");
+      await readUntil('"path":"new.mmd"');
+      expect(text).toContain('"kind":"changed"');
+    } finally {
+      controller.abort();
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
