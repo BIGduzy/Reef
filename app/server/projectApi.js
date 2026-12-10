@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { fileURLToPath } from "node:url";
 import express from "express";
 import { readDiagramFiles } from "./readDiagramFiles.js";
 import {
@@ -20,11 +19,6 @@ import { watchDiagramFiles } from "./watchDiagramFiles.js";
  * @returns {string}
  */
 const contentHash = (text) => createHash("sha1").update(text).digest("hex");
-
-// Working directory when none is given.
-export const DEFAULT_WORKING_DIR = fileURLToPath(
-  new URL("../../docs/architecture", import.meta.url),
-);
 
 /**
  * Path of a directory as shown to the user, with the home directory written as ~

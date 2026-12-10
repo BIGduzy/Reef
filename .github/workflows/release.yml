@@ -1,0 +1,95 @@
+# Publishes a release when a pull request is merged into the release branch. The release is named
+# after the version in app/package.json, holds the reef program for each platform, the install
+# scripts and their checksums, and lists the commits since the previous release as its notes. When
+# the release branch has commits dev doesn't, such as a fix made for the release only, it is merged
+# back into dev.
+name: Release
+
+on:
+  push:
+    branches: [release]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      is-new: ${{ steps.version.outputs.is-new }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        name: Read the version
+        run: |
+          tag="v$(node -p "require('./app/package.json').version")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "::notice::$tag is released already, so nothing is published."
+            echo "is-new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "is-new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  program:
+    needs: version
+    if: needs.version.outputs.is-new == 'true'
+    uses: ./.github/workflows/program.yml
+
+  release:
+    needs: [version, program]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: program-*
+          merge-multiple: true
+          path: release-files
+      - name: Add the install scripts and checksums
+        run: |
+          cp install.sh install.ps1 release-files/
+          cd release-files
+          sha256sum reef-* > checksums.txt
+      # GitHub knows which pull request made the merge commit. The notes link to it.
+      - name: Publish the release
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          export PR_NUMBER="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty' || true)"
+          node app/program/writeReleaseNotes.js notes.md
+          gh release create "$TAG" release-files/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+      # A pull request from dev brings nothing dev doesn't have, apart from the merge commit itself. A
+      # pull request from another branch, such as a fix made for the release only, does, so then the
+      # release branch is merged back into dev. When that can't be pushed, because of a conflict or
+      # because dev is protected, a pull request is opened for it instead.
+      - name: Merge the release back into dev
+        run: |
+          if [ -z "$(git rev-list --no-merges "origin/dev..$GITHUB_SHA")" ]; then
+            echo "dev has everything in $TAG already."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B dev origin/dev
+          if git merge --no-ff --no-edit -m "Merged $TAG into dev" "$GITHUB_SHA" && git push origin dev; then
+            echo "Merged $TAG into dev."
+          else
+            git merge --abort 2> /dev/null || true
+            gh pr create --base dev --head release --title "Merge $TAG into dev" \
+              --body "Brings the changes made on the release branch for $TAG into dev. Merge it with a merge commit." \
+              || echo "::warning::Couldn't merge $TAG into dev or open a pull request for it."
+          fi

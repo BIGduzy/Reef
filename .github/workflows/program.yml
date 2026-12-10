@@ -1,0 +1,32 @@
+# Builds the reef program on each platform and checks that it starts, serves the app and watches
+# files. Used by the release check and the release.
+name: Program
+
+on:
+  workflow_call:
+
+jobs:
+  program:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      # Node from nodejs.org, which has room for a program, unlike some Linux packages of Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run build:program
+      - run: node program/checkProgram.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program-${{ matrix.runner }}
+          path: app/out/reef-*
+          if-no-files-found: error

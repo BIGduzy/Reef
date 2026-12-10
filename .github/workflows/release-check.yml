@@ -1,0 +1,53 @@
+# Checks a pull request into the release branch. The version has to be raised and the title has to
+# be that version. The code is tested and the program is built and checked on each platform, all on
+# the result of merging the pull request.
+name: Release check
+
+on:
+  pull_request:
+    branches: [release]
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: release-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the version and title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: node app/program/checkReleasePullRequest.js
+
+  # A new title doesn't change the code, so the code isn't checked again for it.
+  test:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx oxlint src server bin program
+      - run: npx depcruise src --config .dependency-cruiser.cjs
+      - run: npm test
+
+  program:
+    if: github.event.action != 'edited'
+    uses: ./.github/workflows/program.yml

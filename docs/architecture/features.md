@@ -4,6 +4,7 @@ Which single-step features exist, and which store action and rule do they use?
 
 | Feature | Component | Store action or entry | Rule |
 | --- | --- | --- | --- |
+| Start Reef | – | `reef [dir]` (`cliOptions`, `listen`, `openBrowser`) | Reads the folder given, or the current folder, and opens the editor in the default browser. Inside WSL the browser is the Windows one, through `wslview` or else Windows' start command. Listens on 127.0.0.1 only, on port 4321 or the next free one. `--port` or `PORT` fixes the port, and Reef stops when it is taken. `--no-open` only prints the address |
 | Open a diagram | Breadcrumb | `openDiagram` | Clicking a segment of the active diagram's path lists that directory's subdirectories and diagrams; closed diagrams are muted; picking one opens it in a tab (at the end when it was closed) and activates it |
 | Open a tab | TabBar | `setActiveTab` | A pending edit for the tab left is committed first (SourcePanel) |
 | Rename or move a diagram | TabBar | `startRename`, then `renameDiagram` | Double-click the tab's name to edit the diagram's path from the working directory, such as `flows/edit-source`; a new directory is created when needed; the file moves too; the old path is kept when empty, unchanged, taken or not valid (taken and not valid show why); `.mmd` added |

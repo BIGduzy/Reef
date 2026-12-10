@@ -1,0 +1,117 @@
+// Builds the reef program for the platform it runs on, a copy of Node holding Reef's server, the
+// built app and the file watcher's native part, into out/. Run after the app is built into dist.
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "rolldown";
+import { APP_ASSET_PREFIX } from "./appAssets.js";
+import { programName } from "./programName.js";
+
+const require = createRequire(import.meta.url);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const DIST = join(ROOT, "dist");
+const OUT = join(ROOT, "out");
+// Marks the place in Node where a program's code goes, the same for every Node version.
+const SEA_FUSE = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2";
+
+/**
+ * Files in a folder and the folders below it, as paths from that folder
+ *
+ * @param {string} dir Folder to list
+ * @returns {string[]}
+ */
+function filesIn(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)));
+}
+
+/**
+ * Path of the file watcher's native part for this platform
+ *
+ * @returns {string}
+ */
+function watcherBinary() {
+  const libc = process.platform === "linux" ? "-glibc" : "";
+  return require.resolve(
+    `@parcel/watcher-${process.platform}-${process.arch}${libc}/watcher.node`,
+  );
+}
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT);
+
+const script = join(OUT, "reef.cjs");
+await build({
+  input: join(ROOT, "program", "main.js"),
+  platform: "node",
+  logLevel: "warn",
+  output: { file: script, format: "cjs" },
+  plugins: [
+    {
+      name: "parcel-watcher-from-assets",
+      resolveId: (id) =>
+        id === "@parcel/watcher"
+          ? join(ROOT, "program", "parcelWatcher.cjs")
+          : null,
+    },
+  ],
+});
+
+const assets = Object.fromEntries(
+  filesIn(DIST).map((file) => [
+    `${APP_ASSET_PREFIX}${file.split(sep).join("/")}`,
+    join(DIST, file),
+  ]),
+);
+assets["watcher.node"] = watcherBinary();
+
+const blob = join(OUT, "reef.blob");
+const config = join(OUT, "sea-config.json");
+writeFileSync(
+  config,
+  JSON.stringify({
+    main: script,
+    output: blob,
+    disableExperimentalSEAWarning: true,
+    assets,
+  }),
+);
+execFileSync(process.execPath, ["--experimental-sea-config", config], {
+  stdio: "inherit",
+});
+
+// Node from a Linux distribution's package is often a small launcher around a shared library, which
+// has no room for a program.
+if (!readFileSync(process.execPath).includes(SEA_FUSE)) {
+  console.error(
+    `${process.execPath} can't hold a program. Build with Node from nodejs.org.`,
+  );
+  process.exit(1);
+}
+const program = join(OUT, programName(process.platform, process.arch));
+copyFileSync(process.execPath, program);
+chmodSync(program, 0o755);
+execFileSync(
+  process.execPath,
+  [
+    require.resolve("postject/dist/cli.js"),
+    program,
+    "NODE_SEA_BLOB",
+    blob,
+    "--sentinel-fuse",
+    SEA_FUSE,
+  ],
+  { stdio: "inherit" },
+);
+console.log(`Built ${relative(process.cwd(), program)}`);
