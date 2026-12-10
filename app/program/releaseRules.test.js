@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isNewerVersion, releaseProblems } from "./releaseRules.js";
+import {
+  isNewerVersion,
+  latestVersion,
+  releaseProblems,
+  titleVersion,
+} from "./releaseRules.js";
 
 describe("comparing versions", () => {
   it("compares each number in turn", () => {
@@ -17,35 +22,36 @@ describe("comparing versions", () => {
 });
 
 describe("pull requests into the release branch", () => {
-  const ready = {
-    version: "0.2.0",
-    releasedVersion: "0.1.0",
-    tags: ["v0.1.0"],
-    title: "0.2.0",
-    number: 12,
-  };
+  const ready = { title: "0.2.0", number: 12, tags: ["v0.1.0", "v0.1.1"] };
 
-  it("finds nothing wrong with a raised version and its title, with or without the pull request", () => {
+  it("takes the version from the title, with or without the pull request", () => {
+    expect(titleVersion("0.2.0", 12)).toBe("0.2.0");
+    expect(titleVersion("0.2.0 (#12)", 12)).toBe("0.2.0");
+    expect(titleVersion("0.2.0 (#3)", 12)).toBe(null);
+    expect(titleVersion("Release 0.2.0", 12)).toBe(null);
+  });
+
+  it("finds the latest release among the tags", () => {
+    expect(latestVersion(["v0.10.0", "v0.9.1", "other"])).toBe("0.10.0");
+    expect(latestVersion([])).toBe(null);
+  });
+
+  it("finds nothing wrong with a title that comes after the latest release", () => {
     expect(releaseProblems(ready)).toEqual([]);
     expect(releaseProblems({ ...ready, title: "0.2.0 (#12)" })).toEqual([]);
+    expect(releaseProblems({ ...ready, tags: [] })).toEqual([]);
   });
 
-  it("refuses a version that wasn't raised", () => {
-    expect(
-      releaseProblems({ ...ready, version: "0.1.0", title: "0.1.0" }),
-    ).toEqual([expect.stringContaining("doesn't come after 0.1.0")]);
-  });
-
-  it("refuses a version that is released already", () => {
-    expect(releaseProblems({ ...ready, tags: ["v0.1.0", "v0.2.0"] })).toEqual([
-      "v0.2.0 is released already. Raise the version in app/package.json.",
-    ]);
-  });
-
-  it("refuses a title that isn't the version, or names another pull request", () => {
+  it("refuses a title that isn't a version", () => {
     expect(releaseProblems({ ...ready, title: "Release" })).toEqual([
-      'The title is "Release", it has to be 0.2.0 or 0.2.0 (#12).',
+      'The title is "Release", it has to be the version to release, such as 0.2.0 or 0.2.0 (#12).',
     ]);
-    expect(releaseProblems({ ...ready, title: "0.2.0 (#3)" })).toHaveLength(1);
+  });
+
+  it("refuses a version that is released already or comes before the latest release", () => {
+    expect(releaseProblems({ ...ready, title: "0.1.1" })).toEqual([
+      "0.1.1 doesn't come after 0.1.1, the latest release.",
+    ]);
+    expect(releaseProblems({ ...ready, title: "0.1.0" })).toHaveLength(1);
   });
 });

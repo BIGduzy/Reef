@@ -6,25 +6,17 @@ Any pull request into `release` works the same way. Usually it comes from `dev`.
 
 ## Making a release
 
-1. Raise the version in `app/package.json`, on the branch you release from.
-
-   ```sh
-   cd app
-   npm version minor --no-git-tag-version   # or patch for fixes, major for breaking changes
-   ```
-
-   `--no-git-tag-version` keeps npm from making a tag. The release makes the tag itself.
-2. Open a pull request into `release`. Its title is the new version, such as `0.2.0`, or the new version with the number of the pull request, such as `0.2.0 (#12)`.
-3. Wait for the checks. They fail with a message that says what to change when
-   - the version isn't higher than the one on `release`, or is released already
-   - the title isn't the version, or names another pull request
+1. Open a pull request into `release`. Its title is the version to release, such as `0.2.0`, or that version with the number of the pull request, such as `0.2.0 (#12)`. The title is the only place the version is set. Raise the last number for fixes, the middle one for new features and the first one for breaking changes.
+2. Wait for the checks. They fail with a message that says what to change when
+   - the title isn't a version, or names another pull request
+   - the version doesn't come after the latest release
    - the tests, the lint or the layer check fail
    - the program doesn't build, start, serve the app or watch files on one of the platforms
 
    The checks run on the result of merging the pull request, so they also catch problems that only show up after the merge. Changing only the title checks the version again, not the code.
-4. Merge it with a merge commit. GitHub titles the merge commit with the version and the number of the pull request, such as `0.2.0 (#12)`.
+3. Merge it with a merge commit. GitHub titles the merge commit with the version and the number of the pull request, such as `0.2.0 (#12)`.
 
-After the merge GitHub builds and checks the program on each platform again, tags the merge commit with the version, such as `v0.2.0`, and publishes the release. Its notes list the commits between the previous release and this one, without merge commits, and link to the pull request. The first release has no earlier one, so its notes say it is the first. A merge whose version is released already publishes nothing, and so does a push that no merged pull request made, such as creating the `release` branch.
+After the merge GitHub builds and checks the program on each platform again, tags the merge commit with the version from the title, such as `v0.2.0`, and publishes the release. Its notes list the commits between the previous release and this one, without merge commits, and link to the pull request. The first release has no earlier one, so its notes say it is the first. A push that no merged pull request made, such as creating the `release` branch, publishes nothing.
 
 A merge commit keeps the commits it brings in, so the next pull request into `release` only shows what is new. The commits come in through the merge commit's second parent, so following only the first parent shows one commit per release.
 

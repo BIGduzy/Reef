@@ -28,45 +28,58 @@ export function isNewerVersion(version, than) {
 }
 
 /**
+ * Version a pull request title names, such as 0.2.0 for 0.2.0 or for 0.2.0 (#12), or null when the
+ * title isn't a version or names another pull request
+ *
+ * @param {string} title Title of the pull request
+ * @param {number} number Number of the pull request
+ * @returns {string|null}
+ */
+export function titleVersion(title, number) {
+  const match = /^(\d+\.\d+\.\d+)(?: \(#(\d+)\))?$/.exec(title.trim());
+  if (!match) return null;
+  return match[2] === undefined || Number(match[2]) === number
+    ? match[1]
+    : null;
+}
+
+/**
+ * Latest version released, from tags such as v0.2.0, or null before the first release
+ *
+ * @param {string[]} tags Tags the repository has
+ * @returns {string|null}
+ */
+export function latestVersion(tags) {
+  return tags
+    .map((tag) => tag.replace(/^v/, ""))
+    .filter((version) => versionNumbers(version))
+    .reduce(
+      (latest, version) =>
+        latest === null || isNewerVersion(version, latest) ? version : latest,
+      null,
+    );
+}
+
+/**
  * What stops a pull request into the release branch from becoming a release
  *
- * The version in app/package.json must come after the one on the release branch and must not be
- * released yet. The title must be that version, such as 0.2.0, or the version with the number of
- * the pull request, such as 0.2.0 (#12). GitHub titles the merge commit 0.2.0 (#12) either way.
+ * The title is the version, such as 0.2.0, or the version with the number of the pull request,
+ * such as 0.2.0 (#12). It must come after the latest release.
  *
  * @param {Object} pullRequest
- * @param {string} pullRequest.version Version in the pull request
- * @param {string} pullRequest.releasedVersion Version on the release branch
- * @param {string[]} pullRequest.tags Tags the repository has
  * @param {string} pullRequest.title Title of the pull request
  * @param {number} pullRequest.number Number of the pull request
+ * @param {string[]} pullRequest.tags Tags the repository has
  * @returns {string[]} Each problem as a sentence, none when the pull request can be released
  */
-export function releaseProblems({
-  version,
-  releasedVersion,
-  tags,
-  title,
-  number,
-}) {
-  const tag = `v${version}`;
-  const problems = [];
-  if (!versionNumbers(version))
-    problems.push(
-      `The version in app/package.json is ${version}, which isn't three numbers such as 1.4.2.`,
-    );
-  else if (!isNewerVersion(version, releasedVersion))
-    problems.push(
-      `The version in app/package.json is ${version}, which doesn't come after ${releasedVersion} on the release branch. Raise it in app with npm version patch --no-git-tag-version, or minor or major.`,
-    );
-  else if (tags.includes(tag))
-    problems.push(
-      `${tag} is released already. Raise the version in app/package.json.`,
-    );
-  const titles = [version, `${version} (#${number})`];
-  if (!titles.includes(title.trim()))
-    problems.push(
-      `The title is "${title}", it has to be ${version} or ${version} (#${number}).`,
-    );
-  return problems;
+export function releaseProblems({ title, number, tags }) {
+  const version = titleVersion(title, number);
+  const latest = latestVersion(tags);
+  if (!version)
+    return [
+      `The title is "${title}", it has to be the version to release, such as 0.2.0 or 0.2.0 (#${number}).`,
+    ];
+  if (latest && !isNewerVersion(version, latest))
+    return [`${version} doesn't come after ${latest}, the latest release.`];
+  return [];
 }

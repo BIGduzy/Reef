@@ -1,5 +1,5 @@
-# Checks a pull request into the release branch. The version has to be raised and the title has to
-# be that version. The code is tested and the program is built and checked on each platform, all on
+# Checks a pull request into the release branch. The title has to be a version that comes after the
+# latest release. The code is tested and the program is built and checked on each platform, all on
 # the result of merging the pull request.
 name: Release check
 
@@ -26,7 +26,6 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: node app/program/checkReleasePullRequest.js
 
   # A new title doesn't change the code, so the code isn't checked again for it.
