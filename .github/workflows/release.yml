@@ -2,7 +2,8 @@
 # after the version in app/package.json, holds the reef program for each platform, the install
 # scripts and their checksums, and lists the commits since the previous release as its notes. When
 # the release branch has commits dev doesn't, such as a fix made for the release only, it is merged
-# back into dev.
+# back into dev. A push that no merged pull request made, such as creating the release branch,
+# publishes nothing.
 name: Release
 
 on:
@@ -23,6 +24,9 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       is-new: ${{ steps.version.outputs.is-new }}
+      pull-request: ${{ steps.version.outputs.pull-request }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +36,13 @@ jobs:
         run: |
           tag="v$(node -p "require('./app/package.json').version")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+          pull_request="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq 'map(select(.merged_at != null and .base.ref == "release")) | .[0].number // empty')"
+          echo "pull-request=$pull_request" >> "$GITHUB_OUTPUT"
+          if [ -z "$pull_request" ]; then
+            echo "::notice::No merged pull request made this push, so nothing is published."
+            echo "is-new=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
             echo "::notice::$tag is released already, so nothing is published."
             echo "is-new=false" >> "$GITHUB_OUTPUT"
           else
@@ -50,6 +60,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.version.outputs.tag }}
+      PR_NUMBER: ${{ needs.version.outputs.pull-request }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,12 +75,10 @@ jobs:
           cp install.sh install.ps1 release-files/
           cd release-files
           sha256sum reef-* > checksums.txt
-      # GitHub knows which pull request made the merge commit. The notes link to it.
       - name: Publish the release
         env:
           RELEASE_SHA: ${{ github.sha }}
         run: |
-          export PR_NUMBER="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty' || true)"
           node app/program/writeReleaseNotes.js notes.md
           gh release create "$TAG" release-files/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
       # A pull request from dev brings nothing dev doesn't have, apart from the merge commit itself. A

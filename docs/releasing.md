@@ -24,7 +24,7 @@ Any pull request into `release` works the same way. Usually it comes from `dev`.
    The checks run on the result of merging the pull request, so they also catch problems that only show up after the merge. Changing only the title checks the version again, not the code.
 4. Merge it with a merge commit. GitHub titles the merge commit with the version and the number of the pull request, such as `0.2.0 (#12)`.
 
-After the merge GitHub builds and checks the program on each platform again, tags the merge commit with the version, such as `v0.2.0`, and publishes the release. Its notes list the commits between the previous release and this one, without merge commits, and link to the pull request. The first release has no earlier one, so its notes say it is the first. A merge whose version is released already publishes nothing.
+After the merge GitHub builds and checks the program on each platform again, tags the merge commit with the version, such as `v0.2.0`, and publishes the release. Its notes list the commits between the previous release and this one, without merge commits, and link to the pull request. The first release has no earlier one, so its notes say it is the first. A merge whose version is released already publishes nothing, and so does a push that no merged pull request made, such as creating the `release` branch.
 
 A merge commit keeps the commits it brings in, so the next pull request into `release` only shows what is new. The commits come in through the merge commit's second parent, so following only the first parent shows one commit per release.
 
