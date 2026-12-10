@@ -6,17 +6,22 @@ Any pull request into `release` works the same way. Usually it comes from `dev`.
 
 ## Making a release
 
-1. Open a pull request into `release`. Its title is the version to release, such as `0.2.0`, or that version with the number of the pull request, such as `0.2.0 (#12)`. The title is the only place the version is set. Raise the last number for fixes, the middle one for new features and the first one for breaking changes.
-2. Wait for the checks. They fail with a message that says what to change when
-   - the title isn't a version, or names another pull request
-   - the version doesn't come after the latest release
-   - the tests, the lint or the layer check fail
-   - the program doesn't build, start, serve the app or watch files on one of the platforms
+1. Open a pull request into `release`. Its title says which release it makes. The title is the only place the version is set.
 
-   The checks run on the result of merging the pull request, so they also catch problems that only show up after the merge. Changing only the title checks the version again, not the code.
-3. Merge it with a merge commit. GitHub titles the merge commit with the version and the number of the pull request, such as `0.2.0 (#12)`.
+   | Title | Makes, after 0.1.3 |
+   | --- | --- |
+   | `patch` | 0.1.4, for fixes |
+   | `minor` | 0.2.0, for new features |
+   | `major` | 1.0.0, for breaking changes |
+   | `patch rc`, `minor rc` or `major rc` | A release candidate of that version, such as 0.2.0-rc.1, then 0.2.0-rc.2 |
+   | A version, such as `0.2.0` | That version |
 
-After the merge GitHub builds and checks the program on each platform again, tags the merge commit with the version from the title, such as `v0.2.0`, and publishes the release. Its notes list the commits between the previous release and this one, without merge commits, and link to the pull request. The first release has no earlier one, so its notes say it is the first. A push that no merged pull request made, such as creating the `release` branch, publishes nothing.
+2. Wait for the checks. The first check renames the pull request to its version and number, such as `0.2.0 (#12)`. A title that can't be released gets a comment that says why and lists the titles that work. Rename the pull request and the checks run again. The comment goes away once the title is right.
+
+   Once the title is right, the tests, the lint and the layer check run, and the program is built and checked on each platform. The checks run on the result of merging the pull request, so they also catch problems that only show up after the merge.
+3. Merge it with a merge commit. GitHub titles the merge commit with the title of the pull request, such as `0.2.0 (#12)`.
+
+After the merge GitHub builds and checks the program on each platform again, tags the merge commit with the version from the title, such as `v0.2.0`, and publishes the release. A release candidate is published as a pre-release, which the install scripts skip unless `REEF_VERSION` names it. The notes list the commits between the previous release and this one, without merge commits, and link to the pull request. A release that isn't a candidate lists everything since the previous one that isn't, so its notes include the changes of its release candidates. The first release has no earlier one, so its notes say it is the first. A push that no merged pull request made, such as creating the `release` branch, publishes nothing.
 
 A merge commit keeps the commits it brings in, so the next pull request into `release` only shows what is new. The commits come in through the merge commit's second parent, so following only the first parent shows one commit per release.
 

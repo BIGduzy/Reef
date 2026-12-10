@@ -1,6 +1,8 @@
-# Checks a pull request into the release branch. The title has to be a version that comes after the
-# latest release. The code is tested and the program is built and checked on each platform, all on
-# the result of merging the pull request.
+# Checks a pull request into the release branch. Its title says which release it makes, such as
+# minor, and is renamed to the version, such as 0.2.0 (#12). A title that can't be released gets a
+# comment that lists the titles that can, and renaming it checks it again. Once the title is right,
+# the code is tested and the program is built and checked on each platform, all on the result of
+# merging the pull request.
 name: Release check
 
 on:
@@ -12,9 +14,16 @@ concurrency:
   group: release-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   version:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,15 +31,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check the version and title
+      - name: Read the version from the title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_PULL_REQUEST: "true"
         run: node app/program/checkReleasePullRequest.js
 
-  # A new title doesn't change the code, so the code isn't checked again for it.
   test:
-    if: github.event.action != 'edited'
+    needs: version
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -48,5 +58,5 @@ jobs:
       - run: npm test
 
   program:
-    if: github.event.action != 'edited'
+    needs: version
     uses: ./.github/workflows/program.yml

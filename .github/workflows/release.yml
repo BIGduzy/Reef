@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
       is-new: ${{ steps.pull-request.outputs.number != '' }}
       pull-request: ${{ steps.pull-request.outputs.number }}
     env:
@@ -45,8 +46,8 @@ jobs:
           fi
           echo "number=$(jq -r .number <<< "$pull_request")" >> "$GITHUB_OUTPUT"
           echo "title=$(jq -r .title <<< "$pull_request")" >> "$GITHUB_OUTPUT"
-      # The title of the pull request is the version. It is checked again, in case the pull request
-      # was merged while its check failed.
+      # The check renamed the pull request to its version, such as 0.2.0 (#12). The title is read
+      # again in case the pull request was merged while its check failed.
       - id: version
         name: Read the version from the title
         if: steps.pull-request.outputs.number != ''
@@ -67,6 +68,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.version.outputs.tag }}
       PR_NUMBER: ${{ needs.version.outputs.pull-request }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,12 +83,15 @@ jobs:
           cp install.sh install.ps1 release-files/
           cd release-files
           sha256sum reef-* > checksums.txt
+      # A release candidate is published as a pre-release, which the install scripts skip unless
+      # REEF_VERSION names it.
       - name: Publish the release
         env:
           RELEASE_SHA: ${{ github.sha }}
         run: |
           node app/program/writeReleaseNotes.js notes.md
-          gh release create "$TAG" release-files/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+          if [ "$PRERELEASE" = "true" ]; then prerelease=--prerelease; else prerelease=; fi
+          gh release create "$TAG" release-files/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md $prerelease
       # A pull request from dev brings nothing dev doesn't have, apart from the merge commit itself. A
       # pull request from another branch, such as a fix made for the release only, does, so then the
       # release branch is merged back into dev. When that can't be pushed, because of a conflict or
