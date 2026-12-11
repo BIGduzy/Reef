@@ -1,0 +1,62 @@
+# Checks a pull request into the release branch. Its title says which release it makes, such as
+# minor, and is renamed to the version, such as 0.2.0 (#12). A title that can't be released gets a
+# comment that lists the titles that can, and renaming it checks it again. Once the title is right,
+# the code is tested and the program is built and checked on each platform, all on the result of
+# merging the pull request.
+name: Release check
+
+on:
+  pull_request:
+    branches: [release]
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: release-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the version from the title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_PULL_REQUEST: "true"
+        run: node app/program/checkReleasePullRequest.js
+
+  test:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx oxlint src server bin program
+      - run: npx depcruise src --config .dependency-cruiser.cjs
+      - run: npm test
+
+  program:
+    needs: version
+    uses: ./.github/workflows/program.yml

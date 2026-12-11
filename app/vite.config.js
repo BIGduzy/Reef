@@ -1,8 +1,14 @@
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import express from "express";
 import { defineConfig } from "vite";
-import { DEFAULT_WORKING_DIR, projectApi } from "./server/projectApi.js";
+import { projectApi } from "./server/projectApi.js";
+
+// Working directory of the dev server when REEF_DIR isn't set.
+const DEFAULT_WORKING_DIR = fileURLToPath(
+  new URL("../docs/architecture", import.meta.url),
+);
 
 // Serves the diagrams in the working directory to the dev server, the same way the reef command
 // does. REEF_DIR sets the working directory.
