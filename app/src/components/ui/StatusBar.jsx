@@ -6,6 +6,7 @@ import {
 import { applyAllSources } from "../../pipeline/applySource";
 import { changeDiagramType } from "../../pipeline/changeDiagramType";
 import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
+import { REEF_VERSION } from "../../domain/reefVersion";
 import { layoutEnginesFor } from "../../domain/layout";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
@@ -28,7 +29,7 @@ const LAYOUT_OPTIONS = [
  * Bar at the bottom of the app with details of the active diagram
  *
  * Shows whether the diagram is synced with disk, the layout engine, the diagram type (if it has one) and the
- * diagram name. Changing the layout engine lays out every diagram again.
+ * diagram name, and the version of Reef at the end. Changing the layout engine lays out every diagram again.
  *
  * @returns {JSX.Element}
  */
@@ -38,8 +39,12 @@ export function StatusBar() {
   const layoutEngine = useConfigStore((state) => state.layoutEngine);
   const setLayoutEngine = useConfigStore((state) => state.setLayoutEngine);
 
+  const version = (
+    <span className="statusbar-version">Reef {REEF_VERSION}</span>
+  );
+
   if (!activeTab || !diagram) {
-    return <footer className="statusbar"></footer>;
+    return <footer className="statusbar">{version}</footer>;
   }
 
   const engines = layoutEnginesFor(diagram.type);
@@ -81,6 +86,7 @@ export function StatusBar() {
       )}
       <span className="statusbar-sep">·</span>
       <span>{stripExt(activeTab)}</span>
+      {version}
     </footer>
   );
 }

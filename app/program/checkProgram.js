@@ -48,34 +48,56 @@ async function fetchWhenUp(path) {
 /**
  * Waits for a change to a file to come through the program's change stream
  *
+ * A watcher can say it runs a moment before it sees changes, as on Windows, so the change is made
+ * again with new text each second until one comes through.
+ *
  * @param {string} file File name the change is for
- * @param {() => void} change Makes the change once the stream is open
+ * @param {(attempt: number) => void} change Makes the change, with new text for each attempt
  * @returns {Promise<void>}
  */
 async function expectChange(file, change) {
   const response = await fetch(`${BASE}/api/changes`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  const deadline = Date.now() + 10000;
   let text = "";
-  const timeout = setTimeout(
-    () => fail(`no change for ${file} came through`),
-    10000,
-  );
-  // The stream says when the watch runs. A change made before that could be missed.
-  while (!text.includes(": watching")) {
-    const { value, done } = await reader.read();
-    if (done) fail("the change stream closed");
-    text += decoder.decode(value);
-    if (text.includes(": not watching"))
-      fail("the program can't watch the folder");
+  let reading = null;
+
+  // Reads the stream until it holds the text or the time runs out, and says whether it does.
+  const readUntil = async (part, until) => {
+    while (!text.includes(part)) {
+      const left = until - Date.now();
+      if (left <= 0) return false;
+      reading ??= reader.read();
+      const result = await Promise.race([
+        reading,
+        new Promise((resolve) => setTimeout(resolve, left)),
+      ]);
+      if (!result) return false;
+      reading = null;
+      if (result.done) fail("the change stream closed");
+      text += decoder.decode(result.value);
+      if (text.includes(": not watching"))
+        fail("the program can't watch the folder");
+    }
+    return true;
+  };
+
+  if (!(await readUntil(": watching", deadline)))
+    fail("the change stream never said it was watching");
+  for (let attempt = 1; ; attempt++) {
+    if (Date.now() >= deadline) fail(`no change for ${file} came through`);
+    change(attempt);
+    const isThrough = await readUntil(
+      `"path":"${file}"`,
+      Math.min(deadline, Date.now() + 1000),
+    );
+    if (isThrough) {
+      if (attempt > 1)
+        console.log(`The change came through on write ${attempt}.`);
+      break;
+    }
   }
-  change();
-  while (!text.includes(`"path":"${file}"`)) {
-    const { value, done } = await reader.read();
-    if (done) fail("the change stream closed");
-    text += decoder.decode(value);
-  }
-  clearTimeout(timeout);
   await reader.cancel();
 }
 
@@ -97,8 +119,8 @@ try {
   const project = await (await fetchWhenUp("/api/project")).json();
   if (!project.files.some((f) => f.path === "one.mmd"))
     fail("the diagram in the folder wasn't read");
-  await expectChange("two.mmd", () =>
-    writeFileSync(join(folder, "two.mmd"), 'pie\n    "a" : 1\n'),
+  await expectChange("two.mmd", (attempt) =>
+    writeFileSync(join(folder, "two.mmd"), `pie\n    "a" : ${attempt}\n`),
   );
   console.log("Program check passed");
 } finally {

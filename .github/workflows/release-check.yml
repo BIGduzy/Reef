@@ -24,6 +24,8 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Read the version from the title
+      - id: version
+        name: Read the version from the title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -60,3 +63,5 @@ jobs:
   program:
     needs: version
     uses: ./.github/workflows/program.yml
+    with:
+      version: ${{ needs.version.outputs.version }}

@@ -50,15 +50,13 @@ export function isNewerVersion(version, than) {
 }
 
 /**
- * Versions released, from tags such as v0.2.0 and v0.3.0-rc.1
+ * Versions released, from tags such as 0.2.0 and 0.3.0-rc.1
  *
  * @param {string[]} tags Tags the repository has
  * @returns {string[]}
  */
 function releasedVersions(tags) {
-  return tags
-    .map((tag) => tag.replace(/^v/, ""))
-    .filter((version) => versionParts(version));
+  return tags.filter((tag) => versionParts(tag));
 }
 
 /**
@@ -120,22 +118,15 @@ export function releaseTitles(tags) {
  * Version a pull request into the release branch makes, from its title
  *
  * The title is a release kind, such as minor or minor rc, or a version, such as 0.2.0 or
- * 0.2.0-rc.1. It may end with the number of the pull request, such as 0.2.0 (#12). A version must
- * come after the latest release and must not be released already.
+ * 0.2.0-rc.1. A version must come after the latest release and must not be released already.
  *
  * @param {Object} pullRequest
  * @param {string} pullRequest.title Title of the pull request
- * @param {number} pullRequest.number Number of the pull request
  * @param {string[]} pullRequest.tags Tags the repository has
  * @returns {{version: string}|{problem: string}}
  */
-export function releaseVersion({ title, number, tags }) {
-  const match = /^(.*?)(?:\s*\(#(\d+)\))?$/.exec(title.trim());
-  const name = match[1].trim().toLowerCase();
-  if (match[2] !== undefined && Number(match[2]) !== number)
-    return {
-      problem: `The title names pull request #${match[2]}, but this is #${number}.`,
-    };
+export function releaseVersion({ title, tags }) {
+  const name = title.trim().toLowerCase();
   const kind = /^(major|minor|patch)( rc)?$/.exec(name);
   if (kind) return { version: nextVersion(kind[1], Boolean(kind[2]), tags) };
   if (!versionParts(name))

@@ -4,6 +4,11 @@ name: Program
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: Version the program shows, such as 0.2.0
+        type: string
+        required: true
 
 jobs:
   program:
@@ -24,6 +29,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run build:program
+        env:
+          REEF_VERSION: ${{ inputs.version }}
       - run: node program/checkProgram.js
       # Uploaded even when the check fails, so the program can be tried by hand.
       - uses: actions/upload-artifact@v4

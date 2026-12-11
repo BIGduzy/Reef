@@ -1551,6 +1551,11 @@ body,
   opacity: 0.6;
 }
 
+.statusbar-version {
+  margin-left: auto;
+  opacity: 0.6;
+}
+
 .statusbar-dot {
   width: 7px;
   height: 7px;

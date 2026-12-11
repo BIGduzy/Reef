@@ -27,6 +27,10 @@ function reefProject() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), reefProject()],
+  // The version of the release being built, which the app shows.
+  define: process.env.REEF_VERSION
+    ? { __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION) }
+    : {},
   server: {
     host: "0.0.0.0",
     port: 5173,
