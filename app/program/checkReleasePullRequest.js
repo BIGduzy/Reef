@@ -1,10 +1,11 @@
 // Finds the version a pull request into the release branch makes, on GitHub. Reads the pull
 // request's title from PR_TITLE and its number from PR_NUMBER, and fails when the title can't be
-// released. The version, its tag and whether it is a release candidate go to the step's outputs.
+// released. The version and whether it is a release candidate go to the step's outputs.
 //
 // With UPDATE_PULL_REQUEST set, the pull request is updated too. A title that can be released is
-// renamed to the version and the pull request, such as 0.2.0 (#12), and any comment about the title
-// is removed. Otherwise a comment tells which titles work, and is kept up to date on later checks.
+// renamed to the version, such as 0.2.0, and any comment about the title is removed. Otherwise a
+// comment tells which titles work, and is kept up to date on later checks. The number of the pull
+// request isn't put in the title, because GitHub adds it to the title of the merge commit itself.
 import { appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
@@ -22,7 +23,7 @@ const isUpdating = Boolean(process.env.UPDATE_PULL_REQUEST);
 const run = (command, ...args) =>
   execFileSync(command, args, { encoding: "utf8" }).trim();
 const tags = run("git", "tag", "--list").split("\n").filter(Boolean);
-const result = releaseVersion({ title, number, tags });
+const result = releaseVersion({ title, tags });
 
 if (isUpdating) {
   const comments = `repos/${repository}/issues/${number}/comments`;
@@ -56,7 +57,7 @@ if (isUpdating) {
         "DELETE",
         `repos/${repository}/issues/comments/${commentId}`,
       );
-    const releaseTitle = `${result.version} (#${number})`;
+    const releaseTitle = result.version;
     if (title !== releaseTitle)
       run(
         "gh",
@@ -79,6 +80,6 @@ const { version } = result;
 if (process.env.GITHUB_OUTPUT)
   appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `version=${version}\ntag=v${version}\nprerelease=${isCandidate(version)}\n`,
+    `version=${version}\nprerelease=${isCandidate(version)}\n`,
   );
-console.log(`Ready to release v${version}.`);
+console.log(`Ready to release ${version}.`);

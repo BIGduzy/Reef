@@ -22,7 +22,7 @@ irm https://github.com/BIGduzy/Reef/releases/latest/download/install.ps1 | iex
 
 This puts `reef.exe` in `%LOCALAPPDATA%\Programs\reef` and adds that folder to your `PATH`. Open a new terminal afterwards.
 
-Both scripts check the download against the checksums of the release. Set `REEF_VERSION` to a release such as `v0.1.0` to install that one instead of the latest, or `REEF_INSTALL_DIR` to install somewhere else.
+Both scripts check the download against the checksums of the release. Set `REEF_VERSION` to a release such as `0.1.0` to install that one instead of the latest, or `REEF_INSTALL_DIR` to install somewhere else.
 
 You can also download the program for your system from the [releases page](https://github.com/BIGduzy/Reef/releases) and put it anywhere on your `PATH`.
 
@@ -41,6 +41,7 @@ Reef reads the diagrams in that folder and the folders below it, and opens the e
 | --- | --- |
 | `--port <number>` | Listens on this port only. Without it Reef uses port 4321, or the next free port when that one is taken |
 | `--no-open` | Doesn't open the browser. Reef prints the address to open |
+| `-v`, `--version` | Shows the version of Reef. The app shows it in the status bar too |
 | `-h`, `--help` | Shows the options |
 
 ## Develop

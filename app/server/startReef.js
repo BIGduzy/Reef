@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import express from "express";
+import { REEF_VERSION } from "../src/domain/reefVersion.js";
 import { cliOptions, USAGE } from "./cliOptions.js";
 import { listen } from "./listen.js";
 import { openBrowser } from "./openBrowser.js";
@@ -42,6 +43,10 @@ export async function startReef({ args, serveApp }) {
     console.log(USAGE);
     return;
   }
+  if (options.version) {
+    console.log(REEF_VERSION);
+    return;
+  }
   if (!existsSync(options.dir) || !statSync(options.dir).isDirectory())
     fail(`${options.dir} isn't a folder`);
 
@@ -56,7 +61,7 @@ export async function startReef({ args, serveApp }) {
       isPortFixed: options.isPortFixed,
     });
     const url = `http://${HOST}:${port}`;
-    console.log(`Reef is reading ${options.dir}`);
+    console.log(`Reef ${REEF_VERSION} is reading ${options.dir}`);
     console.log(`Open ${url}`);
     if (options.open)
       openBrowser(url, () => console.log("Couldn't open the browser."));

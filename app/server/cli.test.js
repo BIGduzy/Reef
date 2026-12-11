@@ -13,6 +13,7 @@ describe("options of the reef command", () => {
       isPortFixed: false,
       open: true,
       help: false,
+      version: false,
     });
   });
 
@@ -35,6 +36,11 @@ describe("options of the reef command", () => {
 
   it("doesn't open the browser with --no-open", () => {
     expect(cliOptions(["--no-open"], { cwd: "/" }).open).toBe(false);
+  });
+
+  it("asks for the version with --version or -v", () => {
+    expect(cliOptions(["--version"], { cwd: "/" }).version).toBe(true);
+    expect(cliOptions(["-v"], { cwd: "/" }).version).toBe(true);
   });
 
   it("refuses an unknown option, a port that isn't a number and a second folder", () => {

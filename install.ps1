@@ -2,7 +2,7 @@
 #
 #   irm https://github.com/BIGduzy/Reef/releases/latest/download/install.ps1 | iex
 #
-# REEF_VERSION picks a release such as v0.1.0 instead of the latest one, and REEF_INSTALL_DIR the
+# REEF_VERSION picks a release such as 0.1.0 instead of the latest one, and REEF_INSTALL_DIR the
 # folder reef goes in instead of %LOCALAPPDATA%\Programs\reef. REEF_DOWNLOAD_URL replaces the
 # address of the release files, for a mirror.
 $ErrorActionPreference = 'Stop'

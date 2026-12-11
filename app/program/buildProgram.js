@@ -57,6 +57,10 @@ await build({
   platform: "node",
   logLevel: "warn",
   output: { file: script, format: "cjs" },
+  // The version of the release being built, which the program shows.
+  transform: process.env.REEF_VERSION
+    ? { define: { __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION) } }
+    : {},
   plugins: [
     {
       name: "parcel-watcher-from-assets",

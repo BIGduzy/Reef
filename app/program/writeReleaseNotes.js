@@ -20,8 +20,8 @@ try {
     "--tags",
     "--abbrev=0",
     "--match",
-    "v*",
-    ...(isCandidate ? [] : ["--exclude", "v*-rc.*"]),
+    "[0-9]*.[0-9]*.[0-9]*",
+    ...(isCandidate ? [] : ["--exclude", "*-rc.*"]),
     `${sha}^1`,
   );
 } catch {

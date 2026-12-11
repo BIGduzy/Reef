@@ -33,9 +33,9 @@ describe("comparing versions", () => {
 });
 
 describe("release kinds", () => {
-  const tags = ["v0.1.2", "v0.1.3", "v0.2.0-rc.1", "other"];
+  const tags = ["0.1.2", "0.1.3", "0.2.0-rc.1", "v0.9.0", "other"];
 
-  it("finds the latest release, leaving out release candidates", () => {
+  it("finds the latest release, leaving out release candidates and tags that aren't versions", () => {
     expect(latestRelease(tags)).toBe("0.1.3");
     expect(latestRelease([])).toBe(null);
   });
@@ -65,29 +65,22 @@ describe("release kinds", () => {
 });
 
 describe("pull requests into the release branch", () => {
-  const tags = ["v0.1.0", "v0.1.1"];
-  const versionOf = (title) => releaseVersion({ title, number: 12, tags });
+  const tags = ["0.1.0", "0.1.1"];
+  const versionOf = (title) => releaseVersion({ title, tags });
 
   it("takes the version a release kind makes", () => {
     expect(versionOf("minor")).toEqual({ version: "0.2.0" });
     expect(versionOf("Patch RC")).toEqual({ version: "0.1.2-rc.1" });
   });
 
-  it("takes a version, with or without the pull request", () => {
+  it("takes a version", () => {
     expect(versionOf("0.2.0")).toEqual({ version: "0.2.0" });
-    expect(versionOf("0.2.0 (#12)")).toEqual({ version: "0.2.0" });
-    expect(versionOf("0.2.0-rc.1 (#12)")).toEqual({ version: "0.2.0-rc.1" });
+    expect(versionOf("0.2.0-rc.1")).toEqual({ version: "0.2.0-rc.1" });
   });
 
   it("refuses a title that isn't a release kind or a version", () => {
     expect(versionOf("Dev")).toEqual({
       problem: `The title "Dev" isn't a release kind or a version.`,
-    });
-  });
-
-  it("refuses a title that names another pull request", () => {
-    expect(versionOf("0.2.0 (#3)")).toEqual({
-      problem: "The title names pull request #3, but this is #12.",
     });
   });
 
@@ -98,8 +91,7 @@ describe("pull requests into the release branch", () => {
     expect(
       releaseVersion({
         title: "0.2.0-rc.1",
-        number: 12,
-        tags: ["v0.2.0-rc.1"],
+        tags: ["0.2.0-rc.1"],
       }),
     ).toEqual({ problem: "0.2.0-rc.1 is released already." });
   });
@@ -109,7 +101,7 @@ describe("the comment on a title that can't be released", () => {
   it("tells the problem and the version each title makes", () => {
     const comment = titleComment(
       'The title "Dev" isn\'t a release kind or a version.',
-      ["v0.1.3"],
+      ["0.1.3"],
     );
     expect(comment.startsWith(TITLE_COMMENT_MARK)).toBe(true);
     expect(comment).toContain(

@@ -11,6 +11,7 @@ Opens the Mermaid diagrams in dir, or in the current folder, in the browser.
 Options
   --port <number>  Listen on this port only, instead of ${DEFAULT_PORT} or the next free one
   --no-open        Don't open the browser
+  -v, --version    Show the version of Reef
   -h, --help       Show this help
 `;
 
@@ -38,7 +39,7 @@ function portNumber(typed) {
  * @param {Object} context
  * @param {string} context.cwd Folder the command runs in
  * @param {Object} [context.env] Environment variables
- * @returns {{dir: string, port: number, isPortFixed: boolean, open: boolean, help: boolean}}
+ * @returns {{dir: string, port: number, isPortFixed: boolean, open: boolean, help: boolean, version: boolean}}
  */
 export function cliOptions(args, { cwd, env = {} }) {
   const { values, positionals } = parseArgs({
@@ -48,6 +49,7 @@ export function cliOptions(args, { cwd, env = {} }) {
       port: { type: "string" },
       "no-open": { type: "boolean" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
     },
   });
   if (positionals.length > 1)
@@ -59,5 +61,6 @@ export function cliOptions(args, { cwd, env = {} }) {
     isPortFixed: typedPort !== undefined,
     open: !values["no-open"],
     help: !!values.help,
+    version: !!values.version,
   };
 }

@@ -22,7 +22,7 @@ jobs:
   version:
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       is-new: ${{ steps.pull-request.outputs.number != '' }}
       pull-request: ${{ steps.pull-request.outputs.number }}
@@ -60,13 +60,15 @@ jobs:
     needs: version
     if: needs.version.outputs.is-new == 'true'
     uses: ./.github/workflows/program.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   release:
     needs: [version, program]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.version.outputs.tag }}
+      TAG: ${{ needs.version.outputs.version }}
       PR_NUMBER: ${{ needs.version.outputs.pull-request }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
