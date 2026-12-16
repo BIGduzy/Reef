@@ -1,4 +1,4 @@
-import { useReactFlow, useStore } from "@xyflow/react";
+import { useReactFlow, useViewportStore } from "@xyflow/react";
 import { useEffect } from "react";
 
 // Room kept between the selection and the edge of the view, in screen pixels.
@@ -18,8 +18,8 @@ const MARGIN = 48;
  */
 export function SelectionFollower({ box, selectionKey }) {
   const { getViewport, setCenter } = useReactFlow();
-  const width = useStore((state) => state.width);
-  const height = useStore((state) => state.height);
+  const width = useViewportStore((state) => state.width);
+  const height = useViewportStore((state) => state.height);
 
   useEffect(() => {
     if (!box || !width || !height) return;

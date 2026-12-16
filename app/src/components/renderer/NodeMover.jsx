@@ -1,4 +1,4 @@
-import { useReactFlow, useStore, ViewportPortal } from "@xyflow/react";
+import { useOptionsStore, useReactFlow, ViewportPortal } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { dropLanding, innermostBoxAt } from "../../domain/geometry/navigation";
 import { DRAG_THRESHOLD } from "../../editing/gestures/createRelation";
@@ -46,7 +46,7 @@ function grownBox(box, margin) {
  */
 export function NodeMover({ editing, graph, positioned, onPreview }) {
   const { screenToFlowPosition } = useReactFlow();
-  const element = useStore((state) => state.domNode);
+  const element = useOptionsStore((state) => state.domNode);
   // The listeners read the latest props, so they don't need to be added again on every render.
   const latest = useRef({ editing, graph, positioned, onPreview });
   latest.current = { editing, graph, positioned, onPreview };

@@ -1,5 +1,6 @@
 # Keeps the npm packages of the app and the GitHub Actions of the workflows up to date. Each week
 # Dependabot opens pull requests into dev, with the small updates of each kind grouped together.
+# React Flow and its system package only work at matching versions, so they always come together.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,6 +9,8 @@ updates:
     schedule:
       interval: weekly
     groups:
+      xyflow:
+        patterns: ["@xyflow/*"]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
