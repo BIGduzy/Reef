@@ -195,12 +195,8 @@ export const useDiagramStore = create((set) => ({
   // Starts editing the project path.
   startEditPath: () => set({ isEditingPath: true }),
 
-  // Sets the project path and stops editing it. A blank path keeps the current one.
-  setProjectPath: (rawPath) =>
-    set((state) => {
-      const value = rawPath.trim();
-      return { isEditingPath: false, projectPath: value || state.projectPath };
-    }),
+  // Stops editing the project path.
+  stopEditPath: () => set({ isEditingPath: false }),
 
   // Sets the latest text of a diagram, as soon as it arrives. A tab that isn't open is ignored.
   setText: (tabName, text) =>

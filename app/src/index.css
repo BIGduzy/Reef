@@ -366,6 +366,16 @@ body,
   padding: 2px 4px;
 }
 
+.appbar-path-input[aria-invalid] {
+  outline-color: var(--error);
+}
+
+.appbar-path-error {
+  margin-left: 8px;
+  color: var(--error);
+  font-size: 12px;
+}
+
 /* Tab bar */
 
 .tabbar {

@@ -42,6 +42,15 @@ export const serverFiles = {
   read: () => request("/api/project"),
 
   /**
+   * Makes another folder the working directory and reads it, and rejects with status 404 when it
+   * isn't a folder
+   *
+   * @param {string} path Path of the folder as typed, which may start with ~ or be relative to the working directory
+   * @returns {Promise<{path: string, files: {path: string, source: string}[]}>}
+   */
+  open: (path) => request("/api/project", { method: "POST", body: { path } }),
+
+  /**
    * Writes the text of a diagram file
    *
    * @param {string} path Path of the diagram file
