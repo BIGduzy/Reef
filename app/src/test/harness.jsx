@@ -2,7 +2,7 @@
 // reach the app's stores and components through this file.
 import { useDiagramStore } from "../stores/diagramStore";
 import { useConfigStore } from "../stores/configStore";
-import { ReactFlowProvider, useStoreApi } from "@xyflow/react";
+import { ReactFlowProvider, useReactFlowStoreApi } from "@xyflow/react";
 import { expect, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import App from "../components/App";
@@ -256,15 +256,15 @@ export async function applyEdit(tab, command) {
  * Renders the editable view of a tab and waits for its nodes to show
  *
  * Renders the view the way the editor does, inside a React Flow provider the test can read. The
- * result has a flow function that returns the React Flow state.
+ * result has a flow function that returns the state of all React Flow stores together.
  *
  * @param {string} tab Tab to render
  * @returns {Promise<Object>} Testing Library render result with the flow function
  */
 export async function renderEditor(tab) {
-  let flowStore;
+  let flowStores;
   function FlowStoreProbe() {
-    flowStore = useStoreApi();
+    flowStores = useReactFlowStoreApi();
     return null;
   }
   function Tab() {
@@ -281,7 +281,12 @@ export async function renderEditor(tab) {
     expect(view.container.querySelector(".react-flow__node")).not.toBe(null),
   );
   await settle(20);
-  return { ...view, flow: () => flowStore.getState() };
+  const flow = () =>
+    Object.assign(
+      {},
+      ...Object.values(flowStores).map((store) => store.getState()),
+    );
+  return { ...view, flow };
 }
 
 /**
