@@ -1,0 +1,63 @@
+---
+name: reef
+description: Work with Mermaid diagrams (.mmd files) that a user edits in Reef, the visual Mermaid editor. Use when reading, creating or changing .mmd files in a project where the user runs Reef, when the user mentions Reef or reviewing diagram changes, or when asked to install Reef.
+---
+
+# Working with Reef
+
+Reef is a visual editor for Mermaid diagrams. The user runs it in a folder of `.mmd` files and edits the diagrams in the browser. The files stay the source of truth. Reef writes every change the user makes straight to its file, and it watches the folder for changes made by anyone else, such as you.
+
+When you change a diagram file, Reef doesn't take your change silently. It opens a review where the user sees their version and yours side by side, and accepts or rejects your change, all at once or one node, edge or subgraph at a time.
+
+## Before you change a diagram
+
+Read the file again right before you change it, even when you read it earlier in the conversation. The user may have edited the diagram in Reef since then, and Reef saves those edits to the file at once. Writing a version you read earlier throws away their work.
+
+Change only what the task needs. Keep the diagram's ids, labels, styles and order as they are, so the review shows just your change. Reef may have rewritten parts of the file after a visual edit, such as the order of lines or the spacing. That is the user's version now, so build on it.
+
+Write valid Mermaid. A file that doesn't parse can't be accepted in the review.
+
+## After you change a diagram
+
+Tell the user which diagrams you changed and that they can review them in Reef. The review stays open until they decide, and you don't need to wait for it unless your next step depends on the diagram.
+
+When you need the outcome, read the file again.
+
+- It holds your text. The user accepted your change.
+- It holds a mix of both. The user accepted some of your changes and rejected the rest. Treat the mix as their decision.
+- It holds their earlier text again. The user rejected your change, and Reef wrote their version back.
+
+## When the user rejects a change
+
+A rejection is an answer, not an error. Don't write the same change again. Ask the user what they want instead, or propose a different change and say how it differs. When only part of a change was rejected, keep the part they accepted and leave the rest unless they ask for it.
+
+If you write a file again while its review is still open, your new text replaces the earlier change in that review.
+
+## New and deleted files
+
+A new `.mmd` file appears in Reef without a review, and the user can open it from the path at the top. Deleting a file opens a review that removes the diagram, which the user can reject to bring the file back. Ask before deleting a diagram.
+
+## Diagrams Reef can edit
+
+Reef edits flowcharts (with subgraphs), class diagrams, state diagrams (with composite states) and mindmaps. It shows other Mermaid diagram types read only, so the user reviews your changes to those but edits them as text.
+
+## Running Reef
+
+The user usually runs Reef themselves. If they ask you to, start it in the folder with the diagrams.
+
+```sh
+reef                 # reads the current folder and opens the browser
+reef docs/diagrams   # reads another folder
+reef --no-open       # prints the address instead of opening the browser
+```
+
+Reef keeps running until it is stopped. Run it in the background or in a terminal of its own. Each Reef picks the first free port from 4321, so several folders can be open at once.
+
+## Installing Reef
+
+Reef comes as a zip for each platform from the releases at https://github.com/BIGduzy/Reef/releases. Unzip it and run the install script in it.
+
+- Linux and WSL `sh install.sh`, which installs `reef` in `~/.local/bin`
+- Windows `powershell -ExecutionPolicy Bypass -File install.ps1`, which installs `reef.exe` and adds it to the PATH
+
+Check the install with `reef --version`.

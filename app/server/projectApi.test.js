@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import {
@@ -12,7 +12,7 @@ import {
   expect,
   it,
 } from "vitest";
-import { projectApi } from "./projectApi.js";
+import { projectApi, typedFolderPath } from "./projectApi.js";
 import { readDiagramFiles } from "./readDiagramFiles.js";
 
 let workingDir;
@@ -240,6 +240,77 @@ describe("the change stream", () => {
       await writeProjectFile("new.mmd", "pie\n");
       await readUntil('"path":"new.mmd"');
       expect(text).toContain('"kind":"changed"');
+    } finally {
+      controller.abort();
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
+
+describe("switching the working directory", () => {
+  let otherDir;
+
+  beforeEach(async () => {
+    workingDir = await mkdtemp(join(tmpdir(), "reef-first-"));
+    otherDir = await mkdtemp(join(tmpdir(), "reef-other-"));
+    await writeProjectFile("first.mmd", "pie\n");
+    await writeFile(join(otherDir, "other.mmd"), "flowchart TD\n    A\n");
+  });
+
+  afterEach(async () => {
+    await rm(workingDir, { recursive: true, force: true });
+    await rm(otherDir, { recursive: true, force: true });
+  });
+
+  it("reads a typed path from the home directory, the working directory or the root", () => {
+    expect(typedFolderPath("~", "/work")).toBe(homedir());
+    expect(typedFolderPath(" ~/notes ", "/work")).toBe(
+      join(homedir(), "notes"),
+    );
+    expect(typedFolderPath("../docs", "/work/app")).toBe(join("/work", "docs"));
+    expect(typedFolderPath("/srv/diagrams", "/work")).toBe("/srv/diagrams");
+  });
+
+  it("reads the diagrams of the new folder, watches it and refuses a path that isn't a folder", async () => {
+    const app = express().use(projectApi({ workingDir }));
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const controller = new AbortController();
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const response = await fetch(`${base}/api/changes`, {
+        signal: controller.signal,
+      });
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      const readUntil = async (part) => {
+        while (!text.includes(part))
+          text += decoder.decode((await reader.read()).value);
+      };
+      await readUntil(": watching");
+
+      const open = (path) =>
+        fetch(`${base}/api/project`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        });
+      const missing = await open("nowhere");
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ error: "nowhere isn't a folder" });
+
+      const opened = await open(`../${otherDir.split("/").at(-1)}`);
+      expect((await opened.json()).files).toEqual([
+        { path: "other.mmd", source: "flowchart TD\n    A\n" },
+      ]);
+      const project = await (await fetch(`${base}/api/project`)).json();
+      expect(project.files.map((file) => file.path)).toEqual(["other.mmd"]);
+
+      await writeFile(join(otherDir, "added.mmd"), "pie\n");
+      await readUntil('"path":"added.mmd"');
     } finally {
       controller.abort();
       server.closeAllConnections();

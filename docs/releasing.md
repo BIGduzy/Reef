@@ -1,6 +1,6 @@
 # Releasing Reef
 
-A release is a pull request into the `release` branch. GitHub checks the pull request, and merging it publishes the release. The release holds the reef program for Linux x64, Linux arm64 and Windows x64, the install scripts and their checksums.
+A release is a pull request into the `release` branch. GitHub checks the pull request, and merging it publishes the release. The release holds a zip for each of Linux x64, Linux arm64 and Windows x64, with the reef program, its install script, the Reef skill for agents and the license, and a `checksums.txt` for the zips. The install scripts install the program from the unzipped folder and download nothing.
 
 Any pull request into `release` works the same way. Usually it comes from `dev`. A fix that can't wait for `dev` comes from its own branch off `release`.
 
@@ -68,4 +68,5 @@ These settings live on GitHub and only need to be made once.
 | `app/program/releaseNotes.js` | The release notes from the commits since the previous release |
 | `app/program/buildProgram.js` | Builds the program for the platform it runs on, with `npm run build:program` |
 | `app/program/checkProgram.js` | Checks that the built program starts, serves the app and watches files |
-| `install.sh`, `install.ps1` | Install the program from the latest release |
+| `install.sh`, `install.ps1` | Install the program from the unzipped release |
+| `skills/reef/SKILL.md` | The skill that teaches agents to work with Reef, packed into every zip |

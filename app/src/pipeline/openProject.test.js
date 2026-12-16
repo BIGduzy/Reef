@@ -6,7 +6,7 @@ import { applySource } from "./applySource";
 import { createDiagram } from "./createDiagram";
 import { deleteDiagram } from "./deleteDiagram";
 import { startDiskSync, whenWritten } from "./diskSync";
-import { openProject } from "./openProject";
+import { openProject, switchProject } from "./openProject";
 import { renameDiagram } from "./renameDiagram";
 
 const graphOf = (...ids) => ({
@@ -115,6 +115,37 @@ describe("opening the working directory", () => {
       projectError: "no such directory",
       tabs: [],
     });
+  });
+});
+
+describe("switching to another folder", () => {
+  it("closes the diagrams and tabs of the folder and loads the other one", async () => {
+    await openProjectInTabs();
+    await switchProject("~/work/other", {
+      files: {
+        open: async (path) => ({
+          path,
+          files: [{ path: "x.mmd", source: "nodes X" }],
+        }),
+      },
+      parse,
+    });
+    expect(state()).toMatchObject({
+      projectPath: "~/work/other",
+      tabs: [],
+      activeTab: null,
+    });
+    expect(Object.keys(state().diagrams)).toEqual(["x.mmd"]);
+    expect(state().diagrams["x.mmd"].status).toBe("ready");
+  });
+
+  it("keeps the folder open when the other one can't be opened", async () => {
+    await openProjectInTabs();
+    await expect(switchProject("~/nowhere", { files, parse })).rejects.toThrow(
+      "~/nowhere isn't a folder",
+    );
+    expect(state().projectPath).toBe("~/work/docs");
+    expect(state().tabs).toHaveLength(3);
   });
 });
 
