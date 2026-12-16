@@ -1,41 +1,94 @@
 # Reef
 
-Reef is a visual editor for Mermaid diagrams. It opens the `.mmd` files in a folder in your browser, lets you edit flowcharts, class diagrams, mindmaps and state diagrams by hand, and writes every change back to the file as plain Mermaid text. Changes made to the files outside Reef show up as a review you can accept or reject.
+Reef is a simple, browser-based visual editor for [Mermaid](https://mermaid.js.org) diagrams. It opens the `.mmd` files in a directory in your browser, lets you edit diagrams by hand (or as text), and writes every change back to the file as plain Mermaid text. The files stay the source of truth, so they keep working in Git, in your docs and with every other Mermaid tool.
+
+Reef also has a diff view (see below) for changes made to the files outside the editor. This is handy when you pull from a remote, or when an agent changes your files.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.gif">
+  <img alt="Dragging out, coloring and connecting a step, putting a step in a subgraph and typing a step in the Mermaid text of a flowchart, then dragging out a class in a class diagram and an idea in a mindmap" src="docs/images/editor-light.gif">
+</picture>
+
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Usage](#usage)
+- [Working with agents](#working-with-agents)
+- [Develop](#develop)
+- [License](#license)
+
+## Features
+
+- **Visual editing.** Add, connect, rename, move and delete nodes, edges and groups on the canvas. The Mermaid text next to the diagram updates live, and you can edit it too (even for diagram types without a visual editor yet).
+- **Plain files.** Every change is written straight to its `.mmd` file. There is no project file and no database.
+- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept or reject the whole change, or accept it one node, edge or group at a time.
+- **Every Mermaid diagram.** Diagram types Reef can't edit yet are shown read only, so you can still view them and edit their text.
+- **A directory at a time.** Reef reads the given directory and all directories below it, and shows every diagram in its place in that structure. Open any of them in tabs, create, rename, move and delete diagrams, and switch to another directory by double-clicking its name at the top.
+- **Local only.** Reef runs on your computer and only listens on `127.0.0.1`. It has a small local server for the file watcher and some agent interaction.
+- **Keyboard shortcuts.** Add the next step with `N`, connect with `R`, wrap a node in a subgraph with `G`, cycle its color with `C` and change its shape with the number keys. The arrow keys walk the diagram. Press `?` in the editor for the full list.
+
+### Visual editor support
+
+- Flowchart
+- Class diagram
+- State diagram
+- Mindmap
+
+Any other Mermaid diagram, such as a sequence diagram, opens read only, drawn by Mermaid itself.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/read-only-dark.png">
+  <img alt="A sequence diagram shown read only" src="docs/images/read-only-light.png">
+</picture>
+
+### Diff viewer
+
+When a file changes while Reef is running, for example after a Git pull or an agent's edit, the editor opens a diff view. While this view is open, you can keep changing the diagram as text, in the file or visually. You can then accept or reject the changes, one node or line at a time or all at once. Reef then writes the approved diagram to disk. Every diagram type with a visual editor supports the diff view.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.gif">
+  <img alt="A review of an agent's change, where the new step is accepted and the rename rejected" src="docs/images/review-light.gif">
+</picture>
 
 ## Install
 
-Reef is one program without anything else to install. Linux and WSL run the Linux build, Windows runs the Windows build. There is no macOS build yet.
+Reef has a small Node.js server that watches your files to update your diagrams live, and the editor runs in your browser. There is a build for Linux x64, Linux arm64 (both also for WSL) and Windows x64. There is no macOS build yet.
+
+1. Download the zip for your system from the [latest release](https://github.com/BIGduzy/Reef/releases/latest), such as `reef-0.0.3-linux-x64.zip` or `reef-0.0.3-windows-x64.zip`.
+2. Unzip it.
+3. Run the install script in the unzipped directory.
 
 On Linux or WSL
 
 ```sh
-curl -fsSL https://github.com/BIGduzy/Reef/releases/latest/download/install.sh | sh
+sh install.sh
 ```
 
-This puts `reef` in `~/.local/bin`. The script tells you how to add that folder to your `PATH` when it isn't there yet.
+This puts `reef` in `~/.local/bin`. The script tells you how to add that directory to your `PATH` when it isn't there yet.
 
 On Windows, in PowerShell
 
 ```powershell
-irm https://github.com/BIGduzy/Reef/releases/latest/download/install.ps1 | iex
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-This puts `reef.exe` in `%LOCALAPPDATA%\Programs\reef` and adds that folder to your `PATH`. Open a new terminal afterwards.
+This puts `reef.exe` in `%LOCALAPPDATA%\Programs\reef` and adds that directory to your `PATH`. Open a new terminal afterwards.
 
-Both scripts check the download against the checksums of the release. Set `REEF_VERSION` to a release such as `0.1.0` to install that one instead of the latest, or `REEF_INSTALL_DIR` to install somewhere else.
+Check the install with `reef --version`. Set `REEF_INSTALL_DIR` before running the script to install somewhere else. The release also has `checksums.txt` to check the zips against.
 
-You can also download the program for your system from the [releases page](https://github.com/BIGduzy/Reef/releases) and put it anywhere on your `PATH`.
+## Usage
 
-## Use
-
-Run `reef` in a folder with Mermaid diagrams.
+Run `reef` in a directory with Mermaid diagrams.
 
 ```sh
 cd my-project/docs
 reef
 ```
 
-Reef reads the diagrams in that folder and the folders below it, and opens the editor in your browser. Give a folder to read another one, such as `reef docs/architecture`. Reef only listens on `127.0.0.1`, so nothing outside your computer can reach it. Stop it with Ctrl+C.
+Reef reads the diagrams in that directory and the directories below it, and then opens the editor in your browser. Give a directory to read another one, such as `reef docs/architecture`. Stop Reef with Ctrl+C.
+
+Each Reef picks the first free port from 4321, so you can run one for each project at the same time. One Reef on Windows and one in WSL can't tell each other's ports apart, so give one of them another port with `--port`.
 
 | Option | What it does |
 | --- | --- |
@@ -43,6 +96,28 @@ Reef reads the diagrams in that folder and the folders below it, and opens the e
 | `--no-open` | Doesn't open the browser. Reef prints the address to open |
 | `-v`, `--version` | Shows the version of Reef. The app shows it in the status bar too |
 | `-h`, `--help` | Shows the options |
+
+Press `?` in the editor for its keyboard shortcuts.
+
+## Working with agents
+
+An agent changes diagrams the same way it changes any other file. Reef turns each change into a review, so nothing an agent writes slips in unseen. Your agent works best with Reef when it knows how Reef behaves. It should read a diagram again right before changing it, because Reef saves your edits straight away, and it should take a rejected change as your answer instead of writing it again.
+
+The Reef skill teaches an agent exactly that, and how to run and install Reef. It is in every release zip and in this repository, in `skills/reef/SKILL.md`.
+
+### Install the skill
+
+The [skills](https://github.com/vercel-labs/skills) command installs the skill for Claude Code, Codex, Cursor, OpenCode and many other agents. It needs Node.js 22.20 or later.
+
+```sh
+npx skills add BIGduzy/Reef -g
+```
+
+It asks which agents to install the skill for. With `-g` the skill is available in every project. Leave it out to install the skill in the current project only, so you can commit it and share it with everyone working on that project.
+
+The skill is also in the unzipped release. Run `npx skills add ./skills -g` there to install that copy, or copy the `skills/reef` directory into your agent's skills directory yourself, such as `~/.claude/skills` for Claude Code.
+
+Agents without skills can still use the same `SKILL.md`. Point them at it from their instructions file, such as `AGENTS.md`, or paste its text there.
 
 ## Develop
 
@@ -58,6 +133,10 @@ npm start        # runs the reef command on the built app
 npm run build:program   # builds the reef program for this platform into app/out
 ```
 
-The reef program is a copy of Node holding Reef's server, the built app and the file watcher. Building it needs Node from nodejs.org, because some Linux packages of Node can't hold a program. [docs/releasing.md](docs/releasing.md) explains how a release is made.
+The reef program is a copy of Node holding Reef's server, the built app and the file watcher. Building it needs Node from nodejs.org, because some Linux packages of Node can't hold a program. Set `REEF_VERSION` to build it with a version, which it shows in the status bar and with `--version`. [docs/releasing.md](docs/releasing.md) explains how a release is made.
 
 `docs/architecture` describes how Reef is built, and `docs/architecture/GUIDELINES.md` holds the rules for its code.
+
+## License
+
+Reef is released under the [MIT License](LICENSE).
