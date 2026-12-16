@@ -1,8 +1,8 @@
 # Publishes a release when a pull request is merged into the release branch. The release is named
-# after the version in the title of the pull request, holds the reef program for each platform, the install
-# scripts and their checksums, and lists the commits since the previous release as its notes. When
-# the release branch has commits dev doesn't, such as a fix made for the release only, it is merged
-# back into dev. A push that no merged pull request made, such as creating the release branch,
+# after the version in the title of the pull request, holds a zip for each platform with the reef
+# program, its install script, the Reef skill for agents and the license, and the zips' checksums,
+# and lists the commits since the previous release as its notes. When the release branch has
+# commits dev doesn't, such as a fix made for the release only, it is merged back into dev. A push that no merged pull request made, such as creating the release branch,
 # publishes nothing.
 name: Release
 
@@ -29,10 +29,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - id: pull-request
@@ -72,21 +72,35 @@ jobs:
       PR_NUMBER: ${{ needs.version.outputs.pull-request }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: program-*
           merge-multiple: true
-          path: release-files
-      - name: Add the install scripts and checksums
+          path: programs
+      # Each platform gets one zip with everything needed to install Reef without downloading more,
+      # the program, its install script and the skill that teaches agents to work with Reef.
+      - name: Pack a zip for each platform
         run: |
-          cp install.sh install.ps1 release-files/
+          mkdir -p release-files pack
+          for program in programs/reef-*; do
+            platform="$(basename "$program" .exe)"
+            folder="reef-$TAG-${platform#reef-}"
+            mkdir -p "pack/$folder/skills"
+            case "$platform" in
+              *windows*) cp "$program" "pack/$folder/reef.exe"; cp install.ps1 "pack/$folder/" ;;
+              *) install -m 755 "$program" "pack/$folder/reef"; install -m 755 install.sh "pack/$folder/" ;;
+            esac
+            cp -r skills/reef "pack/$folder/skills/"
+            cp LICENSE "pack/$folder/"
+            (cd pack && zip -qr "../release-files/$folder.zip" "$folder")
+          done
           cd release-files
-          sha256sum reef-* > checksums.txt
-      # A release candidate is published as a pre-release, which the install scripts skip unless
-      # REEF_VERSION names it.
+          sha256sum *.zip > checksums.txt
+      # A release candidate is published as a pre-release, which GitHub doesn't show as the latest
+      # release.
       - name: Publish the release
         env:
           RELEASE_SHA: ${{ github.sha }}

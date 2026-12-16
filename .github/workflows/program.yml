@@ -20,9 +20,9 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Node from nodejs.org, which has room for a program, unlike some Linux packages of Node.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -33,7 +33,7 @@ jobs:
           REEF_VERSION: ${{ inputs.version }}
       - run: node program/checkProgram.js
       # Uploaded even when the check fails, so the program can be tried by hand.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: program-${{ matrix.runner }}
