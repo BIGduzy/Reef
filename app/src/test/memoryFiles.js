@@ -25,6 +25,17 @@ export function memoryFiles(project) {
       path: project.path,
       files: [...contents].map(([path, source]) => ({ path, source })),
     }),
+    // Only the working directory itself is a folder in memory.
+    open: async (path) =>
+      path === project.path
+        ? {
+            path: project.path,
+            files: [...contents].map(([file, source]) => ({
+              path: file,
+              source,
+            })),
+          }
+        : refuse(404, `${path} isn't a folder`),
     write: async (path, source) => {
       contents.set(path, source);
     },

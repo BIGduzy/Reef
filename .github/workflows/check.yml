@@ -1,0 +1,34 @@
+# Checks a pull request into dev. The code is formatted, linted, kept to its layers and tested, and
+# the app is built, all on the result of merging the pull request.
+name: Check
+
+on:
+  pull_request:
+    branches: [dev]
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx prettier --check src server program bin vite.config.js
+      - run: npx oxlint src server bin program
+      - run: npx depcruise src --config .dependency-cruiser.cjs
+      - run: npm test
+      - run: npm run build

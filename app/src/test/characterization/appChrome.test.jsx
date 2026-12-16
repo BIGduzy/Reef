@@ -450,14 +450,27 @@ describe("status bar and app bar", () => {
     expect(q(".read-only-badge")?.textContent).toBe("Read-only");
   });
 
-  it("the project path is edited by double-click; trimmed; empty keeps the old one", async () => {
+  it("the project path is edited by double-click; a folder that can't be opened shows why; Escape and an empty path keep the folder", async () => {
     app = renderApp();
+    const path = q(".breadcrumb-segment").title;
     fireEvent.doubleClick(q(".breadcrumb-segment"));
-    commitInput(q(".appbar-path-input"), "  /work/diagrams  ");
-    expect(q(".breadcrumb-segment").title).toBe("/work/diagrams");
+    fireEvent.change(q(".appbar-path-input"), {
+      target: { value: "  /nowhere  " },
+    });
+    fireEvent.blur(q(".appbar-path-input"));
+    await waitFor(() =>
+      expect(q(".appbar-path-error")?.textContent).toBe(
+        "/nowhere isn't a folder",
+      ),
+    );
+    fireEvent.keyDown(q(".appbar-path-input"), { key: "Escape" });
+    expect(q(".appbar-path-input")).toBeNull();
+    expect(q(".breadcrumb-segment").title).toBe(path);
     fireEvent.doubleClick(q(".breadcrumb-segment"));
-    commitInput(q(".appbar-path-input"), "   ");
-    expect(q(".breadcrumb-segment").title).toBe("/work/diagrams");
+    fireEvent.change(q(".appbar-path-input"), { target: { value: "   " } });
+    fireEvent.blur(q(".appbar-path-input"));
+    await waitFor(() => expect(q(".appbar-path-input")).toBeNull());
+    expect(q(".breadcrumb-segment").title).toBe(path);
   });
 
   it("the source panel toggle cycles closed → fixed → fit → closed", async () => {
