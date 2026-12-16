@@ -1,4 +1,4 @@
-import { useStoreApi } from "@xyflow/react";
+import { useReactFlowStoreApi } from "@xyflow/react";
 import { XYHandle } from "@xyflow/system";
 
 /**
@@ -28,7 +28,8 @@ export function useReconnectDrag({
   onEnd,
   onReconnect,
 }) {
-  const store = useStoreApi();
+  const { optionsStore, viewportStore, connectionStore, nodesStore } =
+    useReactFlowStoreApi();
 
   return (end) => (event) => {
     if (event.button !== 0) return;
@@ -36,7 +37,7 @@ export function useReconnectDrag({
       end === "target"
         ? { nodeId: source, type: "source" }
         : { nodeId: target, type: "target" };
-    const state = store.getState();
+    const state = optionsStore.getState();
 
     XYHandle.onPointerDown(event.nativeEvent, {
       autoPanOnConnect: state.autoPanOnConnect,
@@ -44,8 +45,8 @@ export function useReconnectDrag({
       connectionMode: state.connectionMode,
       connectionRadius: state.connectionRadius,
       domNode: state.domNode,
-      nodeLookup: state.nodeLookup,
-      lib: state.lib,
+      nodeLookup: nodesStore.getState().nodeLookup,
+      lib: "react",
       flowId: state.rfId,
       handleId: null,
       nodeId: fixed.nodeId,
@@ -56,17 +57,18 @@ export function useReconnectDrag({
       cancelConnection: state.cancelConnection,
       panBy: state.panBy,
       updateConnection: state.updateConnection,
-      getTransform: () => store.getState().transform,
-      getFromHandle: () => store.getState().connection.fromHandle,
+      getTransform: () => viewportStore.getState().transform,
+      getFromHandle: () => connectionStore.getState().connection.fromHandle,
       isValidConnection: (connection) =>
-        store.getState().isValidConnection?.(connection) ?? true,
+        optionsStore.getState().isValidConnection?.(connection) ?? true,
       onConnectStart: (startEvent, params) => {
         onStart(edgeId);
-        store.getState().onConnectStart?.(startEvent, params);
+        optionsStore.getState().onConnectStart?.(startEvent, params);
       },
       onConnect: (connection) =>
         onReconnect(edgeId, connection.source, connection.target),
-      onConnectEnd: (...args) => store.getState().onConnectEnd?.(...args),
+      onConnectEnd: (...args) =>
+        optionsStore.getState().onConnectEnd?.(...args),
       onReconnectEnd: () => onEnd(),
     });
   };

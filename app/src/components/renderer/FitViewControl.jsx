@@ -1,4 +1,4 @@
-import { Panel, useReactFlow, useStore } from "@xyflow/react";
+import { Panel, useOptionsStore, useReactFlow } from "@xyflow/react";
 import { fitViews } from "./viewport";
 import { useViewportSync } from "./viewportSync";
 import { Button } from "../ui/Button";
@@ -13,7 +13,7 @@ import { FitViewIcon } from "../ui/icons";
  */
 export function FitViewControl() {
   const instance = useReactFlow();
-  const element = useStore((state) => state.domNode);
+  const element = useOptionsStore((state) => state.domNode);
   const sync = useViewportSync();
   return (
     <Button
