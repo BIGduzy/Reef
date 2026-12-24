@@ -1,6 +1,6 @@
 import { flowchartNodeRole } from "../flowchart/nodeTypes";
 import { nodeTypeOfShape } from "./mermaidShapes";
-import { frontMatterTitle } from "./entities";
+import { decodeEntities, frontMatterTitle } from "./entities";
 import { extractClassModel } from "./parseClassDiagram";
 import { extractMindmapModel } from "./parseMindmap";
 import { extractStateModel } from "./parseStateDiagram";
@@ -120,13 +120,15 @@ function className(node) {
 }
 
 /**
- * Label text with Mermaid's line breaks as newlines
+ * Label text with Mermaid's line breaks as newlines and its entities as the characters they stand for
  *
  * @param {string} [label] Label as Mermaid returns it (if any)
  * @returns {string|undefined}
  */
 function plainLabel(label) {
-  return label?.replace(/<br\s*\/?>/gi, "\n");
+  return label === undefined
+    ? undefined
+    : decodeEntities(label.replace(/<br\s*\/?>/gi, "\n"));
 }
 
 /**

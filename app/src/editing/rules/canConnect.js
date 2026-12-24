@@ -1,12 +1,15 @@
 import { isTiedToClass } from "../../domain/classDiagram";
 import { isMindmapNode } from "../../domain/mindmap";
 import { nodeBehaviorFor } from "../../domain/flowchart/nodeBehavior";
+import { NODE_TYPES } from "../../domain/flowchart/nodeTypes";
+import { canSetNodeType } from "./canSetNodeType";
 
 /**
  * Whether a node can take one more relation in a direction
  *
- * The node's role limits how many relations can go out of it and into it. A note takes no
- * relations, it is only tied to its class.
+ * The node's role limits how many relations can go out of it and into it. A Terminator without
+ * relations takes one either way, as it becomes a Start or an End. A note takes no relations, it is
+ * only tied to its class.
  *
  * @param {Object} graph Graph the node is in
  * @param {string} nodeId Node to check
@@ -18,6 +21,16 @@ export function canTakeEdge(graph, nodeId, direction) {
   if (isTiedToClass(node)) return false;
   // A node of a mindmap hangs from one branch, so it only takes new branches below it.
   if (isMindmapNode(node)) return direction === "outgoing";
+  // A Terminator is a Start or an End by its relations, so it takes the role the new relation
+  // gives it. One without relations becomes either.
+  if (node?.type === NODE_TYPES.Terminator) {
+    const added =
+      direction === "outgoing"
+        ? { source: nodeId, target: null }
+        : { source: null, target: nodeId };
+    const withAdded = { ...graph, edges: [...graph.edges, added] };
+    return canSetNodeType(withAdded, nodeId, node.type);
+  }
   const { maxOutgoing, maxIncoming } = nodeBehaviorFor(node?.role);
   const limit = direction === "outgoing" ? maxOutgoing : maxIncoming;
   const edgeEnd = direction === "outgoing" ? "source" : "target";
