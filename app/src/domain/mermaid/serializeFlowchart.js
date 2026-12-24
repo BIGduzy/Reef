@@ -9,21 +9,23 @@ const RELATION_ARROWS = {
   thick: "==>",
 };
 
-// Characters Mermaid reads as syntax in an unquoted label. Labels with any of them are quoted.
-const NEEDS_QUOTING = /["[\]{}|]/;
+// Text Mermaid reads as syntax in an unquoted label, such as brackets or a slash or backslash at
+// either end, which Mermaid reads as the brackets of another shape. Labels with any of it are quoted.
+const NEEDS_QUOTING = /["[\]{}|()]|^[/\\]|[/\\]$/;
 
 /**
  * Label as Mermaid text, with newlines as line breaks and quoted when needed
  *
  * Mermaid refuses empty brackets, so an empty label is written as a quoted space, which Mermaid
- * reads back as an empty label.
+ * reads back as an empty label. A # that would start an entity, such as `#quot;`, is written as an
+ * entity itself, so the label reads back the same.
  *
  * @param {string} label Label to write
  * @returns {string}
  */
 function labelText(label) {
   if (label.trim() === "") return '" "';
-  const text = label.replace(/\n/g, "<br/>");
+  const text = label.replace(/\n/g, "<br/>").replace(/#(?=\w+;)/g, "#35;");
   return NEEDS_QUOTING.test(text) ? `"${text.replace(/"/g, "#quot;")}"` : text;
 }
 

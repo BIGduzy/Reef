@@ -21,13 +21,17 @@ const NAMED = {
  * @returns {string}
  */
 export function decodeEntities(text) {
-  return text
-    .replace(/ﬂ°°(\d+)¶ß/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/ﬂ°(\w+)¶ß/g, (all, name) => NAMED[name] ?? `#${name};`)
-    .replace(/#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&(lt|gt|quot|apos|amp|#39);/g, (_, name) =>
-      name === "#39" ? "'" : NAMED[name],
-    );
+  // One pass, so a character an entity stands for is never read as part of another entity.
+  return text.replace(
+    /ﬂ°°(\d+)¶ß|ﬂ°(\w+)¶ß|#(\d+);|&(lt|gt|quot|apos|amp|#39);/g,
+    (all, placeholderCode, placeholderName, code, htmlName) => {
+      if (placeholderCode ?? code)
+        return String.fromCharCode(Number(placeholderCode ?? code));
+      if (placeholderName)
+        return NAMED[placeholderName] ?? `#${placeholderName};`;
+      return htmlName === "#39" ? "'" : NAMED[htmlName];
+    },
+  );
 }
 
 /**
