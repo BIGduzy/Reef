@@ -1,5 +1,5 @@
 import { useReactFlow, useViewportStore } from "@xyflow/react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 // Room kept between the selection and the edge of the view, in screen pixels.
 const MARGIN = 48;
@@ -7,8 +7,9 @@ const MARGIN = 48;
 /**
  * Pans the view to a newly selected node or relation when it isn't fully in view
  *
- * Keeps the zoom, and only moves when the selection is (partly) off screen. Goes inside the view's
- * React Flow.
+ * Keeps the zoom, and only moves when the selection is (partly) off screen. A selection without a
+ * box yet, such as a node that was just added, is followed once its box is there. Goes inside the
+ * view's React Flow.
  *
  * @param {Object} props
  * @param {{x: number, y: number, width: number, height: number}|null} props.box Box of the
@@ -20,9 +21,17 @@ export function SelectionFollower({ box, selectionKey }) {
   const { getViewport, setCenter } = useReactFlow();
   const width = useViewportStore((state) => state.width);
   const height = useViewportStore((state) => state.height);
+  // Selection the view last followed, so it follows each selection once, not every change of its box.
+  const followed = useRef(null);
 
   useEffect(() => {
+    if (followed.current === selectionKey) return;
+    if (!selectionKey) {
+      followed.current = null;
+      return;
+    }
     if (!box || !width || !height) return;
+    followed.current = selectionKey;
     const { x, y, zoom } = getViewport();
     const left = box.x * zoom + x;
     const top = box.y * zoom + y;
@@ -38,8 +47,6 @@ export function SelectionFollower({ box, selectionKey }) {
       zoom,
       duration: 200,
     });
-    // Follows a new selection only, not every change of its box.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectionKey]);
+  }, [selectionKey, box, width, height, getViewport, setCenter]);
   return null;
 }
