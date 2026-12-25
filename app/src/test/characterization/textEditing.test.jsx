@@ -146,7 +146,7 @@ describe("text that does not parse", () => {
       ".editor-error-banner",
     ).textContent;
     expect(banner.startsWith("Can't parse: ")).toBe(true);
-    expect(banner).not.toContain("Expecting");
+    expect(banner).not.toContain("Expected: ");
     expect(banner).not.toContain(" for text:");
     expect(nodeLabels()).toEqual(["Alpha", "Beta"]);
     expect(readDiagram(TAB).graph.nodes.map((n) => n.id)).toEqual(["A", "B"]);

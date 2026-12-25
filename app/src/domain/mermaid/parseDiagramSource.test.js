@@ -4,50 +4,47 @@ import { parseDiagramSource } from "./parseDiagramSource";
 
 // Stand-ins for the loaded Mermaid instance. One returns the given diagram for any text and the
 // other one's parser throws.
-const mermaidReturning = (diagram) => ({
-  mermaidAPI: { getDiagramFromText: async () => diagram },
+const mermaidReturning = ({ type, model }) => ({
+  prepare: async () => ({ diagramType: type, parse: { model } }),
 });
 const mermaidThrowing = (message) => ({
-  mermaidAPI: {
-    getDiagramFromText: async () => {
-      throw new Error(message);
-    },
+  prepare: async () => {
+    throw new Error(message);
   },
 });
 
-// A flowchart diagram in the shape Mermaid returns it, with its db's getData() and getClasses().
-function flowchartDiagram({ nodes, edges, classes = [] }) {
+// A flowchart diagram in the shape Mermaid returns it.
+function flowchartDiagram({ nodes, edges, classes = [], subgraphs = [] }) {
   return {
     type: "flowchart-v2",
-    db: {
-      getData: () => ({ nodes, edges }),
-      getClasses: () => new Map(classes),
-    },
+    model: { vertices: nodes, edges, classes, subgraphs },
   };
 }
-const node = (id, shape, extra = {}) => ({
+const node = (id, type, extra = {}) => ({
   id,
-  label: id,
-  shape,
-  cssClasses: "default",
+  text: id,
+  type,
+  styles: [],
+  classes: [],
   ...extra,
 });
 const edge = (start, end, extra = {}) => ({
   id: `L_${start}_${end}_0`,
   start,
   end,
-  arrowTypeStart: "none",
-  arrowTypeEnd: "arrow_point",
-  label: "",
+  type: "arrow_point",
+  stroke: "normal",
+  text: "",
   ...extra,
 });
+const subgraph = (id, title, nodes) => ({ id, title, nodes, classes: [] });
 
 describe("reading a flowchart", () => {
   it("gives each node its role: decisions decide, terminators start or end by their relations, the rest are steps", async () => {
     const diagram = flowchartDiagram({
       nodes: [
         node("Start", "stadium"),
-        node("Step", "squareRect"),
+        node("Step", "square"),
         node("Check", "diamond"),
         node("Done", "stadium"),
         node("Alone", "stadium"),
@@ -85,12 +82,12 @@ describe("reading a flowchart", () => {
 
   it("reads relation kinds and labels", async () => {
     const diagram = flowchartDiagram({
-      nodes: [node("A", "squareRect"), node("B", "squareRect")],
+      nodes: [node("A", "square"), node("B", "square")],
       edges: [
-        edge("A", "B", { label: "go" }),
-        edge("A", "B", { arrowTypeEnd: "none" }),
-        edge("A", "B", { pattern: "dotted" }),
-        edge("A", "B", { thickness: "thick" }),
+        edge("A", "B", { text: "go" }),
+        edge("A", "B", { type: "arrow_open" }),
+        edge("A", "B", { stroke: "dotted" }),
+        edge("A", "B", { stroke: "thick" }),
       ],
     });
     const { graphModel } = await parseDiagramSource(
@@ -108,15 +105,14 @@ describe("reading a flowchart", () => {
   it("reads classes, including ones no node uses, and a node's class and style", async () => {
     const diagram = flowchartDiagram({
       nodes: [
-        node("A", "squareRect", {
-          cssClasses: "default Warn",
-          cssCompiledStyles: ["fill:#ffcc00", "color:#000000"],
+        node("A", "square", {
+          classes: ["Warn"],
         }),
       ],
       edges: [],
       classes: [
-        ["Warn", { styles: ["fill:#ffcc00", "color:#000000"] }],
-        ["Unused", { styles: ["fill:#dbe9ff"] }],
+        { id: "Warn", styles: ["fill:#ffcc00", "color:#000000"] },
+        { id: "Unused", styles: ["fill:#dbe9ff"] },
       ],
     });
     const { graphModel } = await parseDiagramSource(
@@ -138,7 +134,7 @@ describe("reading other diagrams", () => {
   it("a type without a graph is validated and named, with no graph", async () => {
     const result = await parseDiagramSource(
       "text",
-      mermaidReturning({ type: "pie", db: {} }),
+      mermaidReturning({ type: "pie", model: {} }),
     );
     expect(result).toEqual({ type: "Pie", graphModel: null, error: null });
   });
@@ -157,33 +153,26 @@ describe("text that does not parse", () => {
     });
   });
 
-  it("drops the list of expected tokens from the message", async () => {
+  it("drops the list of what could have followed from the message", async () => {
     const message =
-      "Parse error on line 2:\n...A -->\n------^\nExpecting 'LINK', 'EDGE_TEXT', got 'EOF'";
+      "Error at line 2, column 7: Expected a node id, got the end of the text.\n2 |  A -->\n  |       ^\nExpected: a node id";
     const { error } = await parseDiagramSource(
       "text",
       mermaidThrowing(message),
     );
-    expect(error).toBe("Parse error on line 2:\n...A -->\n------^");
+    expect(error).toBe(
+      "Error at line 2, column 7: Expected a node id, got the end of the text.\n2 |  A -->\n  |       ^",
+    );
   });
 });
 
 describe("subgraphs and line breaks", () => {
   it("lists subgraphs apart from the nodes, and gives every node and subgraph the subgraph it is in", async () => {
     const diagram = flowchartDiagram({
-      // Mermaid lists subgraphs from the last one declared to the first.
-      nodes: [
-        {
-          id: "inner",
-          label: "Inner",
-          shape: "rect",
-          isGroup: true,
-          parentId: "outer",
-        },
-        { id: "outer", label: "Outer", shape: "rect", isGroup: true },
-        node("a", "squareRect", { parentId: "outer" }),
-        node("b", "squareRect", { parentId: "inner" }),
-        node("c", "squareRect"),
+      nodes: [node("a", "square"), node("b", "square"), node("c", "square")],
+      subgraphs: [
+        subgraph("outer", "Outer", ["a", "inner"]),
+        subgraph("inner", "Inner", ["b"]),
       ],
       edges: [edge("a", "b")],
     });
@@ -218,12 +207,9 @@ describe("subgraphs and line breaks", () => {
 
   it("turns line breaks in node, relation and subgraph labels into newlines", async () => {
     const diagram = flowchartDiagram({
-      nodes: [
-        { id: "box", label: "One<br>box", shape: "rect", isGroup: true },
-        node("a", "squareRect", { label: "A<br/>two", parentId: "box" }),
-        node("b", "squareRect"),
-      ],
-      edges: [edge("a", "b", { label: "x<BR />y" })],
+      nodes: [node("a", "square", { text: "A<br/>two" }), node("b", "square")],
+      subgraphs: [subgraph("box", "One<br>box", ["a"])],
+      edges: [edge("a", "b", { text: "x<BR />y" })],
     });
     const { graphModel } = await parseDiagramSource(
       "text",
@@ -238,10 +224,8 @@ describe("subgraphs and line breaks", () => {
 describe("a diagram without text", () => {
   it("parses without a diagram type or graph model, and without asking Mermaid", async () => {
     const mermaid = {
-      mermaidAPI: {
-        getDiagramFromText: async () => {
-          throw new Error("No diagram type detected");
-        },
+      prepare: async () => {
+        throw new Error("No diagram type detected");
       },
     };
     expect(await parseDiagramSource("  \n", mermaid)).toEqual({
