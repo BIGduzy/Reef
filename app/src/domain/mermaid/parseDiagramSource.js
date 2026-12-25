@@ -8,6 +8,7 @@ import { extractStateModel } from "./parseStateDiagram";
 // Diagram type of each Mermaid diagram id.
 const TYPE_LABELS = {
   "flowchart-v2": "Flowchart",
+  class: "Class",
   classDiagram: "Class",
   mindmap: "Mindmap",
   stateDiagram: "State diagram",
@@ -22,39 +23,25 @@ const TYPE_LABELS = {
  * @returns {string}
  */
 function flowchartRelation(edge) {
-  if (edge.arrowTypeEnd === "none") return "open";
-  if (edge.thickness === "thick") return "thick";
-  if (edge.pattern === "dotted" || edge.pattern === "dashed") return "dotted";
+  if (edge.type === "arrow_open" || edge.stroke === "invisible") return "open";
+  if (edge.stroke === "thick") return "thick";
+  if (edge.stroke === "dotted") return "dotted";
   return "arrow";
 }
 
 /**
- * Graph edge with its relation marker at the target
+ * Graph edge of a flowchart edge
  *
- * Mermaid keeps the marker on the side it was written on, so an edge with the marker only at its
- * start gets its source and target swapped.
- *
- * @param {Object} rawEdge Edge as Mermaid returns it
- * @param {string} relation Relation of the edge
+ * @param {Object} edge Edge as Mermaid returns it
  * @returns {Object}
  */
-function toGraphEdge(rawEdge, relation) {
-  const label = plainLabel(rawEdge.label) || null;
-  if (rawEdge.arrowTypeEnd !== "none" || rawEdge.arrowTypeStart === "none") {
-    return {
-      id: rawEdge.id,
-      source: rawEdge.start,
-      target: rawEdge.end,
-      relation,
-      label,
-    };
-  }
+function toGraphEdge(edge) {
   return {
-    id: rawEdge.id,
-    source: rawEdge.end,
-    target: rawEdge.start,
-    relation,
-    label,
+    id: edge.id,
+    source: edge.start,
+    target: edge.end,
+    relation: flowchartRelation(edge),
+    label: plainLabel(edge.text) || null,
   };
 }
 
@@ -72,51 +59,15 @@ function declarationsToStyle(declarations) {
 }
 
 /**
- * Style of a node from its class and its own style statement (if any)
+ * Class of a node or subgraph (if any)
  *
- * The node's own style statement comes last so it overrides the class.
+ * Mermaid's built-in "default" class applies to every node, so it's skipped.
  *
- * @param {Object} node Node as Mermaid returns it
- * @returns {Object|null}
- */
-function parseNodeStyle(node) {
-  return declarationsToStyle([
-    ...(node.cssCompiledStyles ?? []),
-    ...(node.cssStyles ?? []),
-  ]);
-}
-
-/**
- * Every class definition of a diagram, including ones no node uses
- *
- * Mermaid only resolves a class onto the nodes that use it, so unused classes are read from the
- * db directly. Diagram types without class definitions get an empty list.
- *
- * @param {Object} db Mermaid diagram db
- * @returns {Array<{name: string, style: Object|null}>}
- */
-function extractClassDefs(db) {
-  if (typeof db.getClasses !== "function") return [];
-  return [...db.getClasses()].map(([name, flowClass]) => ({
-    name,
-    style: declarationsToStyle(flowClass.styles ?? []),
-  }));
-}
-
-/**
- * Class of a node (if any)
- *
- * Mermaid lists its built-in "default" class with the node's own classes, so it's skipped.
- *
- * @param {Object} node Node as Mermaid returns it
+ * @param {string[]} classes Classes Mermaid lists for it
  * @returns {string|null}
  */
-function className(node) {
-  return (
-    (node.cssClasses ?? "")
-      .split(" ")
-      .find((name) => name && name !== "default") ?? null
-  );
+function classNameOf(classes) {
+  return classes.find((name) => name !== "default") ?? null;
 }
 
 /**
@@ -136,47 +87,60 @@ function plainLabel(label) {
  *
  * Subgraphs are listed apart from the nodes. Each node and subgraph knows the subgraph it is in
  * (if any). A subgraph keeps its direction, its own style and its class. A node's style is the
- * one it is drawn with, its class's and its own, and its own style is kept apart too.
+ * one it is drawn with, its class's and its own, and its own style is kept apart too. Class
+ * definitions no node uses are kept as well.
  *
- * @param {Object} db Mermaid diagram db
+ * @param {Object} model Mermaid's model of the flowchart
  * @returns {Object}
  */
-function extractFlowchartModel(db) {
-  const { nodes, edges } = db.getData();
-  const graphEdges = edges.map((edge) =>
-    toGraphEdge(edge, flowchartRelation(edge)),
+function extractFlowchartModel(model) {
+  const graphEdges = model.edges.map(toGraphEdge);
+  const subgraphIds = new Set(model.subgraphs.map((s) => s.id));
+  // Mermaid lists a subgraph with a style of its own among the vertices too.
+  const vertexById = new Map(model.vertices.map((v) => [v.id, v]));
+  const parentOf = new Map(
+    model.subgraphs.flatMap((s) => s.nodes.map((id) => [id, s.id])),
   );
+  const stylesByClass = new Map(model.classes.map((c) => [c.id, c.styles]));
 
   return {
-    nodes: nodes
-      .filter((node) => !node.isGroup)
-      .map((node) => {
-        const type = nodeTypeOfShape(node.shape);
+    nodes: model.vertices
+      .filter((vertex) => !subgraphIds.has(vertex.id))
+      .map((vertex) => {
+        const type = nodeTypeOfShape(vertex.type ?? "square");
         return {
-          id: node.id,
-          label: plainLabel(node.label) ?? node.id,
+          id: vertex.id,
+          label: plainLabel(vertex.text) ?? vertex.id,
           type,
-          role: flowchartNodeRole(node.id, type, graphEdges),
-          style: parseNodeStyle(node),
-          ownStyle: declarationsToStyle(node.cssStyles ?? []),
-          className: className(node),
-          parent: node.parentId ?? null,
+          role: flowchartNodeRole(vertex.id, type, graphEdges),
+          // The node's own style comes last so it overrides its classes.
+          style: declarationsToStyle([
+            ...["default", ...vertex.classes].flatMap(
+              (name) => stylesByClass.get(name) ?? [],
+            ),
+            ...vertex.styles,
+          ]),
+          ownStyle: declarationsToStyle(vertex.styles),
+          className: classNameOf(vertex.classes),
+          parent: parentOf.get(vertex.id) ?? null,
         };
       }),
-    // Mermaid lists subgraphs from the last one declared to the first.
-    subgraphs: nodes
-      .filter((node) => node.isGroup)
-      .toReversed()
-      .map((group) => ({
-        id: group.id,
-        label: plainLabel(group.label) ?? group.id,
-        parent: group.parentId ?? null,
-        direction: group.dir ?? null,
-        style: declarationsToStyle(group.cssStyles ?? []),
-        className: className(group),
-      })),
+    subgraphs: model.subgraphs.map((subgraph) => ({
+      id: subgraph.id,
+      label: plainLabel(subgraph.title) ?? subgraph.id,
+      parent: parentOf.get(subgraph.id) ?? null,
+      direction: subgraph.dir ?? null,
+      style: declarationsToStyle(vertexById.get(subgraph.id)?.styles ?? []),
+      className: classNameOf([
+        ...(vertexById.get(subgraph.id)?.classes ?? []),
+        ...subgraph.classes,
+      ]),
+    })),
     edges: graphEdges,
-    classDefs: extractClassDefs(db),
+    classDefs: model.classes.map(({ id, styles }) => ({
+      name: id,
+      style: declarationsToStyle(styles),
+    })),
   };
 }
 
@@ -190,11 +154,11 @@ const graphExtractors = {
 };
 
 /**
- * Mermaid error message without the parts that only mean something to Mermaid's parser
+ * Mermaid error message without the parts that repeat the text or what the message says already
  *
- * Drops the diagram text Mermaid appends to an unknown diagram type error, and the grammar's
- * terminal names it appends to a syntax error. What's left still names the line and shows where
- * parsing stopped.
+ * Drops the diagram text Mermaid appends to an unknown diagram type error, and the list of what
+ * could have followed it appends to a syntax error. What's left still names the line and shows
+ * where parsing stopped.
  *
  * @param {string} message Error message from Mermaid
  * @returns {string}
@@ -203,8 +167,8 @@ function cleanErrorMessage(message) {
   const textDumpIndex = message.indexOf(" for text:");
   if (textDumpIndex !== -1) return message.slice(0, textDumpIndex);
 
-  const expectingIndex = message.indexOf("\nExpecting ");
-  if (expectingIndex !== -1) return message.slice(0, expectingIndex);
+  const expectedIndex = message.indexOf("\nExpected: ");
+  if (expectedIndex !== -1) return message.slice(0, expectedIndex);
 
   return message;
 }
@@ -223,11 +187,9 @@ function cleanErrorMessage(message) {
 export async function parseDiagramSource(source, mermaid) {
   // A diagram without text has no diagram type yet.
   if (!source.trim()) return { type: null, graphModel: null, error: null };
-  let diagram;
+  let prepared;
   try {
-    // Mermaid's internal API is undocumented and can change between versions, but
-    // @mermaid-js/parser can't parse flowcharts, sequence diagrams or class diagrams.
-    diagram = await mermaid.mermaidAPI.getDiagramFromText(source);
+    prepared = await mermaid.prepare(source);
   } catch (error) {
     return {
       type: null,
@@ -236,15 +198,19 @@ export async function parseDiagramSource(source, mermaid) {
     };
   }
 
-  const type = TYPE_LABELS[diagram.type] ?? diagram.type;
-  const extract = graphExtractors[diagram.type];
+  const type = TYPE_LABELS[prepared.diagramType] ?? prepared.diagramType;
+  const extract = graphExtractors[prepared.diagramType];
   if (!extract) return { type, graphModel: null, error: null };
-  // Mermaid only reads the configuration in the front matter when it parses the whole text.
-  const hasFrontMatter = /^\s*---/.test(source) && mermaid.parse;
+  // What Mermaid prepares has its whole configuration, and what it parses only that of the text.
+  const hasFrontMatter = /^\s*---/.test(source);
   const config = hasFrontMatter
     ? ((await mermaid.parse(source))?.config ?? {})
     : {};
-  const graphModel = extract(diagram.db, { source, config });
+  const graphModel = extract(prepared.parse.model, {
+    source,
+    config,
+    ast: prepared.parse.ast,
+  });
   const title = frontMatterTitle(source);
   return {
     type,

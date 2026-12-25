@@ -9,6 +9,9 @@ import {
 } from "../stateDiagram";
 import { decodeEntities } from "./entities";
 
+// Name Mermaid gives a start or an end.
+const ENDPOINT = "[*]";
+
 // Node type of each kind of state Mermaid's parser gives.
 const TYPES = {
   choice: STATE_NODE_TYPES.Choice,
@@ -46,15 +49,30 @@ function declarationsToStyle(declarations = []) {
 }
 
 /**
+ * Ids and the rest of a class or style statement, such as class A,B hot
+ *
+ * @param {string} text Statement as written
+ * @returns {{ids: string[], value: string}}
+ */
+function idsAndValue(text) {
+  const [, ids, value] =
+    text.match(/^\w+\s+((?:[^\s,]+\s*,\s*)*[^\s,]+)\s+([\s\S]*?)\s*;?\s*$/) ??
+    [];
+  return { ids: ids?.split(",").map((id) => id.trim()) ?? [], value };
+}
+
+/**
  * Descriptions, kind, classes and style declarations of each state, from all the statements that
  * name it anywhere in the text
  *
- * Mermaid's own list of states only has the states outside composite states.
+ * Mermaid ignores classes and styles inside composite states, so its own list of states leaves
+ * them out.
  *
- * @param {Object[]} doc Mermaid's document of the text
+ * @param {Object[]} statements Statements of Mermaid's syntax tree
+ * @param {string} source Mermaid source text
  * @returns {Map<string, {descriptions: string[], type: string, classes: string[], styles: string[]}>}
  */
-function stateFacts(doc) {
+function stateFacts(statements, source) {
   const facts = new Map();
   const factsOf = (id) => {
     if (!facts.has(id))
@@ -70,38 +88,25 @@ function stateFacts(doc) {
     const { classes } = factsOf(id);
     if (!classes.includes(name)) classes.push(name);
   };
-  const ids = (list) =>
-    list
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean);
-  const read = (state) => {
-    if (state.start !== undefined) return;
-    const fact = factsOf(state.id);
-    const descriptions = [state.description ?? []].flat().filter(Boolean);
-    fact.descriptions.push(...descriptions);
-    if (state.type && state.type !== "default") fact.type = state.type;
-    for (const name of state.classes ?? []) addClass(state.id, name);
-  };
-  const visit = (statements) => {
-    for (const statement of statements ?? []) {
-      if (statement.stmt === "state") {
-        read(statement);
-        visit(statement.doc);
-      } else if (statement.stmt === "relation") {
-        read(statement.state1);
-        read(statement.state2);
-      } else if (statement.stmt === "applyClass") {
-        for (const id of ids(statement.id)) addClass(id, statement.styleClass);
-      } else if (statement.stmt === "style") {
-        for (const id of ids(statement.id))
-          factsOf(id).styles.push(statement.styleClass);
-      } else if (statement.type === "divider" || statement.doc) {
-        visit(statement.doc);
+  const visit = (statement) => {
+    if (statement.type === "State" || statement.type === "Composite") {
+      if (statement.name !== ENDPOINT) {
+        const fact = factsOf(statement.name);
+        if (statement.description)
+          fact.descriptions.push(statement.description);
+        if (statement.pseudo) fact.type = statement.pseudo;
+        if (statement.className) addClass(statement.name, statement.className);
       }
+    } else if (statement.type === "Class" || statement.type === "Style") {
+      const { start, end } = statement.range;
+      const { ids, value } = idsAndValue(source.slice(start, end));
+      for (const id of ids)
+        if (statement.type === "Class") addClass(id, value);
+        else factsOf(id).styles.push(value);
     }
+    statement.children?.forEach(visit);
   };
-  visit(doc);
+  statements.forEach(visit);
   return facts;
 }
 
@@ -115,14 +120,16 @@ function stateFacts(doc) {
  * state by a note link, on the side of the state it is written on. Each scope keeps its direction,
  * and the diagram its accessible title and description.
  *
- * The structure is read from Mermaid's document of the text, so it follows the order of the text.
+ * The structure is read from Mermaid's syntax tree of the text, so it follows the order of the text.
  *
- * @param {Object} db Mermaid's state diagram db
+ * @param {Object} model Mermaid's model of the state diagram
+ * @param {Object} context The text the model was parsed from, and its syntax tree
+ * @param {string} context.source Mermaid source text
+ * @param {Object} context.ast Mermaid's syntax tree of the text
  * @returns {Object}
  */
-export function extractStateModel(db) {
-  const root = db.getRootDocV2?.() ?? { doc: [] };
-  const facts = stateFacts(root.doc);
+export function extractStateModel(model, { source: text, ast }) {
+  const facts = stateFacts(ast.children, text);
   const nodes = new Map();
   const subgraphs = new Map();
   const edges = [];
@@ -156,9 +163,11 @@ export function extractStateModel(db) {
     });
   };
   // A start or an end is written as [*], and is the start or end of the scope it is in.
-  const endpoint = (ref, scope) => {
-    if (ref.start === undefined) return ref.id;
-    const isStart = ref.start === true;
+  const endpoint = (ref, scope, isStart) => {
+    if (ref.name !== ENDPOINT) {
+      visit(ref, scope);
+      return ref.name;
+    }
     const id = scopeEndpointId(scope, isStart ? "start" : "end");
     addNode(id, scope, {
       label: "",
@@ -170,71 +179,75 @@ export function extractStateModel(db) {
     return id;
   };
 
-  const walk = (doc, scope) => {
-    for (const statement of doc ?? []) {
-      if (statement.stmt === "dir") {
-        directions.set(scope, statement.value);
-      } else if (statement.stmt === "relation") {
-        const source = endpoint(statement.state1, scope);
-        const target = endpoint(statement.state2, scope);
-        for (const ref of [statement.state1, statement.state2])
-          if (ref.start === undefined) visit(ref, scope);
+  const walk = (statements, scope) => {
+    for (const statement of statements) {
+      // Mermaid draws no state for one that is only declared, as in state A.
+      if (statement.declaredOnly) continue;
+      if (statement.type === "Direction") {
+        const { start, end } = statement.range;
+        directions.set(scope, text.slice(start, end).match(/\w+/g)[1]);
+      } else if (statement.type === "Transition") {
+        const [from, to] = statement.children;
+        const source = endpoint(from, scope, true);
+        const target = endpoint(to, scope, false);
         edges.push({
           source,
           target,
-          label: plainText(statement.description) || null,
+          label: plainText(statement.label) || null,
         });
-      } else if (statement.stmt === "state") {
+      } else if (statement.type === "State" || statement.type === "Composite") {
         visit(statement, scope);
-        if (statement.note)
-          notes.push({
-            state: statement.id,
-            text: plainText(statement.note.text),
-            position: statement.note.position?.trim() ?? "right of",
-          });
+      } else if (statement.type === "Note" && !statement.floating) {
+        visit({ name: statement.target }, scope);
+        notes.push({
+          state: statement.target,
+          text: plainText(statement.text),
+          position: `${statement.side} of`,
+        });
       }
     }
   };
-  // A state with a document is a composite state, whose concurrent regions (if any) are its
-  // dividers.
+  // A state with statements is a composite state, whose concurrent regions (if any) each hold
+  // their own.
   const visit = (state, scope) => {
-    if (!state.doc || state.doc.length === 0) {
-      if (!subgraphs.has(state.id)) addNode(state.id, scope);
+    const { name: id, children = [] } = state;
+    if (children.length === 0) {
+      if (!subgraphs.has(id)) addNode(id, scope);
       return;
     }
-    if (!subgraphs.has(state.id)) {
-      nodes.delete(state.id);
-      subgraphs.set(state.id, {
-        id: state.id,
-        label: labelOf(state.id),
+    if (!subgraphs.has(id)) {
+      nodes.delete(id);
+      subgraphs.set(id, {
+        id,
+        label: labelOf(id),
         parent: scope,
         direction: null,
         style: null,
-        className: classOf(state.id),
-        classes: otherClassesOf(state.id),
+        className: classOf(id),
+        classes: otherClassesOf(id),
       });
     }
-    const dividers = state.doc.filter((s) => s.type === "divider");
-    if (dividers.length === 0) {
-      walk(state.doc, state.id);
+    const regions = children.filter((s) => s.type === "Region");
+    if (regions.length === 0) {
+      walk(children, id);
       return;
     }
-    dividers.forEach((divider, i) => {
-      const id = regionId(state.id, i + 1);
-      subgraphs.set(id, {
-        id,
+    regions.forEach((region, i) => {
+      const inner = regionId(id, i + 1);
+      subgraphs.set(inner, {
+        id: inner,
         label: "",
-        parent: state.id,
+        parent: id,
         direction: null,
         style: null,
         className: null,
         isRegion: true,
       });
-      walk(divider.doc, id);
+      walk(region.children, inner);
     });
   };
 
-  walk(root.doc, null);
+  walk(ast.children, null);
 
   for (const [scope, direction] of directions)
     if (scope && subgraphs.has(scope))
@@ -263,12 +276,10 @@ export function extractStateModel(db) {
         subgraphs.get(note.state)?.parent ??
         null,
     });
-  const classDefs = [...(db.getClasses?.() ?? new Map())].map(
-    ([name, styleClass]) => ({
-      name,
-      style: declarationsToStyle(styleClass.styles) ?? {},
-    }),
-  );
+  const classDefs = model.classes.map(({ id, styles }) => ({
+    name: id,
+    style: declarationsToStyle(styles) ?? {},
+  }));
   return {
     nodes: [...nodes.values(), ...noteNodes],
     edges: [
@@ -284,7 +295,7 @@ export function extractStateModel(db) {
     subgraphs: [...subgraphs.values()],
     classDefs,
     direction: directions.get(null) ?? null,
-    accTitle: db.getAccTitle?.() || null,
-    accDescr: db.getAccDescription?.() || null,
+    accTitle: model.accTitle || null,
+    accDescr: model.accDescr || null,
   };
 }

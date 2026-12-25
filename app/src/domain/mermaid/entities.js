@@ -14,23 +14,15 @@ const NAMED = {
 /**
  * Text with the entities Mermaid's parser leaves in it turned back into the characters they stand for
  *
- * Mermaid writes `#quot;` and `#58;` in its text as placeholders until it draws, and escapes some
- * characters as HTML entities, such as `&lt;`.
+ * Mermaid gives `#quot;` and `#58;` as the HTML entities `&quot;` and `&#58;` until it draws.
  *
  * @param {string} text Text as Mermaid's parser returns it
  * @returns {string}
  */
 export function decodeEntities(text) {
   // One pass, so a character an entity stands for is never read as part of another entity.
-  return text.replace(
-    /ﬂ°°(\d+)¶ß|ﬂ°(\w+)¶ß|#(\d+);|&(lt|gt|quot|apos|amp|#39);/g,
-    (all, placeholderCode, placeholderName, code, htmlName) => {
-      if (placeholderCode ?? code)
-        return String.fromCharCode(Number(placeholderCode ?? code));
-      if (placeholderName)
-        return NAMED[placeholderName] ?? `#${placeholderName};`;
-      return htmlName === "#39" ? "'" : NAMED[htmlName];
-    },
+  return text.replace(/&?#(\d+);|&(\w+);/g, (all, code, name) =>
+    code ? String.fromCodePoint(Number(code)) : (NAMED[name] ?? all),
   );
 }
 
