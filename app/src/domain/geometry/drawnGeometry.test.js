@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { layoutEngineFor } from "../layout";
-import { drawnSizes, RELATION_GAP, routeToOutlines } from "./drawnGeometry";
+import {
+  drawnSizes,
+  flowchartLabel,
+  RELATION_GAP,
+  routeToOutlines,
+} from "./drawnGeometry";
 
 const node = (id, label, type) => ({
   id,
@@ -97,6 +102,23 @@ describe("relations meeting a node", () => {
 });
 
 describe("labels with line breaks", () => {
+  it("wraps each written line separately and sizes the node for the displayed lines", () => {
+    const text = "Scan\nCollect the data of the chargepoint\n\nDone";
+    const shown = "Scan\nCollect the data of the\nchargepoint\n\nDone";
+    expect(flowchartLabel(text)).toBe(shown);
+    const sizes = drawnSizes({
+      nodes: [node("a", text, "Process"), node("b", shown, "Process")],
+      edges: [],
+    });
+    expect(sizes.nodes.get("a")).toEqual(sizes.nodes.get("b"));
+    expect(sizes.nodes.get("a").height).toBe(56 + 4 * 20);
+  });
+
+  it("wraps long identifiers without splitting a character", () => {
+    const prefix = "A".repeat(24);
+    expect(flowchartLabel(prefix + "🔌status")).toBe(prefix + "\n🔌status");
+  });
+
   it("size by their longest line and grow with every extra line", () => {
     const one = drawnSizes({
       nodes: [node("a", "A label that is long", "Process")],

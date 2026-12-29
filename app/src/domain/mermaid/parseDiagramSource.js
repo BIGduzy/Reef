@@ -104,6 +104,7 @@ function extractFlowchartModel(model) {
   const stylesByClass = new Map(model.classes.map((c) => [c.id, c.styles]));
 
   return {
+    direction: model.direction,
     nodes: model.vertices
       .filter((vertex) => !subgraphIds.has(vertex.id))
       .map((vertex) => {

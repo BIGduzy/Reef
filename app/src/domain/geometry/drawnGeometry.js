@@ -19,6 +19,9 @@ const NODE_HEIGHT = 56;
 // estimated because a layout needs them before anything is drawn.
 const CHAR_WIDTH = 8;
 const NODE_CHROME = 32;
+const FLOWCHART_TEXT_WIDTH = 200;
+const WRAP_AT = Math.floor(FLOWCHART_TEXT_WIDTH / CHAR_WIDTH);
+const characters = new Intl.Segmenter();
 
 // A diamond only fits a label in the rectangle inscribed at its center, about half its width and
 // height, so it needs a bigger box than a rectangle. Its height scales with its width so every
@@ -100,6 +103,39 @@ function labelLines(label) {
     count: lines.length,
     longest: Math.max(...lines.map((line) => line.length)),
   };
+}
+
+/**
+ * Label shown in a flowchart node, wrapped for both sizing and drawing
+ *
+ * Keep the author's line breaks. Break at a space when possible, and split a long
+ * identifier only between whole characters. Editing and serialization use the original.
+ *
+ * @param {string} label Label of the node
+ * @returns {string}
+ */
+export function flowchartLabel(label) {
+  if (label.length <= WRAP_AT) return label;
+  const lines = [];
+  for (const line of label.split("\n")) {
+    if (line.length <= WRAP_AT) {
+      lines.push(line);
+      continue;
+    }
+    let current = "";
+    for (const { segment } of characters.segment(line)) {
+      if (current && current.length + segment.length > WRAP_AT) {
+        const space =
+          segment === " " ? current.length : current.lastIndexOf(" ");
+        lines.push(space > 0 ? current.slice(0, space) : current);
+        current = space > 0 ? current.slice(space + 1) : "";
+        if (segment === " ") continue;
+      }
+      current += segment;
+    }
+    lines.push(current);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -208,7 +244,7 @@ function nodeSize(node, graphModel) {
       height: lines.count * NODE_LINE_HEIGHT + NOTE.padding,
     };
   }
-  const lines = labelLines(node.label);
+  const lines = labelLines(flowchartLabel(node.label));
   const width = Math.max(
     MIN_NODE_WIDTH,
     lines.longest * CHAR_WIDTH + NODE_CHROME,

@@ -11,6 +11,7 @@ import {
   ConnectionPreview,
   addDiagram,
   readDiagram,
+  useDiagramStore,
   renderEditor,
   settle,
   waitForStartup,
@@ -487,6 +488,36 @@ describe("legend", () => {
 });
 
 describe("subgraphs", () => {
+  it("places the checks between scan data and report, wrapping only the displayed labels", async () => {
+    cleanup();
+    const label =
+      "Does it have the right firmware, and did the last update work?";
+    const source = `flowchart TB
+    subgraph checks [Look for problems]
+        online[Is it online and without errors?]
+        firmware[${label}]
+        charging[Are the MeterValues and transactions normal?]
+    end
+    known --> checks --> report
+`;
+    await addDiagram("scan.mmd", source);
+    view = await renderEditor("scan.mmd");
+    const { positioned } = useDiagramStore.getState().diagrams["scan.mmd"];
+    const box = (id) => positioned.nodes.find((n) => n.id === id);
+    const [checks] = positioned.subgraphs;
+    expect(checks.y).toBeGreaterThan(box("known").y + box("known").height);
+    expect(box("report").y).toBeGreaterThan(checks.y + checks.height);
+    expect(box("firmware").width).toBeLessThan(250);
+    expect(box("firmware").height).toBeGreaterThan(box("known").height);
+    const shown =
+      nodeEl("firmware").querySelector(".graph-node-label").textContent;
+    expect(shown).toContain("\n");
+    expect(shown.replaceAll("\n", " ")).toBe(label);
+    doubleClick(nodeEl("firmware").querySelector(".graph-node"));
+    expect(q(".graph-node-label-input").value).toBe(label);
+    expect(readDiagram("scan.mmd").source).toBe(source);
+  });
+
   it("draws a box with the subgraph's title around its nodes, behind them", async () => {
     cleanup();
     await addDiagram(
