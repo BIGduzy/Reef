@@ -43,6 +43,28 @@ describe("canConnect", () => {
     expect(canConnect(graph, "Q", "E", { movingEdgeId: "e2" })).toBe(true);
   });
 
+  it("lets a Terminator without relations become a Start or an End", () => {
+    const terminator = (id, role) => ({ id, role, type: "Terminator" });
+    const flow = {
+      nodes: [
+        terminator("S", "Start"),
+        node("P", "Process"),
+        terminator("E", "End"),
+        terminator("L", "Start"),
+      ],
+      edges: [
+        { id: "e1", source: "S", target: "P" },
+        { id: "e2", source: "P", target: "E" },
+      ],
+    };
+    expect(canConnect(flow, "P", "L")).toBe(true);
+    expect(canConnect(flow, "L", "P")).toBe(true);
+    expect(canConnect(flow, "P", "S")).toBe(false);
+    expect(canConnect(flow, "E", "P")).toBe(false);
+    expect(canConnect(flow, "S", "L")).toBe(false);
+    expect(canConnect(flow, "L", "E")).toBe(true);
+  });
+
   it("a new step can follow any node with room for another outgoing relation", () => {
     expect(canAddNodeFrom(graph, "P")).toBe(true);
     expect(canAddNodeFrom(graph, "S")).toBe(false);

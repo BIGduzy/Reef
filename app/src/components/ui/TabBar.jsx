@@ -22,6 +22,16 @@ if (TRANSPARENT_DRAG_IMAGE) {
 }
 
 /**
+ * Selects the file name in an input that holds a diagram's path, without its directory
+ *
+ * @param {HTMLInputElement} input Input to select in
+ * @returns {void}
+ */
+function selectFileName(input) {
+  input.setSelectionRange(input.value.lastIndexOf("/") + 1, input.value.length);
+}
+
+/**
  * Bar with a tab for each open diagram and a button to add a diagram
  *
  * Clicking a tab opens it, double clicking its name edits its path and dragging it reorders the tabs.
@@ -78,7 +88,7 @@ export function TabBar() {
                 size={Math.max(stripExt(name).length + 2, 12)}
                 aria-label="Path of the diagram"
                 autoFocus
-                onFocus={(event) => event.target.select()}
+                onFocus={(event) => selectFileName(event.target)}
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") event.target.blur();

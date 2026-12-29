@@ -6,22 +6,13 @@ import {
 } from "../classDiagram";
 import { decodeEntities } from "./entities";
 
-// Mermaid's relation end markers, by the number its class parser gives them.
-const MARKERS = {
-  0: "aggregation",
-  1: "extension",
-  2: "composition",
-  3: "arrow",
-  4: "lollipop",
-};
-
 /**
  * Relation of a class diagram edge, from its marker and its line
  *
  * Inheritance and realization have the same marker and differ only by the dashed line, and so do
  * association and dependency, and link and dashed link.
  *
- * @param {string|null} marker Marker at the end of the relation (if any)
+ * @param {string} marker Marker at the end of the relation, or none
  * @param {boolean} isDashed Whether the line is dashed
  * @returns {string}
  */
@@ -30,18 +21,8 @@ function classRelation(marker, isDashed) {
   if (marker === "composition") return "composition";
   if (marker === "lollipop") return "lollipop";
   if (marker === "extension") return isDashed ? "realization" : "inheritance";
-  if (marker === "arrow") return isDashed ? "dependency" : "association";
+  if (marker === "dependency") return isDashed ? "dependency" : "association";
   return isDashed ? "dashedLink" : "link";
-}
-
-/**
- * Text Mermaid gives for something that isn't there, read as nothing
- *
- * @param {string} [text] Text from Mermaid's parser
- * @returns {string|null}
- */
-function present(text) {
-  return text && text !== "none" ? text : null;
 }
 
 /**
@@ -61,14 +42,13 @@ function plainLabel(label) {
  * @param {Object} member Member as Mermaid's class parser returns it
  * @returns {string}
  */
-export function memberText(member) {
-  const visibility = member.visibility ?? "";
-  const classifier = member.classifier ?? "";
-  if (member.memberType !== "method")
-    return decodeEntities(`${visibility}${member.id}${classifier}`);
+function memberText(member) {
+  const { visibility, name, classifier } = member;
+  if (member.kind !== "method")
+    return decodeEntities(`${visibility}${name}${classifier}`);
   const returns = member.returnType ? ` ${member.returnType}` : "";
   return decodeEntities(
-    `${visibility}${member.id}(${member.parameters ?? ""})${classifier}${returns}`,
+    `${visibility}${name}(${member.parameters})${classifier}${returns}`,
   );
 }
 
@@ -89,14 +69,11 @@ function declarationsToStyle(declarations) {
 /**
  * Class a node has (if any), without Mermaid's built-in default class
  *
- * @param {string} [cssClasses] Classes Mermaid lists for the node, split by spaces
+ * @param {string[]} classes Classes Mermaid lists for the class
  * @returns {string|null}
  */
-function classNameOf(cssClasses) {
-  return (
-    (cssClasses ?? "").split(" ").find((n) => n && !MERMAID_CLASSES.has(n)) ??
-    null
-  );
+function classNameOf(classes) {
+  return classes.find((name) => !MERMAID_CLASSES.has(name)) ?? null;
 }
 
 // Classes Mermaid gives classes of its own accord, the default class and the one for a class with a
@@ -186,79 +163,60 @@ function declaredNamespace(namespaces, id) {
  * The configuration in the front matter can draw the namespaces flat, each by its full name with
  * only the namespaces the text declares, and can hide the members of a class without any.
  *
- * @param {Object} db Mermaid's class diagram db
- * @param {Object} [context] The text the db was parsed from, and the configuration of its front matter
+ * @param {Object} model Mermaid's model of the class diagram
+ * @param {Object} [context] The text the model was parsed from, and the configuration of its front matter
  * @param {string} [context.source] Mermaid source text
  * @param {Object} [context.config] Configuration of the front matter
  * @returns {Object}
  */
-export function extractClassModel(db, { source = "", config = {} } = {}) {
+export function extractClassModel(model, { source = "", config = {} } = {}) {
   const isFlat = config.class?.hierarchicalNamespaces === false;
   const hidesEmptyMembers = config.class?.hideEmptyMembersBox === true;
-  const namespaceMap = db.getNamespaces();
+  const namespaceMap = new Map(model.namespaces.map((n) => [n.id, n]));
   const interactions = interactionsByClass(source);
-  const classes = [...db.getClasses().values()];
-  const classDefs = [...(db.styleClasses?.values() ?? [])].map(
-    (styleClass) => ({
-      name: styleClass.id,
-      style: declarationsToStyle(styleClass.styles ?? []),
-    }),
-  );
+  const classDefs = model.styleClasses.map(({ id, styles }) => ({
+    name: id,
+    style: declarationsToStyle(styles),
+  }));
 
   const seen = new Map();
-  const edges = db.getRelations().map((relation) => {
-    const atFirst = present(String(relation.relation.type1));
-    const atSecond = present(String(relation.relation.type2));
-    const isDashed = relation.relation.lineType === 1;
-    const isTwoWay = atFirst !== null && atSecond !== null;
-    const markedFirst = atFirst !== null && !isTwoWay;
-    const marker = MARKERS[markedFirst ? atFirst : atSecond] ?? null;
+  const edges = model.relations.map((relation) => {
+    const { start, end } = relation;
+    const isDashed = relation.line === "dotted";
+    const isTwoWay = start.type !== "none" && end.type !== "none";
+    const markedFirst = start.type !== "none" && !isTwoWay;
     // The end with the marker is the target. Without a marker, the relation goes from first to second.
-    const [source, target, sourceMultiplicity, targetMultiplicity] = markedFirst
-      ? [
-          relation.id2,
-          relation.id1,
-          relation.relationTitle2,
-          relation.relationTitle1,
-        ]
-      : [
-          relation.id1,
-          relation.id2,
-          relation.relationTitle1,
-          relation.relationTitle2,
-        ];
-    const pair = `${source}_${target}`;
+    const [source, target] = markedFirst ? [end, start] : [start, end];
+    const pair = `${source.id}_${target.id}`;
     const n = seen.get(pair) ?? 0;
     seen.set(pair, n + 1);
     return {
       id: `L_${pair}_${n}`,
-      source,
-      target,
-      relation: classRelation(marker, isDashed),
-      sourceRelation: isTwoWay
-        ? classRelation(MARKERS[atFirst] ?? null, isDashed)
-        : null,
+      source: source.id,
+      target: target.id,
+      relation: classRelation(target.type, isDashed),
+      sourceRelation: isTwoWay ? classRelation(source.type, isDashed) : null,
       markerFirst: markedFirst,
-      label: plainLabel(present(relation.title)) ?? null,
-      sourceMultiplicity: plainLabel(present(sourceMultiplicity)) ?? null,
-      targetMultiplicity: plainLabel(present(targetMultiplicity)) ?? null,
+      label: plainLabel(relation.label) || null,
+      sourceMultiplicity: plainLabel(source.multiplicity) || null,
+      targetMultiplicity: plainLabel(target.multiplicity) || null,
     };
   });
 
   const styleOf = (name) =>
     classDefs.find((classDef) => classDef.name === name)?.style ?? null;
-  const classNodes = classes.map((c) => {
-    const className = classNameOf(c.cssClasses);
+  const classNodes = model.classes.map((c) => {
+    const className = classNameOf(c.classes);
     return {
       id: c.id,
       label: plainLabel(c.label) ?? c.id,
       type: CLASS_NODE_TYPE,
       role: null,
       generic: c.type || null,
-      annotations: [...(c.annotations ?? [])],
-      attributes: (c.members ?? []).map(memberText),
-      methods: (c.methods ?? []).map(memberText),
-      style: ownStyle(declarationsToStyle(c.styles ?? []), [
+      annotations: [...c.annotations],
+      attributes: c.attributes.map(memberText),
+      methods: c.methods.map(memberText),
+      style: ownStyle(declarationsToStyle(c.styles), [
         styleOf("default"),
         styleOf(className),
       ]),
@@ -271,8 +229,7 @@ export function extractClassModel(db, { source = "", config = {} } = {}) {
     };
   });
 
-  const notes = [...(db.getNotes?.().values() ?? [])];
-  const noteNodes = notes.map((note) => ({
+  const noteNodes = model.notes.map((note) => ({
     id: note.id,
     // A note breaks its lines with \n, the way Mermaid's examples write them, or with <br>.
     label: plainLabel(note.text)?.replace(/\\n/g, "\n") ?? "",
@@ -283,7 +240,7 @@ export function extractClassModel(db, { source = "", config = {} } = {}) {
     className: null,
     parent: null,
   }));
-  const noteLinks = notes
+  const noteLinks = model.notes
     .filter((note) => note.class)
     .map((note) => ({
       id: `${NOTE_LINK}_${note.id}`,
@@ -293,7 +250,7 @@ export function extractClassModel(db, { source = "", config = {} } = {}) {
       label: null,
     }));
 
-  const interfaceNodes = (db.interfaces ?? []).map((item) => ({
+  const interfaceNodes = model.interfaces.map((item) => ({
     id: item.id,
     label: item.label,
     type: INTERFACE_NODE_TYPE,
@@ -315,7 +272,7 @@ export function extractClassModel(db, { source = "", config = {} } = {}) {
     // A dotted namespace such as Company.Engineering is inside Company.Engineering's parent,
     // Company, which exists even when the text never declares it. Drawn flat, only the declared
     // namespaces are drawn, each by its full name.
-    subgraphs: [...namespaceMap.values()]
+    subgraphs: model.namespaces
       .filter((namespace) => !isFlat || namespace.explicit)
       .map((namespace) => ({
         id: namespace.id,
@@ -325,6 +282,6 @@ export function extractClassModel(db, { source = "", config = {} } = {}) {
         parent: isFlat ? null : (namespace.parent ?? null),
       })),
     classDefs,
-    direction: db.getDirection?.() || null,
+    direction: model.direction,
   };
 }

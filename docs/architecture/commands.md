@@ -45,7 +45,7 @@ The connection rule, `canConnect`, answers for the preview while dragging and fo
 | Rule | Detail |
 | --- | --- |
 | Node roles | A diamond is a Decision; a stadium with an incoming relation is an End, otherwise a Start; anything else is a Process |
-| Limits per role | Start: 1 outgoing, 0 incoming. End: 0 outgoing, any number incoming. Others: no limit |
+| Limits per role | Start: 1 outgoing, 0 incoming. End: 0 outgoing, any number incoming. Others: no limit. A stadium takes the role the new relation gives it, so one without relations takes a relation either way and becomes a Start or an End |
 | No duplicates | A second relation in the same direction between the same two nodes is refused |
 | Relation to itself | Only after the pointer has left the node and come back, or by moving a relation's end onto the node at its other end |
 | Moving an end | The relation being moved doesn't count for duplicates or limits; dropping on empty canvas does nothing |

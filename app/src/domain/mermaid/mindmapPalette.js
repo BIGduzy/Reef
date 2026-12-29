@@ -1,5 +1,6 @@
 // A color of a mindmap's palette as Reef writes it in the front matter's themeCSS. It colors the
-// ideas with the color's class, which Mermaid puts on each idea written with it after :::.
+// ideas with the color's class, which Mermaid puts on each idea written with it after :::. Mermaid
+// 13 dropped themeCSS, so only Reef and earlier versions of Mermaid draw these colors.
 const RULE =
   /\.([A-Za-z_][\w-]*) rect, \.\1 path, \.\1 circle, \.\1 polygon \{ fill: (#[0-9a-fA-F]{3,8}) !important; \} \.\1 text \{ fill: (#[0-9a-fA-F]{3,8}) !important; \} \.\1 span \{ color: #[0-9a-fA-F]{3,8} !important; \}\s*/g;
 

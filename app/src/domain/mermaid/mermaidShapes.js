@@ -3,7 +3,7 @@ import { NODE_TYPES } from "../flowchart/nodeTypes";
 // How Mermaid writes each flowchart node type: its shape name, and the brackets around the label.
 // The only place that knows Mermaid's node syntax.
 const MERMAID_NODES = [
-  [NODE_TYPES.Process, "squareRect", "[", "]"],
+  [NODE_TYPES.Process, "square", "[", "]"],
   [NODE_TYPES.Decision, "diamond", "{", "}"],
   [NODE_TYPES.Terminator, "stadium", "([", "])"],
   [NODE_TYPES.PredefinedProcess, "subroutine", "[[", "]]"],
@@ -12,7 +12,7 @@ const MERMAID_NODES = [
   [NODE_TYPES.Preparation, "hexagon", "{{", "}}"],
   [NODE_TYPES.ManualOperation, "trapezoid", "[/", "\\]"],
   [NODE_TYPES.Connector, "circle", "((", "))"],
-  [NODE_TYPES.Reserved0, "roundedRect", "(", ")"],
+  [NODE_TYPES.Reserved0, "round", "(", ")"],
   [NODE_TYPES.Reserved1, "lean_left", "[\\", "\\]"],
   [NODE_TYPES.Reserved2, "inv_trapezoid", "[\\", "/]"],
   [NODE_TYPES.Reserved3, "odd", ">", "]"],

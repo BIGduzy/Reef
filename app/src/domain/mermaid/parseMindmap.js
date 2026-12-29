@@ -10,16 +10,16 @@ import { decodeEntities } from "./entities";
 import { readFrontMatter } from "./frontMatter";
 import { paletteFromCss } from "./mindmapPalette";
 
-// Node type of each shape number Mermaid's mindmap parser gives.
-const SHAPES = [
-  MINDMAP_NODE_TYPES.Plain,
-  MINDMAP_NODE_TYPES.Rounded,
-  MINDMAP_NODE_TYPES.Square,
-  MINDMAP_NODE_TYPES.Circle,
-  MINDMAP_NODE_TYPES.Cloud,
-  MINDMAP_NODE_TYPES.Bang,
-  MINDMAP_NODE_TYPES.Hexagon,
-];
+// Node type of each shape Mermaid's mindmap parser gives.
+const TYPES = {
+  default: MINDMAP_NODE_TYPES.Plain,
+  rounded: MINDMAP_NODE_TYPES.Rounded,
+  rect: MINDMAP_NODE_TYPES.Square,
+  circle: MINDMAP_NODE_TYPES.Circle,
+  cloud: MINDMAP_NODE_TYPES.Cloud,
+  bang: MINDMAP_NODE_TYPES.Bang,
+  hexagon: MINDMAP_NODE_TYPES.Hexagon,
+};
 
 /**
  * Label as Mermaid gives it, with its line breaks as newlines and its entities as characters
@@ -76,12 +76,12 @@ export function colorsKey(sectionColors, palette) {
  * the front matter's themeCSS. An idea with one of them among its classes, after :::, has that color
  * as its class and is drawn in it. The front matter can also lay the mindmap out as a tidy tree.
  *
- * @param {Object} db Mermaid's mindmap db
+ * @param {Object} model Mermaid's model of the mindmap
  * @param {Object} [context] The configuration of the front matter
  * @param {Object} [context.config] Configuration of the front matter
  * @returns {Object}
  */
-export function extractMindmapModel(db, { source = "", config = {} } = {}) {
+export function extractMindmapModel(model, { source = "", config = {} } = {}) {
   const isByDepth = config.mindmap?.colorBy === "depth";
   const sectionColors = sectionColorsFromTheme(config.themeVariables);
   const frontMatter = readFrontMatter(source);
@@ -98,20 +98,19 @@ export function extractMindmapModel(db, { source = "", config = {} } = {}) {
   const edges = [];
   const taken = new Set();
   const walk = (item, parentId, depth) => {
-    const id = freeId(taken, plainLabel(item.nodeId).replace(/\n/g, "<br>"));
+    const id = freeId(taken, plainLabel(item.id).replace(/\n/g, "<br>"));
     taken.add(id);
     // The first class that is a color of the palette is the idea's color, and its other classes
     // are kept as they are.
-    const classes = (item.class ?? "").split(/\s+/).filter(Boolean);
-    const className = classes.find(isColor) ?? null;
-    const others = classes.filter((c) => c !== className);
+    const className = item.classes.find(isColor) ?? null;
+    const others = item.classes.filter((c) => c !== className);
     nodes.push({
       id,
-      label: plainLabel(item.descr),
-      type: SHAPES[item.type] ?? MINDMAP_NODE_TYPES.Plain,
+      label: plainLabel(item.label),
+      type: TYPES[item.shape] ?? MINDMAP_NODE_TYPES.Plain,
       role: depth === 0 ? "Root" : null,
       core: depth === 0,
-      icon: item.icon ?? null,
+      icon: item.icon?.text ?? null,
       classes: others.length > 0 ? others.join(" ") : null,
       style: null,
       className,
@@ -126,9 +125,9 @@ export function extractMindmapModel(db, { source = "", config = {} } = {}) {
         label: null,
         depth,
       });
-    (item.children ?? []).forEach((child) => walk(child, id, depth + 1));
+    item.children.forEach((child) => walk(model.nodes[child], id, depth + 1));
   };
-  const root = db.getMindmap();
+  const root = model.nodes[0];
   if (root) walk(root, null, 0);
 
   // Theme colors of a section that are colors of an earlier palette become those colors' classes on

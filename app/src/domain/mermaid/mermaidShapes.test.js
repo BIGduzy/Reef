@@ -5,7 +5,7 @@ import { bracketsOfNodeType, nodeTypeOfShape } from "./mermaidShapes";
 
 // Every node shape Mermaid's flowchart parser reads.
 const MERMAID_SHAPES = [
-  "squareRect",
+  "square",
   "diamond",
   "stadium",
   "subroutine",
@@ -14,7 +14,7 @@ const MERMAID_SHAPES = [
   "hexagon",
   "trapezoid",
   "circle",
-  "roundedRect",
+  "round",
   "lean_left",
   "inv_trapezoid",
   "odd",

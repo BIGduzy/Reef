@@ -275,6 +275,24 @@ describe("tabs", () => {
     );
   });
 
+  it("+ next to a diagram in a directory selects only the new diagram's name, not its directory", async () => {
+    await addDiagram("flows/next.mmd", "flowchart TD\n    A\n");
+    useDiagramStore.setState({ activeTab: "flows/next.mmd" });
+    app = renderApp();
+    fireEvent.click(q(".tab-new"));
+    await waitFor(() =>
+      expect(useDiagramStore.getState().activeTab).toMatch(
+        /^flows\/untitled-\d+\.mmd$/,
+      ),
+    );
+    const input = q(".tab-rename-input");
+    expect(document.activeElement).toBe(input);
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toMatch(
+      /^untitled-\d+$/,
+    );
+    expect(input.selectionEnd).toBe(input.value.length);
+  });
+
   it("picking a diagram type in the selector starts the diagram with that type's starter text", async () => {
     await addDiagram("blank.mmd", "");
     useDiagramStore.setState({ activeTab: "blank.mmd" });

@@ -741,16 +741,17 @@ export function GraphView({ graph, positioned, editing, changes }) {
     return marked;
   }, [nodes, picking, connecting, movePreview]);
 
+  // Box of the selection in the layout the view moves to, so the view follows it to where it lands.
   const openBox = useMemo(() => {
     if (open?.kind === "node")
-      return shownModel.nodes.find((n) => n.id === open.id) ?? null;
+      return drawnModel.nodes.find((n) => n.id === open.id) ?? null;
     const route =
-      open?.kind === "edge" && shownModel.edges.find((e) => e.id === open.id);
+      open?.kind === "edge" && drawnModel.edges.find((e) => e.id === open.id);
     if (!route) return null;
     const point =
       route.labelPos ?? route.points[Math.floor(route.points.length / 2)];
     return { x: point.x, y: point.y, width: 0, height: 0 };
-  }, [open, shownModel]);
+  }, [open, drawnModel]);
 
   const isValidConnection = useCallback(
     (connection) =>

@@ -8,8 +8,6 @@ let mermaidReady;
  * @returns {Promise<Object>}
  */
 export function loadMermaid() {
-  // Mermaid's default export, because its bundled build ships a vulnerable DOMPurify
-  // (GHSA-m4gq-x24j-jpmf).
   mermaidReady ??= import("mermaid").then(({ default: mermaid }) => {
     const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     mermaid.initialize({
