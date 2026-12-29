@@ -138,7 +138,7 @@ export const DagreAdapter = {
    * Lays out a graph model
    *
    * Nodes and subgraphs are anchored at their top-left corner. Each route starts and ends on the
-   * node boxes. A relation to or from a subgraph runs straight between the box centers.
+   * node boxes. A subgraph connected as a whole gets a place in the flow like a node.
    *
    * A subgraph with a direction of its own flows that way when no relation crosses into its
    * content from outside it, as Mermaid does. Relations to the subgraph itself don't count.
@@ -150,7 +150,7 @@ export const DagreAdapter = {
    * @returns {Object} Positioned model
    */
   layout(graphModel, sizes) {
-    return layoutWithDirections(graphModel, sizes);
+    return layoutWithSubgraphs(graphModel, sizes);
   },
 };
 
@@ -178,24 +178,26 @@ function contentOf(graphModel, id) {
 }
 
 /**
- * Subgraphs that flow in a direction of their own, the outermost ones only
+ * Subgraphs to lay out separately, the outermost ones only
  *
- * Mermaid only uses a subgraph's direction when no relation joins something inside it to
- * something outside it.
+ * A subgraph can stand in for its content if no edge crosses its boundary. This lets Dagre
+ * rank edges to the box itself, and lets the content have its own direction when specified.
  *
  * @param {Object} graphModel Graph model
  * @returns {Object[]}
  */
-function ownDirectionSubgraphs(graphModel) {
+function separateSubgraphs(graphModel) {
   const subgraphs = graphModel.subgraphs ?? [];
+  if (!subgraphs.length) return [];
+  const endpoints = new Set(
+    graphModel.edges.flatMap((e) => [e.source, e.target]),
+  );
   const isolated = subgraphs.filter((subgraph) => {
-    if (!subgraph.direction) return false;
+    if (!subgraph.direction && !endpoints.has(subgraph.id)) return false;
     const inside = contentOf(graphModel, subgraph.id);
+    if (!inside.size) return false;
     return graphModel.edges.every(
-      (e) =>
-        inside.has(e.source) === inside.has(e.target) ||
-        e.source === subgraph.id ||
-        e.target === subgraph.id,
+      (e) => inside.has(e.source) === inside.has(e.target),
     );
   });
   const ids = new Set(isolated.map((s) => s.id));
@@ -231,7 +233,7 @@ function moved(positioned, { x, y }) {
 }
 
 /**
- * Lays out a graph model, each subgraph with a direction of its own on its own first
+ * Lays out a graph model, starting with the subgraphs that can be laid out separately
  *
  * The content of such a subgraph is laid out in its direction, and the subgraph then takes part in
  * the rest of the layout as one box of that size, which its content is moved into.
@@ -240,22 +242,24 @@ function moved(positioned, { x, y }) {
  * @param {Object} sizes Sizes to lay out
  * @returns {Object} Positioned model
  */
-function layoutWithDirections(graphModel, sizes) {
-  const own = ownDirectionSubgraphs(graphModel);
-  if (own.length === 0) return layoutFlat(graphModel, sizes);
+function layoutWithSubgraphs(graphModel, sizes) {
+  const separate = separateSubgraphs(graphModel);
+  if (separate.length === 0) return layoutFlat(graphModel, sizes);
 
-  const insides = new Map(own.map((s) => [s.id, contentOf(graphModel, s.id)]));
+  const insides = new Map(
+    separate.map((s) => [s.id, contentOf(graphModel, s.id)]),
+  );
   const hidden = new Set(
     [...insides.values()].flatMap((inside) => [...inside]),
   );
   const inner = new Map(
-    own.map((subgraph) => {
+    separate.map((subgraph) => {
       const inside = insides.get(subgraph.id);
       const lift = (item) =>
         item.parent === subgraph.id ? { ...item, parent: null } : item;
       const model = {
         ...graphModel,
-        direction: subgraph.direction,
+        direction: subgraph.direction ?? graphModel.direction,
         nodes: graphModel.nodes.filter((n) => inside.has(n.id)).map(lift),
         subgraphs: (graphModel.subgraphs ?? [])
           .filter((s) => inside.has(s.id))
@@ -264,7 +268,7 @@ function layoutWithDirections(graphModel, sizes) {
           (e) => inside.has(e.source) && inside.has(e.target),
         ),
       };
-      return [subgraph.id, layoutWithDirections(model, sizes)];
+      return [subgraph.id, layoutWithSubgraphs(model, sizes)];
     }),
   );
   const boundsOf = (positioned) => {
@@ -282,7 +286,7 @@ function layoutWithDirections(graphModel, sizes) {
 
   // Each such subgraph is one node of its size in the rest of the layout.
   const nodeSizes = new Map(sizes.nodes);
-  const stands = own.map((subgraph) => {
+  const stands = separate.map((subgraph) => {
     const bounds = boundsOf(inner.get(subgraph.id));
     nodeSizes.set(subgraph.id, {
       width: Math.max(
@@ -293,13 +297,13 @@ function layoutWithDirections(graphModel, sizes) {
     });
     return { id: subgraph.id, parent: subgraph.parent ?? null };
   });
-  const ownIds = new Set(own.map((s) => s.id));
+  const separateIds = new Set(separate.map((s) => s.id));
   const outer = layoutFlat(
     {
       ...graphModel,
       nodes: [...graphModel.nodes.filter((n) => !hidden.has(n.id)), ...stands],
       subgraphs: (graphModel.subgraphs ?? []).filter(
-        (s) => !hidden.has(s.id) && !ownIds.has(s.id),
+        (s) => !hidden.has(s.id) && !separateIds.has(s.id),
       ),
       edges: graphModel.edges.filter(
         (e) => !hidden.has(e.source) && !hidden.has(e.target),
@@ -309,7 +313,7 @@ function layoutWithDirections(graphModel, sizes) {
   );
 
   // The content goes into the box its subgraph got, below the title.
-  const placed = own.map((subgraph) => {
+  const placed = separate.map((subgraph) => {
     const box = outer.nodes.find((n) => n.id === subgraph.id);
     const positioned = inner.get(subgraph.id);
     const bounds = boundsOf(positioned);
@@ -323,7 +327,7 @@ function layoutWithDirections(graphModel, sizes) {
   });
   const allNodes = new Map(
     [
-      ...outer.nodes.filter((n) => !ownIds.has(n.id)),
+      ...outer.nodes.filter((n) => !separateIds.has(n.id)),
       ...placed.flatMap((p) => p.content.nodes),
     ].map((n) => [n.id, n]),
   );
@@ -346,6 +350,43 @@ function layoutWithDirections(graphModel, sizes) {
     subgraphs: (graphModel.subgraphs ?? []).map((s) => allSubgraphs.get(s.id)),
     edges: graphModel.edges.map((e) => allEdges.get(e.id)),
   };
+}
+
+/**
+ * Orders a subgraph's members when some also have edges crossing the boundary
+ *
+ * Dagre can't connect to a compound node. Give it edges to the leaves for ranking only.
+ * The visible edge still runs straight to the box.
+ *
+ * @param {Graph} graph Dagre graph
+ * @param {string} source First endpoint
+ * @param {string} target Second endpoint
+ * @param {string} id Edge id
+ */
+function rankSubgraphEdge(graph, source, target, id) {
+  const leaves = (node) => {
+    const children = graph.children(node);
+    return children.length ? children.flatMap(leaves) : [node];
+  };
+  const from = new Set(leaves(source));
+  const to = leaves(target);
+  // A group and one of its own members can't be ranked apart.
+  if (to.some((node) => from.has(node))) return;
+
+  if (from.size > 1 && to.length > 1) {
+    // One junction avoids an edge for every pair of members of two groups.
+    const junction = `\u0000${id}`;
+    graph.setNode(junction, { width: 1, height: 1 });
+    for (const node of from) graph.setEdge(node, junction);
+    for (const node of to) graph.setEdge(junction, node);
+    return;
+  }
+  for (const v of from) {
+    const successors = new Set(graph.successors(v));
+    for (const w of to) {
+      if (!successors.has(w)) graph.setEdge(v, w);
+    }
+  }
 }
 
 /**
@@ -406,6 +447,13 @@ function layoutFlat(graphModel, sizes) {
   for (const [key, edge] of representative) {
     const [v, w] = rankPair(edge);
     graph.setEdge(v, w, stackedLabel(sharing.get(key), sizes.labels), edge.id);
+  }
+
+  for (const edge of graphModel.edges) {
+    if (touchesSubgraph(edge)) {
+      const [v, w] = rankPair(edge);
+      rankSubgraphEdge(graph, v, w, edge.id);
+    }
   }
 
   layout(graph);

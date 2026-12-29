@@ -1,6 +1,7 @@
 import { Handle, Position, useConnection } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { NODE_TYPES } from "../../domain/flowchart";
+import { flowchartLabel } from "../../domain/geometry/drawnGeometry";
 import {
   CLASS_NODE_TYPE,
   INTERFACE_NODE_TYPE,
@@ -261,7 +262,9 @@ export function GraphNode({ id, data, width, height }) {
           <MindmapLabel label={data.label} icon={data.icon} />
         )}
         {!isClass && !isIdea && !isMark && !renaming && (
-          <span className="graph-node-label">{data.label}</span>
+          <span className="graph-node-label">
+            {data.type in NODE_TYPES ? flowchartLabel(data.label) : data.label}
+          </span>
         )}
         <Handle
           type="source"

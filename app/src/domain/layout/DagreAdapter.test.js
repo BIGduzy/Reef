@@ -162,6 +162,48 @@ describe("subgraphs", () => {
     const route = positioned.edges.find((e) => e.id === "c-empty");
     expect(route.points).toHaveLength(2);
     expect(route.labelPos).toBe(null);
+    const empty = positioned.subgraphs.find((s) => s.id === "empty");
+    const c = positioned.nodes.find((n) => n.id === "c");
+    expect(empty.y).toBeGreaterThan(c.y + c.height);
+  });
+
+  it("ranks a group even when an outside node also connects to a member", () => {
+    const graph = {
+      ...subgraphGraph,
+      nodes: [...subgraphGraph.nodes, graphNode("start", "Start", "Process")],
+      edges: [
+        edge("start", "outer"),
+        edge("a", "b"),
+        edge("b", "c"),
+        edge("outer", "c"),
+      ],
+    };
+    const positioned = DagreAdapter.layout(graph, drawnSizes(graph));
+    const outer = positioned.subgraphs.find((s) => s.id === "outer");
+    const start = positioned.nodes.find((n) => n.id === "start");
+    const c = positioned.nodes.find((n) => n.id === "c");
+    expect(outer.y).toBeGreaterThan(start.y + start.height);
+    expect(c.y).toBeGreaterThan(outer.y + outer.height);
+    expect(positioned.edges.map((e) => e.id)).toEqual(
+      graph.edges.map((e) => e.id),
+    );
+  });
+
+  it("orders two groups linked both by their boxes and by individual members", () => {
+    const graph = {
+      nodes: ["a", "b", "c", "d"].map((id, i) => ({
+        ...graphNode(id, id, "Process"),
+        parent: i < 2 ? "left" : "right",
+      })),
+      subgraphs: [{ id: "left" }, { id: "right" }],
+      edges: [edge("left", "right"), edge("a", "c")],
+      direction: "LR",
+    };
+    const positioned = DagreAdapter.layout(graph, drawnSizes(graph));
+    const [left, right] = positioned.subgraphs;
+    expect(right.x).toBeGreaterThan(left.x + left.width);
+    expect(positioned.nodes).toHaveLength(4);
+    expect(positioned.edges).toHaveLength(2);
   });
 });
 
