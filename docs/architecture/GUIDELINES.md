@@ -147,7 +147,7 @@ const routes = drawnRoutes(graph, positioned)
     - ** C2 ** Pipelines are plain arrays of steps run by`runPipeline`.The runner stays minimal: no branching, parallel or nested runners.Compose pipelines by spreading arrays: `[applyCommand, serializeGraph, ...editSource]`.
 - ** C3 ** A step is a named function (verb + object: `parseSource`, `layOutGraph`). It does the work of one diagram box and returns either the next context or`stop(outcome)`.
 - ** C4 ** The context stays small.A step returns only what later steps need.The top of each pipeline file lists the context fields.
-- ** C5 ** An entry function (`applySource`, `applyGraphEdit`, `relayout`, ...) runs a pipeline and commits the outcome in one store write.The store always holds a * matched set *: `source`, `type`, `graph` and `positioned` that came from the same run.Never set one of them on its own.A failed run sets `error` and keeps the previous matched set.
+- ** C5 ** An entry function (`applySource`, `applyGraphEdit`, ...) runs a pipeline and commits the outcome in one store write.The store always holds a * matched set *: `source`, `type`, `graph` and `positioned` that came from the same run.Never set one of them on its own.A failed run sets `error` and keeps the previous matched set.
 - ** C6 ** If a pipeline is async, its entry function ignores a result when a newer run has started for the same tab(a revision counter per tab is enough).
 - ** C7 ** Pipelines and their steps run in Node without React or a DOM.A step that needs the browser(for example text measurement) receives that capability as an injected function, so tests can stub it.
 
@@ -434,21 +434,21 @@ export { editSource, layoutSteps } from './editSource'
 export { graphEdit } from './graphEdit'
 export { applySource } from './applySource'
 export { applyGraphEdit } from './applyGraphEdit'
-export { relayout } from './relayout'
 ```
 
 ### F.Registries
 
   - ** F1 ** Per - type capabilities come from registries: `layoutEngineFor(type, preferredEngine)` in Domain, `editorRegistry[type]` in Components.A missing entry leads to a documented fallback.
 - ** F2 ** No separate list of types that repeats what a registry already knows.
+- ** F3 ** A layout engine doesn't know which diagram type or view it lays out for. Every engine takes `(graph, sizes, { run })` and returns the same positioned model, now or as a promise. An engine that runs outside the browser only maps the graph, and gets the program to run passed in as `run`, since Domain can't reach the server(A1).
 
 ** Example: registries(F1, F2) **
 
   ```js
 // src/domain/layout/index.js
 const layoutEngines = {
-  Flowchart: { dagre: dagreFlowchart },
-  Class: { dagre: dagreClass },
+  Flowchart: { dagre: DagreAdapter, tala: TalaAdapter },
+  Class: { dagre: DagreAdapter, tala: TalaAdapter },
 }
 
 export function layoutEngineFor(type, preferredEngine) {
@@ -540,6 +540,7 @@ flowchart TD
 | `diagramStore` | `isSourcePending[tab]` | Text typed but not yet committed |
 | `diagramStore` | `projectPath` | Folder the project lives in |
 | `configStore` | `layoutEngine` | Preferred layout engine |
+| `configStore` | `layoutPrograms` | Layout engines outside the browser that can be used |
 | `configStore` | `sourcePanelMode` | `closed`, `fixed` or`fit` |
 
 | Component | Reads | Writes |
@@ -548,7 +549,7 @@ flowchart TD
 | `TabBar` | `tabs`, `activeTab`, `isSourcePending` | `renameTab`, `closeTab`, `reorderTabs`, `setActiveTab` |
 | `SourcePanel` | `diagrams[activeTab].source`, `sourcePanelMode` | `setSourcePending`, `cycleSourcePanelMode`; calls`applySource` |
 | `ErrorBanner` | `diagrams[activeTab].error` | – |
-| `StatusBar` | `layoutEngine`, `diagrams[activeTab].type` | `setLayoutEngine`; calls`relayout` |
+| `StatusBar` | `layoutEngine`, `diagrams[activeTab].type` | `setLayoutEngine` |
 
 ** Example: `commands.md` **
 
@@ -578,7 +579,7 @@ flowchart TD
 | Reorder tabs | TabBar | `setActiveTab`, `reorderTabs` | Dragged tab becomes active |
 | Edit project path | AppBar | `setProjectPath` | Trimmed; old path kept if empty |
 | Toggle source panel | SourcePanel | `cycleSourcePanelMode` | closed → fixed(340 px) → fit(longest line) → closed |
-| Change layout engine | StatusBar | `setLayoutEngine`, then`relayout` | Runs`layoutSteps` on the current graph |
+| Change layout engine | StatusBar | `setLayoutEngine`, then`startLayoutSync` | Lays the shown diagram out again, and the others when they are opened |
 
 ### H.Diagram rules
 

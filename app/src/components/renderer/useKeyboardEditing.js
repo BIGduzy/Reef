@@ -85,6 +85,24 @@ function cycledClass(classDefs, current, backwards) {
   return names[(at + step + names.length) % names.length];
 }
 
+/**
+ * Whether something that is being renamed isn't in the diagram yet
+ *
+ * A new step is renamed right away, but its field only shows once the diagram is laid out. Until
+ * then a key press is meant for its name.
+ *
+ * @param {Object} renaming State of the inline rename gesture
+ * @param {Object} graph Graph model
+ * @returns {boolean}
+ */
+function isWaitingForField(renaming, graph) {
+  if (renaming.state !== "renaming") return false;
+  const { kind, id } = renaming.target;
+  if (kind !== "node" && kind !== "subgraph") return false;
+  const items = kind === "node" ? graph.nodes : (graph.subgraphs ?? []);
+  return !items.some((item) => item.id === id);
+}
+
 // Directions tried in turn for the first target of a new relation.
 const FIRST_TARGET_DIRECTIONS = ["down", "right", "left", "up"];
 
@@ -123,9 +141,9 @@ function subgraphDirectionPick(subgraph, index) {
 }
 
 /**
- * Handles a key press while a new relation's target is picked
+ * Handles a key press while a relation's target is picked
  *
- * Arrow keys move the target to the nearest node in that direction, Enter adds the relation when
+ * Arrow keys move the target to the nearest node in that direction, Enter adds or moves the relation when
  * the rules allow it and selects the target, and Escape stops. Other keys do nothing meanwhile.
  *
  * @param {KeyboardEvent} event Key press
@@ -140,9 +158,19 @@ function handleConnecting(event, options) {
     return;
   }
   if (event.key === "Enter") {
-    const { source, target } = connecting;
-    if (!canConnect(graph, source, target)) return;
-    editing.apply({ kind: "addEdge", source, target });
+    const { source, target, movingEdgeId } = connecting;
+    if (!canConnect(graph, source, target, { movingEdgeId })) return;
+    if (movingEdgeId) {
+      const edge = graph.edges.find((e) => e.id === movingEdgeId);
+      if (!edge || edge.source !== source) return;
+      if (edge.target !== target)
+        editing.apply({
+          kind: "setEdgeEndpoints",
+          edge: movingEdgeId,
+          source,
+          target,
+        });
+    } else editing.apply({ kind: "addEdge", source, target });
     setConnecting(null);
     select({ kind: "node", id: target });
     return;
@@ -174,12 +202,12 @@ function handleConnecting(event, options) {
  * @param {(id: string) => void} options.addNext Adds a step after a node, then selects and renames it
  * @param {() => void} options.toggleHelp Shows or hides the list of shortcuts
  * @param {() => void} options.fit Zooms to fit the whole diagram
- * @param {{source: string, target: string}|null} options.connecting New relation whose target is
+ * @param {{source: string, target: string, movingEdgeId?: string}|null} options.connecting Relation whose target is
  * being picked (if any)
  * @param {(id: string) => void} options.group Puts a node or subgraph in a new subgraph and renames
  * it
  * @param {(connecting: Object|null) => void} options.setConnecting Starts, moves or stops picking
- * the target of a new relation
+ * the target of a relation
  * @returns {void}
  */
 export function useKeyboardEditing(options) {
@@ -211,6 +239,7 @@ export function useKeyboardEditing(options) {
       const key = keyAction(event, open?.kind ?? null);
       if (!key) return;
       event.preventDefault();
+      if (isWaitingForField(rename.current, graph)) return;
       const node =
         open?.kind === "node" && graph.nodes.find((n) => n.id === open.id);
       const index = Number(key.key) - 1;
@@ -243,6 +272,26 @@ export function useKeyboardEditing(options) {
           if (!hidesLabel(node)) rename.send({ type: "open", target: open });
           return;
         case "connect": {
+          // A flowchart Start has room for only one relation. Pick up its existing end.
+          if (node?.role === "Start") {
+            const outgoing = graph.edges.filter(
+              (edge) => edge.source === open.id,
+            );
+            if (outgoing.length === 1) {
+              const { id, source, target: original } = outgoing[0];
+              // An arrow can point to a subgraph, but the keyboard picks nodes.
+              const target = drawn.nodes.some((n) => n.id === original)
+                ? original
+                : firstTarget(drawn, source);
+              if (!target) return;
+              latest.current.setConnecting({
+                source,
+                target,
+                movingEdgeId: id,
+              });
+              return;
+            }
+          }
           const target = firstTarget(drawn, open.id);
           if (target) latest.current.setConnecting({ source: open.id, target });
           return;

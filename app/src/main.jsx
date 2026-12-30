@@ -8,12 +8,17 @@ import "./index.css";
 import App from "./components/App";
 import { startDiskSync } from "./pipeline/diskSync";
 import { startFileWatch } from "./pipeline/fileWatch";
+import { findLayoutPrograms } from "./pipeline/layoutPrograms";
+import { startLayoutSync } from "./pipeline/layoutSync";
 import { openProject } from "./pipeline/openProject";
 import { startReviewDiff } from "./pipeline/review";
 
 // Starts reading the working directory before the first render. From then on every diagram that
-// changes is written to its file, and every file changed outside Reef is brought in for review.
+// changes is written to its file, every file changed outside Reef is brought in for review, and the
+// diagram that is shown is laid out with the layout engine the user picked.
 openProject();
+findLayoutPrograms();
+startLayoutSync();
 startDiskSync();
 startFileWatch();
 startReviewDiff();

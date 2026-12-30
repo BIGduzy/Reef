@@ -23,9 +23,10 @@ function lineCounts(diff) {
  * @returns {string}
  */
 function acceptTitle(review, canAccept) {
+  if (review.incoming?.rejecting) return "Updating the diagram";
   if (!canAccept) return "The new text doesn't parse yet";
   if (review.removed) return "Remove the diagram";
-  return "Take the changed file as it is";
+  return "Accept all remaining changes";
 }
 
 /**

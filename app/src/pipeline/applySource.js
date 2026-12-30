@@ -1,8 +1,8 @@
-import { useConfigStore } from "../stores/configStore";
 import { useDiagramStore } from "../stores/diagramStore";
 import { commitOutcome } from "./commitOutcome";
 import { defaultParse, editSource } from "./editSource";
 import { startRun } from "./latestRun";
+import { preferredEngine } from "./preferredEngine";
 import { runPipeline } from "./runPipeline";
 
 /**
@@ -23,32 +23,15 @@ export async function applySource(
   source,
   { parse = defaultParse, type } = {},
 ) {
-  const isLatest = startRun(tab);
+  const { isLatest, signal } = startRun(tab);
   useDiagramStore.getState().setText(tab, source);
-  const preferredEngine = useConfigStore.getState().layoutEngine;
   const outcome = await runPipeline(editSource, {
     source,
-    preferredEngine,
+    preferredEngine: preferredEngine(tab),
     parse,
     type,
+    signal,
   });
   if (!isLatest()) return;
   commitOutcome(tab, outcome);
-}
-
-/**
- * Applies the latest source text of every diagram
- *
- * Text that doesn't parse fails again and keeps its error.
- *
- * @param {Object} [capabilities] Options for applySource, used for every diagram
- * @returns {Promise<void[]>}
- */
-export function applyAllSources(capabilities) {
-  const { diagrams } = useDiagramStore.getState();
-  return Promise.all(
-    Object.entries(diagrams).map(([tab, diagram]) =>
-      applySource(tab, diagram.text, capabilities),
-    ),
-  );
 }

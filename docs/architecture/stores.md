@@ -8,6 +8,8 @@ What does each store hold, and which component reads or writes what?
 | `diagramStore` | `projectStatus`, `projectError` | Whether the working directory is being read, is open or couldn't be read, and why |
 | `diagramStore` | `diagrams[tab].text`, `diskText` | The latest text, which the source panel shows, and the text the diagram's file holds |
 | `diagramStore` | `diagrams[tab]` | Matched set `source`, `type`, `graph`, `positioned`, plus `error` |
+| `diagramStore` | `diagrams[tab].positioned.engine` | Layout engine the diagram was laid out for. When it isn't the preferred one, the diagram is laid out again once it is shown |
+| `diagramStore` | `runningLayouts` | How many layouts are being made outside the browser |
 | `diagramStore` | `diagrams[tab].status` | `loading` until the diagram's first run finishes; then `ready` once it has a matched set, or `failed` while every run has failed |
 | `diagramStore` | `diagrams[tab].error` | `{ kind: 'parse' \| 'layout' \| 'write' \| 'delete', message }`. The text that failed stays in `text` |
 | `diagramStore` | `diagrams[tab].isSourcePending` | Text typed but not yet committed |
@@ -15,6 +17,7 @@ What does each store hold, and which component reads or writes what?
 | `diagramStore` | `editingTab` | Tab whose name is being edited |
 | `diagramStore` | `projectPath`, `isEditingPath` | Working directory, and whether its path is being edited |
 | `configStore` | `layoutEngine` | Preferred layout engine |
+| `configStore` | `layoutPrograms` | Layout engines outside the browser that can be used, such as `tala` |
 | `configStore` | `sourcePanelMode` | `closed`, `fixed` or `fit` |
 
 | Component | Reads | Writes |
@@ -26,7 +29,7 @@ What does each store hold, and which component reads or writes what?
 | `TabBar` | `tabs`, `activeTab`, `editingTab`, tabs not synced with disk, tabs with a review | `setActiveTab`, `startRename`, `closeTab`, `reorderTabs`; calls `createDiagram` and `renameDiagram` |
 | `SourcePanel` | `activeTab`, the latest source of the active diagram, the changed file's text under review, `sourcePanelMode` | `setSourcePending`, `cycleSourcePanelMode`; calls `applySource` |
 | `ErrorBanner` | `diagrams[activeTab].error` | – |
-| `StatusBar` | `activeTab`, `diagrams[activeTab]`, `layoutEngine` | `setLayoutEngine`; calls `applyAllSources`, and `applySource` with the picked type |
+| `StatusBar` | `activeTab`, `diagrams[activeTab]`, `layoutEngine`, `layoutPrograms`, `runningLayouts` | `setLayoutEngine`; calls `changeDiagramType` with the picked type |
 | `AppBar` | `projectPath`, `isEditingPath` | `startEditPath`, `setProjectPath` |
 
 Only pipeline entry functions call `commitDiagram` (which sets `status` to `ready`) and

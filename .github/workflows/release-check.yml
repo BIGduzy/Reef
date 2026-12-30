@@ -55,9 +55,22 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tala/go.mod
+          cache-dependency-path: tala/go.sum
       - run: npm ci
       - run: npx oxlint src server bin program
       - run: npx depcruise src --config .dependency-cruiser.cjs
+      - name: Build and test TALA
+        run: |
+          npm run build:tala
+          cd ../tala
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+        env:
+          REEF_REQUIRE_TALA: "1"
       - run: npm test
 
   program:

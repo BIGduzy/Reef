@@ -5,8 +5,16 @@ import { parseArgs } from "node:util";
 export const DEFAULT_PORT = 4321;
 
 export const USAGE = `Usage: reef [dir] [options]
+       reef export <diagram.mmd> [--layout dagre|tala] [--fragment] [--lavish] [-o <file.html>]
 
 Opens the Mermaid diagrams in dir, or in the current folder, in the browser.
+Export writes HTML for Lavish to standard output without starting the editor.
+
+Export options
+  --layout dagre|tala       Lay out a flowchart, class or state diagram (default dagre)
+  --lavish                  Include diagram feedback controls and the relative source path
+  --fragment                Write just the diagram to put inside an HTML page
+  -o, --output <file.html>  Write to a file instead of standard output
 
 Options
   --port <number>  Listen on this port only, instead of ${DEFAULT_PORT} or the next free one
@@ -14,6 +22,18 @@ Options
   -v, --version    Show the version of Reef
   -h, --help       Show this help
 `;
+
+const EDITOR_OPTIONS = {
+  port: { type: "string" },
+  "no-open": { type: "boolean" },
+};
+
+const EXPORT_OPTIONS = {
+  lavish: { type: "boolean" },
+  layout: { type: "string" },
+  fragment: { type: "boolean" },
+  output: { type: "string", short: "o" },
+};
 
 /**
  * Number of a port as typed, or an error for anything that isn't a port
@@ -39,19 +59,40 @@ function portNumber(typed) {
  * @param {Object} context
  * @param {string} context.cwd Folder the command runs in
  * @param {Object} [context.env] Environment variables
- * @returns {{dir: string, port: number, isPortFixed: boolean, open: boolean, help: boolean, version: boolean}}
+ * @returns {{diagram: string, fragment: boolean, lavish?: boolean, layout?: string, output?: string} |
+ *   {dir: string, port: number, isPortFixed: boolean, open: boolean, help: boolean, version: boolean} |
+ *   {help?: boolean, version?: boolean}}
  */
 export function cliOptions(args, { cwd, env = {} }) {
+  const exporting = args[0] === "export";
   const { values, positionals } = parseArgs({
-    args,
+    args: exporting ? args.slice(1) : args,
     allowPositionals: true,
     options: {
-      port: { type: "string" },
-      "no-open": { type: "boolean" },
+      ...(exporting ? EXPORT_OPTIONS : EDITOR_OPTIONS),
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
   });
+  if (exporting) {
+    if (values.help || values.version) return values;
+    if (positionals.length !== 1 || !positionals[0].endsWith(".mmd"))
+      throw new Error("Expected one .mmd file to export");
+    if (values.output !== undefined && !/\.html?$/i.test(values.output))
+      throw new Error("Expected an HTML output file");
+    if (
+      values.layout !== undefined &&
+      !["dagre", "tala"].includes(values.layout)
+    )
+      throw new Error("Expected --layout dagre or --layout tala");
+    return {
+      layout: values.layout,
+      lavish: values.lavish,
+      diagram: resolve(cwd, positionals[0]),
+      fragment: !!values.fragment,
+      output: values.output && resolve(cwd, values.output),
+    };
+  }
   if (positionals.length > 1)
     throw new Error(`Expected one folder, got ${positionals.join(" ")}`);
   const typedPort = values.port ?? env.PORT;

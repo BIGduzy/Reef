@@ -1,6 +1,6 @@
 ---
 name: reef
-description: Work with Mermaid diagrams (.mmd files) that a user edits in Reef, the visual Mermaid editor. Use when reading, creating or changing .mmd files in a project where the user runs Reef, when the user mentions Reef or reviewing diagram changes, or when asked to install Reef.
+description: Work with Mermaid diagrams (.mmd files) in Reef, the visual Mermaid editor. Use when reading, creating, changing or reviewing diagrams in a Reef project, exporting diagrams as HTML for Lavish, or helping the user run or install Reef.
 ---
 
 # Working with Reef
@@ -40,6 +40,24 @@ A new `.mmd` file appears in Reef without a review, and the user can open it fro
 ## Diagrams Reef can edit
 
 Reef edits flowcharts (with subgraphs), class diagrams, state diagrams (with composite states) and mindmaps. It shows other Mermaid diagram types read only, so the user reviews your changes to those but edits them as text.
+
+## Exporting a diagram for Lavish
+
+Run `reef export docs/flow.mmd --fragment --lavish` from the project root. Insert the entire fragment inline in the body of the artifact, including its style and script. Keep it outside any `.mermaid` container so Lavish preserves the Reef drawing. The export includes the diagram path relative to the working directory, or only the filename for a file outside it. Omit `--lavish` for script-free HTML with ordinary annotations.
+
+For a flowchart, class diagram or state diagram, use the requested engine with `--layout dagre` or `--layout tala`. For example, `reef export docs/flow.mmd --layout tala --fragment --lavish` uses TALA for compact placement and right-angled lines. Dagre is the default. Keep the same engine when refreshing the artifact. The fragment records it in `data-layout`. If TALA is unavailable, report that to the user and keep the previous artifact. Omit `--layout` for mindmaps and read-only diagrams.
+
+For a page with just one diagram, run `reef export docs/flow.mmd --lavish -o flow.html`. Without `-o`, Reef prints the HTML.
+
+When the user wants a Lavish review, open the finished artifact in the environment that holds the file, for example with `npx -y lavish-axi flow.html`. Check which machine or sandbox is running Lavish and which port it listens on. If the user is elsewhere, use that environment's browser preview or forward the port from that same environment. Recheck the session and forwarding when switching environments. Tell the user which side of the connection you verified.
+
+For interactive pages, link the surrounding text to the drawing with `[data-node-id]`, `[data-subgraph-id]` and `g[data-edge-id]`. Edges expose `data-source`, `data-target` and `data-relation`. To compare layouts, export a fragment for each engine and scope these selectors to each `.reef-diagram`. The two fragments have distinct HTML IDs and share the same source IDs.
+
+Keep the diagram's feedback controls accessible. Reviewers can turn off **Diagram feedback** for Lavish text selection and ordinary annotations. Read-only diagram types use ordinary annotations throughout.
+
+A comment with `target.type` equal to `reef` carries the diagram path, layout, element kind and ID. Edges include source, target and relation. Class members include the part, member text and index. Check these against the current diagram before editing, especially if multiple edges share endpoints. Treat the path as a hint within the project. For ordinary annotations, match the selector and text to the exported HTML.
+
+Read the `.mmd` file again, apply the requested changes there and export again. Replace just that fragment in a larger artifact, keeping the surrounding text and interactions intact. For a standalone page, export to the same path. Lavish reloads it. If the user changes or rejects the edit in Reef, refresh the export from the file they kept.
 
 ## Running Reef
 

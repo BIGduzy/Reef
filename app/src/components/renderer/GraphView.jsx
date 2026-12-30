@@ -16,8 +16,7 @@ import {
   selectionAfterEdgeDelete,
   selectionAfterNodeDelete,
 } from "../../editing/selection";
-import { isOwnChange } from "../../domain/diff";
-import { dropLanding } from "../../domain/geometry/navigation";
+import { dropLanding, innermostBoxAt } from "../../domain/geometry/navigation";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { isStartOrEnd, STATE_NODE_TYPES } from "../../domain/stateDiagram";
 import { MIN_ZOOM } from "./viewport";
@@ -26,6 +25,12 @@ import { useLayoutTransition } from "./useLayoutTransition";
 import { Legend } from "../ui/Legend";
 import { ConnectionPreview } from "./ConnectionPreview";
 import { FitViewControl } from "./FitViewControl";
+import {
+  DiagramTitle,
+  titleNodes,
+  drawnStyle,
+  subgraphDepth,
+} from "./diagramParts";
 import { GraphNode, NodeBefore } from "./GraphNode";
 import { SubgraphBox } from "./SubgraphBox";
 import { RelationMarkers, relationEdgeTypes } from "./RelationEdges";
@@ -49,51 +54,6 @@ const nodeTypes = {
   subgraph: SubgraphBox,
   diagramTitle: DiagramTitle,
 };
-
-// Height of the title above a diagram, and the room between it and the diagram.
-const TITLE_HEIGHT = 28;
-const TITLE_GAP = 16;
-
-/**
- * Title of a diagram, drawn above it
- *
- * @param {Object} props
- * @param {Object} props.data Title of the diagram
- * @returns {JSX.Element}
- */
-function DiagramTitle({ data }) {
-  return <div className="diagram-title">{data.title}</div>;
-}
-
-/**
- * Title of the diagram (if any), centered above everything in it
- *
- * @param {Object} graph Diagram's graph model
- * @param {Object} drawnModel Drawn model with node and subgraph boxes
- * @returns {Object[]}
- */
-function titleNodes(graph, drawnModel) {
-  const boxes = [...drawnModel.nodes, ...(drawnModel.subgraphs ?? [])];
-  if (!graph.title || boxes.length === 0) return [];
-  const left = Math.min(...boxes.map((b) => b.x));
-  const right = Math.max(...boxes.map((b) => b.x + b.width));
-  const top = Math.min(...boxes.map((b) => b.y));
-  const width = right - left;
-  return [
-    {
-      id: "diagram-title",
-      type: "diagramTitle",
-      position: { x: left, y: top - TITLE_HEIGHT - TITLE_GAP },
-      data: { title: graph.title },
-      selectable: false,
-      draggable: false,
-      connectable: false,
-      focusable: false,
-      style: { width, height: TITLE_HEIGHT, pointerEvents: "none" },
-      measured: { width, height: TITLE_HEIGHT },
-    },
-  ];
-}
 
 // How far the base version of a changed node sits up and to the left of the node, so its outline
 // stays visible next to the node's own.
@@ -129,24 +89,6 @@ function diffClassName(mark) {
 }
 
 /**
- * Style a node is drawn with, from the default class, its own class and its own style, in that order
- *
- * @param {Object} node Node of the graph
- * @param {Object[]} [classDefs] Classes defined in the diagram (if any)
- * @returns {Object|null}
- */
-function drawnStyle(node, classDefs = []) {
-  const styleOf = (name) =>
-    name ? classDefs.find((c) => c.name === name)?.style : null;
-  const style = {
-    ...styleOf("default"),
-    ...styleOf(node.className),
-    ...node.style,
-  };
-  return Object.keys(style).length > 0 ? style : null;
-}
-
-/**
  * Part of a class box being edited (if any), its name, attributes or methods
  *
  * @param {Object} rename Inline rename gesture state
@@ -158,22 +100,6 @@ function editingPartOf(rename, id) {
   if (rename.target.kind === "node") return "name";
   if (rename.target.kind === "members") return rename.target.part;
   return null;
-}
-
-/**
- * Accepts one marked change of a diff (if it can be accepted on its own)
- *
- * An edge that comes or goes with one of its nodes is accepted with that node.
- *
- * @param {Object} [changes] Differences shown on the graph (if any)
- * @param {string} kind Kind of the item, `node`, `edge` or `subgraph`
- * @param {string} id Id of the item
- * @returns {(() => void)|undefined}
- */
-function acceptFor(changes, kind, id) {
-  if (!changes?.onAccept || !isOwnChange(changes, { kind, id }))
-    return undefined;
-  return () => changes.onAccept({ kind, id });
 }
 
 /**
@@ -249,18 +175,6 @@ function beforeNodes(graph, layoutById, changes) {
 }
 
 /**
- * How many subgraphs a subgraph is in
- *
- * @param {Object[]} subgraphs Subgraphs of the graph model
- * @param {Object} subgraph Subgraph to count for
- * @returns {number}
- */
-function subgraphDepth(subgraphs, subgraph) {
-  const parent = subgraphs.find((s) => s.id === subgraph.parent);
-  return parent ? 1 + subgraphDepth(subgraphs, parent) : 0;
-}
-
-/**
  * React Flow nodes for the boxes around subgraphs
  *
  * The boxes are drawn below every node, nested boxes above the boxes they're in. They let the
@@ -303,7 +217,7 @@ function subgraphNodes(
         data: {
           label: subgraph.label,
           labelBefore: changes?.before.subgraphs.get(subgraph.id)?.label,
-          accept: acceptFor(changes, "subgraph", subgraph.id),
+          reviewActions: changes?.actionsFor("subgraph", subgraph.id),
           style: drawnStyle(subgraph, graph.classDefs),
           direction: subgraph.direction ?? null,
           // A removed subgraph in a diff can't be edited.
@@ -433,7 +347,7 @@ function toFlow(
         canConnectOutgoing: canTakeEdge(capacityModel, n.id, "outgoing"),
         canConnectIncoming: canTakeEdge(capacityModel, n.id, "incoming"),
         entering: entering.nodes.has(n.id),
-        accept: acceptFor(changes, "node", n.id),
+        reviewActions: changes?.actionsFor("node", n.id),
       },
       ...(isRemoved && { selectable: false, connectable: false }),
       // A diamond only fills part of its box, so its wrapper lets the pointer through to the
@@ -485,7 +399,7 @@ function toFlow(
         entering: entering.edges.has(e.id),
         mark,
         before: changes?.before.edges.get(e.id),
-        accept: acceptFor(changes, "edge", e.id),
+        reviewActions: changes?.actionsFor("edge", e.id),
       },
       ...(mark === "removed" && { selectable: false }),
     };
@@ -526,14 +440,15 @@ function toFlow(
  * the diagram type edits subgraphs)
  * @param {Object} props.editing.rules How editing works in the diagram type, see editing/diagramEditing.js
  * @param {Function} [props.editing.layoutMoves] Lays out every place a dragged node can move to (if
- * nodes can be moved)
+ * nodes can be moved with a preview)
+ * @param {Function} [props.editing.subgraphChanges] Moves of a dragged node into another subgraph (if
+ * nodes can be moved without a preview)
  * @param {Function} [props.editing.layoutNewSteps] Lays out every place a new node can go (if any)
  * @param {Object} [props.changes] Differences to draw on the graph (if any)
- * @param {Object} props.changes.graph Graph the differences were made on, the same as props.graph
  * @param {Object} props.changes.marks Mark of each added, removed or changed node, edge and subgraph by id
  * @param {Object} props.changes.before Base version of each changed node, edge, subgraph and class
  * @param {Object} props.changes.parts What differs about each changed node by id
- * @param {(change: Object) => void} [props.changes.onAccept] Accepts one change, as `{ kind, id }` (if changes can be accepted)
+ * @param {(kind: string, id: string) => Object|undefined} props.changes.actionsFor Actions to accept or reject an independent change (if any)
  * @returns {JSX.Element}
  */
 export function GraphView({ graph, positioned, editing, changes }) {
@@ -588,6 +503,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
           positioned.subgraphs,
         );
         if (index !== -1) command = placements[index].command;
+      } else if (dropPoint) {
+        const parent = innermostBoxAt(positioned.subgraphs, dropPoint);
+        command = { ...command, parent };
       }
       editing.apply(command);
       setOpen({ kind: "node", id });
@@ -606,14 +524,14 @@ export function GraphView({ graph, positioned, editing, changes }) {
   );
   const create = useCreateRelation(editedGraph, editing && applyCreated);
   const [showsShortcuts, setShowsShortcuts] = useState(false);
-  // New relation whose target is picked with the keyboard (if any), as { source, target }.
+  // Relation whose target is picked with the keyboard (if any).
   const [connecting, setConnecting] = useState(null);
   // Picking stops when the selection moves away from the relation's source.
   useEffect(() => {
     if (connecting && !(open?.kind === "node" && open.id === connecting.source))
       setConnecting(null);
   }, [open, connecting]);
-  const movingEdgeId = reconnect.movingEdgeId;
+  const movingEdgeId = reconnect.movingEdgeId ?? connecting?.movingEdgeId;
 
   // The view moves to each new layout instead of jumping to it.
   // While a node is moved, the diagram shows the layout it would get where the node lands.
@@ -694,19 +612,25 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const openEdgeRoute =
     openEdge && shownModel.edges.find((e) => e.id === open.id);
   const openEdgeAnchor = openEdgeRoute?.labelPos;
-  // Box of the selection, so the camera can follow it when it goes out of view.
   // The relation being picked, with its target marked, and whether the rules allow it.
   const picking = useMemo(() => {
     if (!connecting) return null;
     const boxOf = (id) => shownModel.nodes.find((n) => n.id === id);
-    const labelOf = (id) => editedGraph.nodes.find((n) => n.id === id)?.label;
+    const labelOf = (id) =>
+      editedGraph.nodes.find((n) => n.id === id)?.label || id;
+    const moving =
+      connecting.movingEdgeId &&
+      editedGraph.edges.find((edge) => edge.id === connecting.movingEdgeId);
     const sourceBox = boxOf(connecting.source);
     const targetBox = boxOf(connecting.target);
     if (!sourceBox || !targetBox) return null;
     return {
       source: { box: sourceBox, label: labelOf(connecting.source) },
       target: { box: targetBox, label: labelOf(connecting.target) },
-      isAllowed: canConnect(editedGraph, connecting.source, connecting.target),
+      originalTarget: moving ? labelOf(moving.target) : undefined,
+      isAllowed: canConnect(editedGraph, connecting.source, connecting.target, {
+        movingEdgeId: connecting.movingEdgeId,
+      }),
     };
   }, [connecting, shownModel, editedGraph]);
   const flowNodes = useMemo(() => {

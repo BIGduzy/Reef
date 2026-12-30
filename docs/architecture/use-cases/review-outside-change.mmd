@@ -20,25 +20,37 @@ sequenceDiagram
 
     Agent->>applyFileChange: changes or deletes a .mmd file
     applyFileChange->>diagramStore: open a review, the diagram stays as it is
-    applyFileChange->>diagramStore: the changed text, parsed and laid out, as the incoming side
+    applyFileChange->>review: review the changed text
+    review->>diagramStore: the incoming text, then its parsed diagram or error
     diagramStore-->>review: the diagram or the incoming side changed
     review->>diagramStore: the changes, laid out as one graph with the diagram
-    diagramStore-->>Editor: left the diagram, editable, right the changes with a ✓ each, one camera
-    diagramStore-->>SourcePanel: the diagram's text, editable, with the changed file's lines inline and a ✓ per block
+    diagramStore-->>Editor: left the diagram, editable, right the changes with ✓ and ×, one camera
+    diagramStore-->>SourcePanel: editable text with ✓ and × for each changed line
     opt the user edits the diagram on the left
         User->>diagramStore: the edit, the changes on the right follow
         Note over diskSync: nothing is written during a review
+    end
+    opt the user rejects a visual change
+        User->>Editor: × on a node, relation, group or style class
+        Editor->>review: apply the reverse change to the incoming diagram
+        review->>diagramStore: update the incoming text and diagram
+    end
+    opt the user rejects a line
+        User->>SourcePanel: × on a change in the text
+        SourcePanel->>review: restore the original line or drop the added line
+        review->>diagramStore: update the incoming text and diagram
     end
     opt the user accepts one change
         User->>review: ✓ on a change on the canvas
         review->>diagramStore: the change taken into the diagram
         User->>SourcePanel: ✓ on a change in the text
         SourcePanel->>diagramStore: the changed lines taken into the diagram's text
-        Note over review: once the diagram matches, the changed file is taken as it is
+        Note over review: once both sides match, the review closes
     end
     alt accept all
         User->>review: accept all
-        review->>diagramStore: the changed file becomes the diagram, or a deleted diagram is removed
+        review->>diagramStore: take the remaining changes or remove a deleted diagram
+        diskSync->>diskSync: write the result if any changes were rejected
     else reject all
         User->>review: reject all
         review->>diagramStore: close the review, the diagram stays
@@ -47,7 +59,8 @@ sequenceDiagram
 %% A later change from the agent replaces the incoming side, and a change to the text the diagram
 %% already has closes the review, as does editing the diagram's text into the changed file's text. Changed text that doesn't parse shows its error and can't be
 %% accepted. A new file is loaded without a review.
-%% Entry points: `acceptChange(path, change)`, `acceptReview(path)`, `rejectReview(path)` and
+%% Entry points: `reviewIncoming(path, text)`, `acceptChange(path, change)`, `rejectChange(path, change)`,
+%% `acceptReview(path)`, `rejectReview(path)` and
 %% `startReviewDiff()` in `app/src/pipeline/review.js`, `applyFileChange(change)` in
 %% `app/src/pipeline/fileWatch.js`. One change is taken by `takeChange` in
 %% `app/src/domain/diff/takeChange.js`, as the `takeChange` edit command.

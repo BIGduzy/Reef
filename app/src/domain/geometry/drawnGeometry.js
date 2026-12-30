@@ -340,20 +340,74 @@ function endOutsideOutline({ type, box }, end, toward) {
   return { x: centerX + dx / reach, y: centerY + dy / reach };
 }
 
+// Halvings of a line to find where it crosses an outline, which is exact to far below a pixel.
+const CROSSING_STEPS = 24;
+
+/**
+ * Route end moved along its own line to just outside the shape drawn in a node's box
+ *
+ * The line keeps its direction, so a line with right angles stays straight. An end next to a short
+ * line keeps half of that line.
+ *
+ * @param {Object} node Node the route ends at
+ * @param {string} node.type Node type of the node
+ * @param {Object} node.box Node's box, anchored at its top-left corner
+ * @param {{x: number, y: number}} end End of the route
+ * @param {{x: number, y: number}} from Next point of the route, which the line comes from
+ * @returns {{x: number, y: number}}
+ */
+function endAlongLine({ type, box }, end, from) {
+  const length = Math.hypot(end.x - from.x, end.y - from.y);
+  if (length === 0) return end;
+  const along = { x: (end.x - from.x) / length, y: (end.y - from.y) / length };
+  const at = (distance) => ({
+    x: from.x + along.x * distance,
+    y: from.y + along.y * distance,
+  });
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const isOutside = (distance) => {
+    const point = at(distance);
+    const reach = outlineReach(
+      type,
+      box.width / 2,
+      box.height / 2,
+      point.x - center.x,
+      point.y - center.y,
+    );
+    return reach > 1;
+  };
+  // The line is deepest in the shape where it passes the center.
+  let inside = (center.x - from.x) * along.x + (center.y - from.y) * along.y;
+  if (inside <= 0 || isOutside(inside)) return end;
+  let outside = 0;
+  if (!isOutside(outside)) return at(length / 2);
+  for (let step = 0; step < CROSSING_STEPS; step++) {
+    const middle = (outside + inside) / 2;
+    if (isOutside(middle)) outside = middle;
+    else inside = middle;
+  }
+  return at(outside);
+}
+
 /**
  * Moves a route's ends to just outside the shapes drawn in its nodes' boxes
+ *
+ * Each end is aimed at the center of its node, or stays on its own line for a route with right
+ * angles.
  *
  * @param {Array<{x: number, y: number}>} points Points of the route
  * @param {Object} source Source node
  * @param {string} source.type Node type of the node
  * @param {Object} source.box Node's box, anchored at its top-left corner
  * @param {Object} target Target node, with the same fields as the source node
+ * @param {string|null} [curveName] Curve the route is drawn as (if any)
  * @returns {Array<{x: number, y: number}>}
  */
-export function routeToOutlines(points, source, target) {
+export function routeToOutlines(points, source, target, curveName) {
   if (points.length < 2) return points;
-  const first = endOutsideOutline(source, points[0], points[1]);
-  const last = endOutsideOutline(target, points.at(-1), points.at(-2));
+  const moveEnd = curveName === "orthogonal" ? endAlongLine : endOutsideOutline;
+  const first = moveEnd(source, points[0], points[1]);
+  const last = moveEnd(target, points.at(-1), points.at(-2));
   return [first, ...points.slice(1, -1), last];
 }
 
@@ -393,7 +447,12 @@ export function drawnRoutes(graphModel, positionedModel) {
         edge?.relation === "branch" && positionedModel.edgeCurve === "linear";
       const points =
         source?.box && target?.box && !isUnderBoxes
-          ? routeToOutlines(route.points, source, target)
+          ? routeToOutlines(
+              route.points,
+              source,
+              target,
+              positionedModel.edgeCurve,
+            )
           : route.points;
       const labelPos =
         route.labelPos ?? sampleRoute(points, positionedModel.edgeCurve, 3)[1];

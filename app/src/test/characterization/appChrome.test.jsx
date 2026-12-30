@@ -380,7 +380,7 @@ describe("tabs", () => {
 });
 
 describe("status bar and app bar", () => {
-  it("only Dagre can be picked as layout engine; picking it keeps the graph view", async () => {
+  it("without TALA only Dagre can be picked as layout engine; picking it keeps the graph view", async () => {
     useDiagramStore.setState({ activeTab: "TextBasedEditFlow.mmd" });
     app = renderApp();
     await waitFor(() => expect(qa(".react-flow__node")).toHaveLength(15));
@@ -391,7 +391,7 @@ describe("status bar and app bar", () => {
     );
     expect(options).toEqual([
       ["Dagre", false],
-      ["D2", true],
+      ["TALA", true],
     ]);
     fireEvent.click([...dropdown.querySelectorAll(".dropdown-option")][0]);
     expect(useConfigStore.getState().layoutEngine).toBe("dagre");
@@ -675,6 +675,68 @@ describe("reviewing changes made outside Reef", () => {
     expect(readDiagram(tab).source).toBe(incoming);
   });
 
+  it("rejects one node with its relation on the canvas and accepts the other", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    const source = `${before}    Extra[Extra]\n    Other[Other]\n    UpdateView --> Extra\n`;
+    act(() =>
+      sampleFiles.changeOutside({ kind: "changed", path: tab, source }),
+    );
+    const added = (id) =>
+      q(`.review-pane .diff-added[data-id="${id}"] .diff-reject`);
+    await waitFor(() => expect(added("Extra")).not.toBeNull());
+    expect(qa(".review-pane .diff-reject")).toHaveLength(2);
+    fireEvent.click(added("Extra"));
+    await waitFor(() => expect(added("Other")).not.toBeNull());
+    expect(added("Extra")).toBeNull();
+    expect(q(".source-editor").textContent).not.toContain("Extra[Extra]");
+    expect(readDiagram(tab).source).toBe(before);
+    expect(sampleFiles.contents.get(tab)).toBe(source);
+    fireEvent.click(q(".review-accept"));
+    await waitFor(() => expect(sampleFiles.contents.get(tab)).not.toBe(source));
+    const result = readDiagram(tab);
+    expect(result.source).not.toContain("Extra");
+    expect(result.source).toContain("Other[Other]");
+    expect(result.graph.edges.some((e) => e.target === "Extra")).toBe(false);
+  });
+
+  it("rejects a node rename, an edge label, a subgraph and a style class on the canvas", async () => {
+    // React Flow needs both panes mounted before measuring the handles that anchor edges.
+    const { observe } = ResizeObserver.prototype;
+    vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(
+      function (target) {
+        queueMicrotask(() => observe.call(this, target));
+      },
+    );
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    const before =
+      "flowchart TD\n    classDef hot fill:#ff0000\n    subgraph box [Group]\n        A[Draft]:::hot\n        B[Review]\n    end\n    A -->|next| B\n";
+    await commitSource(tab, before);
+    app = renderApp();
+    const source = before
+      .replace("Draft", "Write")
+      .replace("next", "skip")
+      .replace("Group", "Process")
+      .replace("#ff0000", "#00ff00");
+    act(() =>
+      sampleFiles.changeOutside({ kind: "changed", path: tab, source }),
+    );
+    for (const selector of [
+      '[data-id="A"]',
+      ".relation-edge-label",
+      ".subgraph-title",
+      ".legend-row",
+    ]) {
+      const button = () => q(`.review-pane ${selector} .diff-reject`);
+      await waitFor(() => expect(button(), selector).not.toBeNull());
+      fireEvent.click(button());
+    }
+    await waitFor(() => expect(q(".review-bar")).toBeNull());
+    expect(readDiagram(tab).source).toBe(before);
+    await waitFor(() => expect(sampleFiles.contents.get(tab)).toBe(before));
+  });
+
   it("the source panel shows the changed file's lines inline; a change taken there goes into the source", async () => {
     act(() => useDiagramStore.getState().setActiveTab(tab));
     app = renderApp();
@@ -695,6 +757,87 @@ describe("reviewing changes made outside Reef", () => {
     fireEvent.click(q(".source-editor .source-diff-accept"));
     await waitFor(() => expect(q(".review-bar")).toBe(null));
     expect(readDiagram(tab).source).toBe(`${before}    Extra[Extra]\n`);
+  });
+
+  it("rejects one of several added lines and accepts the rest without writing early", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    const source = `${before}    First[First]\n    Second[Second]\n    Third[Third]\n`;
+    act(() =>
+      sampleFiles.changeOutside({ kind: "changed", path: tab, source }),
+    );
+    await waitFor(() => expect(qa(".source-diff-reject")).toHaveLength(3));
+    fireEvent.click(qa(".source-diff-reject")[1]);
+    await waitFor(() => expect(qa(".review-pane .diff-added")).toHaveLength(2));
+    expect(q(".cm-diff-incoming").textContent).not.toContain("Second");
+    expect(readDiagram(tab).source).toBe(before);
+    expect(sampleFiles.contents.get(tab)).toBe(source);
+    fireEvent.click(q(".review-accept"));
+    const expected = source.replace("    Second[Second]\n", "");
+    await waitFor(() => expect(sampleFiles.contents.get(tab)).toBe(expected));
+    expect(readDiagram(tab).source).toBe(expected);
+    expect(q(".review-bar")).toBeNull();
+  });
+
+  it("restores a removed line and a replacement even after an earlier insertion", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    const source = before
+      .replace("flowchart TD", "flowchart TD\n    %% keep")
+      .replace("Edit source text", "Rename me")
+      .replace("Parsed without error?", "OK?")
+      .replace(
+        "    EditableView --> UpdateView\n    FallbackGraphView --> UpdateView\n",
+        "",
+      );
+    act(() =>
+      sampleFiles.changeOutside({ kind: "changed", path: tab, source }),
+    );
+    await waitFor(() => expect(qa(".source-diff-reject")).toHaveLength(5));
+    fireEvent.click(qa(".source-diff-reject")[4]);
+    fireEvent.click(qa(".source-diff-reject")[2]);
+    await waitFor(() => expect(q(".review-accept").disabled).toBe(false));
+    fireEvent.click(q(".review-accept"));
+    const expected =
+      source.replace("OK?", "Parsed without error?") +
+      "    FallbackGraphView --> UpdateView\n";
+    await waitFor(() => expect(sampleFiles.contents.get(tab)).toBe(expected));
+    expect(readDiagram(tab).source).toBe(expected);
+  });
+
+  it("closes a review after accepting and rejecting adjacent lines", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    const source = `${before}    First[First]\n    Second[Second]\n`;
+    act(() =>
+      sampleFiles.changeOutside({ kind: "changed", path: tab, source }),
+    );
+    await waitFor(() => expect(qa(".source-diff-reject")).toHaveLength(2));
+    fireEvent.click(qa(".source-diff-accept")[1]);
+    fireEvent.click(q(".source-diff-reject"));
+    await waitFor(() => expect(q(".review-bar")).toBeNull());
+    expect(sampleFiles.contents.get(tab)).toBe(`${before}    Second[Second]\n`);
+  });
+
+  it("accepting all right after a line keeps the remaining changes", async () => {
+    act(() => useDiagramStore.getState().setActiveTab(tab));
+    app = renderApp();
+    const before = readDiagram(tab).source;
+    const source = `${before}    First[First]\n    Second[Second]\n`;
+    act(() =>
+      sampleFiles.changeOutside({ kind: "changed", path: tab, source }),
+    );
+    await waitFor(() => expect(q(".review-accept")?.disabled).toBe(false));
+    fireEvent.click(q(".source-diff-accept"));
+    expect(readDiagram(tab).pending).toBe(false);
+    expect(readDiagram(tab).source).toBe(`${before}    First[First]\n`);
+    fireEvent.click(q(".review-accept"));
+    await settle(30);
+    expect(readDiagram(tab).source).toBe(source);
+    expect(sampleFiles.contents.get(tab)).toBe(source);
   });
 
   it("rejecting a change writes the text from before it back", async () => {

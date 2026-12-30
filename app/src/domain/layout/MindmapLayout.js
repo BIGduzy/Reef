@@ -270,6 +270,10 @@ function separateBranches(tree, sizeOf, centers, directions) {
 // left and every branch goes right, each node's children beside it and stacked around its middle,
 // with each branch a curve from side to side.
 export const MindmapLayout = {
+  name: "mindmap",
+  label: "Mindmap",
+  previewsMoves: true,
+
   layout(graphModel, sizes) {
     const tree = mindmapTree(graphModel);
     const sizeOf = (id) => sizes.nodes.get(id);

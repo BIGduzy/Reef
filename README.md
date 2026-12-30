@@ -22,11 +22,12 @@ Reef also has a diff view (see below) for changes made to the files outside the 
 
 - **Visual editing.** Add, connect, rename, move and delete nodes, edges and groups on the canvas. The Mermaid text next to the diagram updates live, and you can edit it too (even for diagram types without a visual editor yet).
 - **Plain files.** Every change is written straight to its `.mmd` file. There is no project file and no database.
-- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept or reject the whole change, or accept it one node, edge or group at a time.
+- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept (✓) or reject (×) individual nodes, edges and groups on the canvas, style classes in the legend, or lines in the source panel. You can also accept or reject all remaining changes at once.
+- **Two layout engines.** Pick Dagre or [TALA](https://d2lang.com/tour/tala) in the status bar for flowcharts, class diagrams and state diagrams. TALA places nodes more compactly and draws relations with right angles, but takes longer on large diagrams.
 - **Every Mermaid diagram.** Diagram types Reef can't edit yet are shown read only, so you can still view them and edit their text.
 - **A directory at a time.** Reef reads the given directory and all directories below it, and shows every diagram in its place in that structure. Open any of them in tabs, create, rename, move and delete diagrams, and switch to another directory by double-clicking its name at the top.
 - **Local only.** Reef runs on your computer and only listens on `127.0.0.1`. It has a small local server for the file watcher and some agent interaction.
-- **Keyboard shortcuts.** Add the next step with `N`, connect with `R`, wrap a node in a subgraph with `G`, cycle its color with `C` and change its shape with the number keys. The arrow keys walk the diagram. Press `?` in the editor for the full list.
+- **Keyboard shortcuts.** Add the next step with `N`, connect with `R`, wrap a node in a subgraph with `G`, cycle its color with `C` and change its shape with the number keys. On a flowchart Start with an outgoing arrow, `R` moves that arrow to a new target. The arrow keys walk the diagram. Press `?` in the editor for the full list.
 
 ### Visual editor support
 
@@ -99,6 +100,25 @@ Each Reef picks the first free port from 4321, so you can run one for each proje
 
 Press `?` in the editor for its keyboard shortcuts.
 
+### Export a diagram as HTML
+
+```sh
+reef export docs/architecture/overview.mmd -o overview.html
+reef export docs/architecture/overview.mmd --layout tala --fragment --lavish
+```
+
+`reef export` reads the diagram on disk and writes a standalone HTML page that works offline. Diagrams you can edit in Reef keep the editor's shapes and colors. Read-only diagram types use Mermaid, as in the editor. Reef creates the output directory if needed. Leave out `-o` to print the HTML to standard output.
+
+Flowcharts, class diagrams and state diagrams use Dagre by default. Choose `--layout dagre` or `--layout tala` to set the engine for one export. TALA requires a build that includes it. If the requested layout is unavailable, the export fails and preserves the previous file. Omit `--layout` for mindmaps and read-only diagrams.
+
+Use `--fragment` to include a diagram in a larger HTML artifact. Insert the entire fragment into the body of the page. The default export includes its own styles and needs no scripts or running Reef server.
+
+For an interactive review, open the finished page in [Lavish](https://github.com/kunchenguid/lavish-axi), for example with `npx -y lavish-axi overview.html`. If Lavish runs in a sandbox or on another machine, use that environment's browser preview or forward its listening port to your computer. Check the address again when you switch environments.
+
+Add `--lavish` to a page or fragment to include diagram feedback for the diagram types Reef can edit. Keep the inline script with the drawing. In Lavish, click a node, arrow, label, subgraph or class member. **Context for the agent** shows the file, layout, element ID and details such as an arrow's endpoints. Choose **Queue feedback**, then **Send to Agent** in Lavish. Turn off **Diagram feedback** to use Lavish's ordinary text and element annotations.
+
+The interactive export includes the source path relative to the directory you run Reef from, or just the filename for a file outside it. Run from the project root to distinguish diagrams in different folders. The controls stay hidden outside Lavish. An agent can update the `.mmd` file and export the page or fragment again. Lavish reloads the artifact when the file changes.
+
 ## Working with agents
 
 An agent changes diagrams the same way it changes any other file. Reef turns each change into a review, so nothing an agent writes slips in unseen. Your agent works best with Reef when it knows how Reef behaves. It should read a diagram again right before changing it, because Reef saves your edits straight away, and it should take a rejected change as your answer instead of writing it again.
@@ -121,22 +141,23 @@ Agents without skills can still use the same `SKILL.md`. Point them at it from t
 
 ## Develop
 
-Reef needs Node 22 or later to build.
+Reef needs Node 22 or later to build, and [Go](https://go.dev/dl) for the TALA layout. Without Go everything else works, with TALA disabled.
 
 ```sh
 cd app
 npm install
 npm run dev      # editor with hot reload, reading docs/architecture
 npm test         # all tests
+npm run build:tala   # builds the TALA layout into tala/bin
 npm run build    # builds the app into app/dist
 npm start        # runs the reef command on the built app
 npm run build:program   # builds the reef program for this platform into app/out
 ```
 
-The reef program is a copy of Node holding Reef's server, the built app and the file watcher. Building it needs Node from nodejs.org, because some Linux packages of Node can't hold a program. Set `REEF_VERSION` to build it with a version, which it shows in the status bar and with `--version`. [docs/releasing.md](docs/releasing.md) explains how a release is made.
+The reef program is a copy of Node holding Reef's server, the built app, the file watcher and the TALA layout. Building it needs Node from nodejs.org, because some Linux packages of Node can't hold a program. Set `REEF_VERSION` to build it with a version, which it shows in the status bar and with `--version`. [docs/releasing.md](docs/releasing.md) explains how a release is made.
 
 `docs/architecture` describes how Reef is built, and `docs/architecture/GUIDELINES.md` holds the rules for its code.
 
 ## License
 
-Reef is released under the [MIT License](LICENSE).
+Reef is released under the [MIT License](LICENSE). The TALA layout is part of [D2](https://github.com/d2lang/d2), which is under the Mozilla Public License 2.0. Every release zip has the licenses of the code it brings in `THIRD_PARTY_NOTICES.txt`.

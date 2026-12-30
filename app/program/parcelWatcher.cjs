@@ -1,12 +1,7 @@
 // @parcel/watcher for the single-file program, which holds the watcher's native part as an asset.
-// Node can only load a native part from a file, so it is written to the temp folder first, once
-// for each version of it.
-const { createHash } = require("node:crypto");
-const { existsSync, mkdirSync, renameSync, writeFileSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
-const { getAsset } = require("node:sea");
+// Node can only load a native part from a file, so it is written to disk first.
 const { createWrapper } = require("@parcel/watcher/wrapper.js");
+const { assetFile } = require("./assetFile.cjs");
 
 // Asset of the program that holds the watcher's native part.
 const WATCHER_ASSET = "watcher.node";
@@ -17,19 +12,8 @@ const WATCHER_ASSET = "watcher.node";
  * @returns {Object}
  */
 function loadBinding() {
-  const data = Buffer.from(getAsset(WATCHER_ASSET));
-  const hash = createHash("sha256").update(data).digest("hex").slice(0, 16);
-  const dir = join(tmpdir(), `reef-${hash}`);
-  const file = join(dir, WATCHER_ASSET);
-  if (!existsSync(file)) {
-    mkdirSync(dir, { recursive: true });
-    // Written next to it first, so another reef starting at the same time never loads half a file.
-    const partial = `${file}.${process.pid}`;
-    writeFileSync(partial, data);
-    renameSync(partial, file);
-  }
   const addon = { exports: {} };
-  process.dlopen(addon, file);
+  process.dlopen(addon, assetFile(WATCHER_ASSET));
   return addon.exports;
 }
 

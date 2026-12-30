@@ -1,16 +1,37 @@
-// Revision of the newest pipeline run per tab.
-const latestRun = new Map();
+// Newest pipeline run per tab, or per other name a run was started for.
+const latestRuns = new Map();
 
 /**
- * Starts a pipeline run for a tab
+ * Starts a pipeline run for a tab, which gives up the run before it
  *
- * A run that finishes after a newer run started for the same tab should drop its result.
+ * Runs that commit something else than the tab's own diagram, such as its review, go by another
+ * name. A run that finishes after a newer run started for the same tab should drop its result. The
+ * run's signal aborts when that happens, so work that takes long can stop. A run that applies an
+ * edit sets `edit` to a promise of the edited diagram as `{ type, graph, text }`, or of null when
+ * the edit can't be made, and back to null once the edit is in the store.
  *
- * @param {string} tab Tab the run is for
- * @returns {() => boolean} Tells whether this run is still the newest one for the tab
+ * @param {string} tab Tab the run is for, or another name
+ * @returns {{isLatest: () => boolean, signal: AbortSignal, edit: Promise<Object|null>|null}}
  */
 export function startRun(tab) {
-  const revision = (latestRun.get(tab) ?? 0) + 1;
-  latestRun.set(tab, revision);
-  return () => latestRun.get(tab) === revision;
+  latestRuns.get(tab)?.giveUp();
+  const controller = new AbortController();
+  const run = {
+    isLatest: () => latestRuns.get(tab) === run,
+    signal: controller.signal,
+    giveUp: () => controller.abort(),
+    edit: null,
+  };
+  latestRuns.set(tab, run);
+  return run;
+}
+
+/**
+ * Edit of a tab's diagram that isn't in the store yet, because it is still being laid out
+ *
+ * @param {string} tab Tab of the diagram
+ * @returns {Promise<Object|null>|null} The edited diagram, see startRun, or null when there is none
+ */
+export function unfinishedEdit(tab) {
+  return latestRuns.get(tab)?.edit ?? null;
 }
