@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { diffGraphs, EMPTY_GRAPH, isOwnChange, takeChange } from "./index";
+import {
+  diffGraphs,
+  EMPTY_GRAPH,
+  isOwnChange,
+  reverseChange,
+  takeChange,
+} from "./index";
 
 const node = (id, fields = {}) => ({
   id,
@@ -131,5 +137,53 @@ describe("taking one change into the current graph", () => {
     }
     const left = diffGraphs(result, incoming).marks;
     expect(Object.values(left).every((m) => m.size === 0)).toBe(true);
+  });
+});
+
+describe("rejecting changes in the incoming graph", () => {
+  const base = graph({
+    nodes: [node("A"), node("B"), node("C")],
+    edges: [
+      edge("first", "A", "B"),
+      edge("second", "A", "B", {
+        label: "retry",
+        sourceMultiplicity: "1",
+        targetMultiplicity: "*",
+      }),
+      edge("third", "B", "C"),
+    ],
+  });
+  const incoming = graph({
+    nodes: base.nodes,
+    edges: [
+      edge("new1", "A", "B"),
+      edge("new2", "A", "B", {
+        label: "stop",
+        sourceMultiplicity: "2",
+        sourceRelation: "aggregation",
+      }),
+      edge("new3", "C", "A"),
+    ],
+  });
+  it("restores the right parallel relation, its markers and multiplicities", () => {
+    const diff = diffGraphs(base, incoming);
+    const change = reverseChange(diff, { kind: "edge", id: "new2" });
+    const result = takeChange(incoming, base, change);
+    expect(result.edges).toEqual([
+      incoming.edges[0],
+      { ...base.edges[1], id: "new2" },
+      incoming.edges[2],
+    ]);
+  });
+
+  it("drops an added relation and restores a removed one", () => {
+    const diff = diffGraphs(base, incoming);
+    const drop = reverseChange(diff, { kind: "edge", id: "new3" });
+    const restore = reverseChange(diff, { kind: "edge", id: "removed:third" });
+    const result = takeChange(takeChange(incoming, base, drop), base, restore);
+    expect(result.edges).toEqual([
+      ...incoming.edges.slice(0, 2),
+      base.edges[2],
+    ]);
   });
 });

@@ -44,7 +44,10 @@ function editableExtensions(onChangeRef) {
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
       if (update.transactions.some((tr) => tr.annotation(fromOutside))) return;
-      onChangeRef.current(update.state.doc.toString());
+      const accepted = update.transactions.some((tr) =>
+        tr.isUserEvent("input.diff"),
+      );
+      onChangeRef.current(update.state.doc.toString(), accepted);
     }),
   ];
 }
@@ -68,17 +71,18 @@ function replaceText(view, text) {
  * Editor for Mermaid source with line numbers and highlighting
  *
  * With incoming text, the differences are shown inline, line by line the way git diff does: the
- * lines the incoming text replaces in red, and the incoming lines in green below them, each block
- * with a button that takes it. The text stays editable. Changes to the text from outside the editor replace what it shows without
- * being reported as typing.
+ * lines the incoming text replaces in red, and the incoming lines in green below them, with controls to
+ * accept or reject each line. The text stays editable. Changes from outside the editor replace
+ * what it shows without being reported as typing.
  *
  * @param {Object} props
  * @param {string} props.value Text to show
- * @param {(value: string) => void} props.onChange Called with the text after each edit the user makes
+ * @param {(value: string, accepted: boolean) => void} props.onChange Called with the edited text and whether the user accepted a change
+ * @param {(previous: string, next: string) => void} [props.onReject] Called with the incoming text before and after rejecting a line
  * @param {string|null} [props.incoming] Incoming text to compare with (if any)
  * @returns {JSX.Element}
  */
-export function SourceEditor({ value, onChange, incoming = null }) {
+export function SourceEditor({ value, onChange, incoming = null, onReject }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const onChangeRef = useRef(onChange);
@@ -92,7 +96,6 @@ export function SourceEditor({ value, onChange, incoming = null }) {
         extensions: [...editableExtensions(onChangeRef), inlineDiff()],
       }),
     });
-    view.dispatch({ effects: setIncomingText.of(incoming) });
     viewRef.current = view;
     return () => view.destroy();
     // The view is created once. Later props are applied by the effects below.
@@ -102,8 +105,12 @@ export function SourceEditor({ value, onChange, incoming = null }) {
   useEffect(() => replaceText(viewRef.current, value), [value]);
 
   useEffect(() => {
-    viewRef.current.dispatch({ effects: setIncomingText.of(incoming) });
-  }, [incoming]);
+    viewRef.current.dispatch({
+      effects: setIncomingText.of(
+        incoming === null ? null : { text: incoming, onReject },
+      ),
+    });
+  }, [incoming, onReject]);
 
   return <div className="source-editor" ref={hostRef}></div>;
 }

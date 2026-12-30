@@ -335,7 +335,7 @@ export const useDiagramStore = create((set) => ({
     }),
 
   // Opens a review of a change made outside Reef. The diagram stays as it is, and the changed file
-  // becomes the incoming side once it's parsed. A diagram that already has a review keeps it.
+  // becomes the incoming side. A diagram that already has a review keeps it.
   startReview: (path) =>
     set((state) => {
       const diagram = state.diagrams[path];
@@ -351,7 +351,7 @@ export const useDiagramStore = create((set) => ({
       };
     }),
 
-  // Records the incoming side of a review: the changed file's text, and its matched set or error.
+  // Records the incoming text of a review and its matched set or error once it has been parsed.
   setReviewIncoming: (path, incoming) =>
     set((state) => {
       const diagram = state.diagrams[path];

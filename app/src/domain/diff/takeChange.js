@@ -144,10 +144,9 @@ function withClassChange(graph, incoming, name) {
 }
 
 /**
- * Whether a change of a diff is accepted on its own
+ * Whether a change can be accepted or rejected on its own
  *
- * An edge that the incoming graph adds or removes together with one of its nodes comes and goes
- * with that node, so only the node is accepted. Every other marked change is accepted on its own.
+ * An edge added or removed with one of its nodes follows the decision on that node.
  *
  * @param {Object} diff Result of diffGraphs
  * @param {{kind: string, id: string}} change Kind (`node`, `edge`, `subgraph` or `classDef`) and id of the change, the name for a class
@@ -162,6 +161,31 @@ export function isOwnChange(diff, change) {
   return ![edge.source, edge.target].some(
     (id) => nodeMark(id) === "added" || nodeMark(id) === "removed",
   );
+}
+
+/**
+ * Change to take in the opposite direction to reject one item of a review
+ *
+ * Only relation ids depend on the direction of the diff. A changed relation may have a different
+ * id on each side, even when it connects the same nodes.
+ *
+ * @param {Object} diff Result of diffGraphs
+ * @param {{kind: string, id: string}} change Change in the forward diff
+ * @returns {{kind: string, id: string}}
+ */
+export function reverseChange(diff, change) {
+  if (change.kind !== "edge") return change;
+  const { id } = change;
+  switch (diff.marks.edges.get(id)) {
+    case "added":
+      return { kind: "edge", id: REMOVED_EDGE_PREFIX + id };
+    case "removed":
+      return { kind: "edge", id: id.slice(REMOVED_EDGE_PREFIX.length) };
+    case "changed":
+      return { kind: "edge", id: diff.before.edges.get(id).id };
+    default:
+      return change;
+  }
 }
 
 /**
@@ -213,9 +237,7 @@ export function takeChange(current, incoming, change) {
       return {
         ...current,
         edges: current.edges.map((e) =>
-          e === existing
-            ? { ...e, relation: edge.relation, label: edge.label }
-            : e,
+          e === existing ? { ...edge, id: e.id } : e,
         ),
       };
     }

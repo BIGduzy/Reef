@@ -1,9 +1,7 @@
 import { useDiagramStore } from "../stores/diagramStore";
 import { applySource } from "./applySource";
-import { defaultParse, editSource } from "./editSource";
-import { startRun } from "./latestRun";
-import { preferredEngine } from "./preferredEngine";
-import { runPipeline } from "./runPipeline";
+import { defaultParse } from "./editSource";
+import { reviewIncoming } from "./review";
 import { projectFiles } from "./projectFiles";
 
 /**
@@ -23,8 +21,6 @@ import { projectFiles } from "./projectFiles";
 export async function applyFileChange(change, { parse = defaultParse } = {}) {
   const store = useDiagramStore.getState();
   const diagram = store.diagrams[change.path];
-  // A parse that finishes after a newer change is dropped.
-  const { isLatest, signal } = startRun(`${change.path} incoming`);
 
   if (change.kind === "removed") {
     if (!diagram || diagram.review?.removed) return;
@@ -50,16 +46,7 @@ export async function applyFileChange(change, { parse = defaultParse } = {}) {
   store.startReview(change.path);
   store.setReviewRemoved(change.path, false);
   store.setDiskText(change.path, change.source);
-  const outcome = await runPipeline(editSource, {
-    source: change.source,
-    preferredEngine: preferredEngine(change.path),
-    parse,
-    signal,
-  });
-  if (!isLatest()) return;
-  useDiagramStore
-    .getState()
-    .setReviewIncoming(change.path, { ...outcome, text: change.source });
+  await reviewIncoming(change.path, change.source, { parse });
 }
 
 /**
