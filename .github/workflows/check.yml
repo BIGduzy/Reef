@@ -1,5 +1,5 @@
-# Checks a pull request into dev. The code is formatted, linted, kept to its layers and tested, and
-# the app is built, all on the result of merging the pull request.
+# Checks a pull request into dev. The code is formatted, linted, kept to its layers and tested,
+# and the app and TALA are built, all on the result of merging the pull request.
 name: Check
 
 on:
@@ -26,9 +26,22 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tala/go.mod
+          cache-dependency-path: tala/go.sum
       - run: npm ci
       - run: npx prettier --check src server program bin vite.config.js
       - run: npx oxlint src server bin program
       - run: npx depcruise src --config .dependency-cruiser.cjs
+      - name: Build and test TALA
+        run: |
+          npm run build:tala
+          cd ../tala
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+        env:
+          REEF_REQUIRE_TALA: "1"
       - run: npm test
       - run: npm run build

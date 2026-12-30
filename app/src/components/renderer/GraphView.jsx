@@ -17,7 +17,7 @@ import {
   selectionAfterNodeDelete,
 } from "../../editing/selection";
 import { isOwnChange } from "../../domain/diff";
-import { dropLanding } from "../../domain/geometry/navigation";
+import { dropLanding, innermostBoxAt } from "../../domain/geometry/navigation";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { isStartOrEnd, STATE_NODE_TYPES } from "../../domain/stateDiagram";
 import { MIN_ZOOM } from "./viewport";
@@ -526,7 +526,9 @@ function toFlow(
  * the diagram type edits subgraphs)
  * @param {Object} props.editing.rules How editing works in the diagram type, see editing/diagramEditing.js
  * @param {Function} [props.editing.layoutMoves] Lays out every place a dragged node can move to (if
- * nodes can be moved)
+ * nodes can be moved with a preview)
+ * @param {Function} [props.editing.subgraphChanges] Moves of a dragged node into another subgraph (if
+ * nodes can be moved without a preview)
  * @param {Function} [props.editing.layoutNewSteps] Lays out every place a new node can go (if any)
  * @param {Object} [props.changes] Differences to draw on the graph (if any)
  * @param {Object} props.changes.graph Graph the differences were made on, the same as props.graph
@@ -588,6 +590,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
           positioned.subgraphs,
         );
         if (index !== -1) command = placements[index].command;
+      } else if (dropPoint) {
+        const parent = innermostBoxAt(positioned.subgraphs, dropPoint);
+        command = { ...command, parent };
       }
       editing.apply(command);
       setOpen({ kind: "node", id });

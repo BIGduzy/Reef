@@ -1,12 +1,18 @@
-// The context starts with source, preferredEngine, parse and the diagram type (if any) to lay
-// the text out as.
+// The context starts with source, preferredEngine, parse, the diagram type (if any) to lay the text
+// out as, and the signal (if any) that gives the run up.
 // parseSource adds type and graph, and stops with a parse error.
 // findLayoutEngine adds engine. It stops without positions for a diagram type that isn't laid
 // out, and stops with a layout error when the graph can't be laid out.
-// layOutGraph returns source, type, graph and positioned, and stops with a layout error.
+// layOutGraph returns source, type, graph and positioned, and stops with a layout error. When only
+// the preferred engine fails, positioned comes from the default one and there is an error too.
 import { loadMermaid, parse as parseMermaid } from "../domain/mermaid";
-import { layoutEngineFor, layoutEnginesFor } from "../domain/layout";
+import {
+  DEFAULT_ENGINE,
+  layoutEngineFor,
+  layoutEnginesFor,
+} from "../domain/layout";
 import { drawnSizes } from "../domain/geometry/drawnGeometry";
+import { runLayoutProgram } from "./layoutPrograms";
 import { stop } from "./runPipeline";
 
 // Steps that lay a parsed diagram out.
@@ -37,6 +43,7 @@ async function parseSource(ctx) {
     type: ctx.type ?? parsed.type,
     graph: parsed.graphModel,
     preferredEngine: ctx.preferredEngine,
+    signal: ctx.signal,
   };
 }
 
@@ -59,19 +66,45 @@ function findLayoutEngine(ctx) {
         `No ${ctx.preferredEngine} layout for ${ctx.type} diagrams`,
       ),
     );
-  return { source: ctx.source, type: ctx.type, graph: ctx.graph, engine };
+  return {
+    source: ctx.source,
+    type: ctx.type,
+    graph: ctx.graph,
+    engine,
+    signal: ctx.signal,
+  };
 }
 
-function layOutGraph(ctx) {
+async function layOutGraph(ctx) {
+  const { engine } = ctx;
+  // The positioned model says which engine it was made for.
+  const laidOut = async (by) => ({
+    source: ctx.source,
+    type: ctx.type,
+    graph: ctx.graph,
+    positioned: {
+      ...(await by.layout(ctx.graph, drawnSizes(ctx.graph), {
+        run: (graph) =>
+          runLayoutProgram(by.name, graph, { signal: ctx.signal }),
+      })),
+      engine: engine.name,
+    },
+  });
   try {
-    return {
-      source: ctx.source,
-      type: ctx.type,
-      graph: ctx.graph,
-      positioned: ctx.engine.layout(ctx.graph, drawnSizes(ctx.graph)),
-    };
+    return await laidOut(engine);
   } catch (error) {
-    return stop(layoutError(ctx, error.message ?? String(error)));
+    const reason = error.message ?? String(error);
+    // Nothing waits for the result of a run that was given up.
+    if (ctx.signal?.aborted) return stop(layoutError(ctx, reason));
+    const fallback = layoutEngineFor(ctx.type, DEFAULT_ENGINE);
+    if (fallback === engine) return stop(layoutError(ctx, reason));
+    // The diagram is still shown, and the change that is laid out isn't lost.
+    const message = `${engine.label} can't lay this diagram out, so ${fallback.label} did. ${reason}`;
+    try {
+      return { ...(await laidOut(fallback)), ...layoutError(ctx, message) };
+    } catch {
+      return stop(layoutError(ctx, reason));
+    }
   }
 }
 

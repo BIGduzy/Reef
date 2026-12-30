@@ -11,6 +11,8 @@ import { nextClassName } from "../editing/applyEditToGraph";
 import { applySource } from "../pipeline/applySource";
 import { startDiskSync } from "../pipeline/diskSync";
 import { startFileWatch } from "../pipeline/fileWatch";
+import { setLayoutPrograms } from "../pipeline/layoutPrograms";
+import { startLayoutSync } from "../pipeline/layoutSync";
 import { startReviewDiff } from "../pipeline/review";
 import { openProject } from "../pipeline/openProject";
 import { setProjectFiles } from "../pipeline/projectFiles";
@@ -19,6 +21,7 @@ import { memoryFiles } from "./memoryFiles";
 import { applyGraphEdit } from "../pipeline/applyGraphEdit";
 
 export { useDiagramStore, useConfigStore, openProject, memoryFiles };
+export { setLayoutPrograms };
 export { SAMPLE_PROJECT };
 
 // Modules some tests use directly, to spy on them or to test them on their own.
@@ -216,6 +219,7 @@ export async function waitForStartup() {
     startDiskSync();
     startFileWatch();
     startReviewDiff();
+    startLayoutSync();
   }
   await waitFor(() => {
     expect(readDiagram("TextBasedEditFlow.mmd")?.graph).toBeTruthy();

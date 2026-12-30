@@ -5,10 +5,10 @@ import {
   layoutOnDiff,
 } from "../domain/diff";
 import { canAcceptReview, useDiagramStore } from "../stores/diagramStore";
-import { useConfigStore } from "../stores/configStore";
 import { applyGraphEdit } from "./applyGraphEdit";
 import { layoutSteps } from "./editSource";
 import { startRun } from "./latestRun";
+import { preferredEngine } from "./preferredEngine";
 import { runPipeline } from "./runPipeline";
 
 /**
@@ -109,12 +109,14 @@ function sameInputs(a, b) {
  * side adds, what it removes, and what it changes. The diagram itself is laid out on that same
  * layout too, so the two line up side by side.
  *
+ * @param {string} path Path of the diagram
  * @param {Object} diagram Diagram with a review
  * @param {Object} inputs Inputs of the review
+ * @param {AbortSignal} signal Gives the layout up
  * @returns {Promise<Object>} Inputs, lines, and graph, positioned, marks, before, parts and the diagram's
  * layout on the diff (if any)
  */
-async function reviewDiff(diagram, inputs) {
+async function reviewDiff(path, diagram, inputs, signal) {
   const incomingText = inputs.removed ? "" : inputs.incoming?.text;
   const diff = {
     inputs,
@@ -137,7 +139,8 @@ async function reviewDiff(diagram, inputs) {
   const outcome = await runPipeline(layoutSteps, {
     type: diagram.type,
     graph,
-    preferredEngine: useConfigStore.getState().layoutEngine,
+    preferredEngine: preferredEngine(path),
+    signal,
   });
   if (!outcome.positioned) return diff;
   return {
@@ -198,7 +201,8 @@ export function startReviewDiff() {
       if (sameInputs(diagram.review.diff?.inputs, inputs)) continue;
       if (sameInputs(inProgress.get(path), inputs)) continue;
       inProgress.set(path, inputs);
-      reviewDiff(diagram, inputs).then((diff) => {
+      const { signal } = startRun(`${path} differences`);
+      reviewDiff(path, diagram, inputs, signal).then((diff) => {
         if (inProgress.get(path) !== inputs) return;
         inProgress.delete(path);
         useDiagramStore.getState().setReviewDiff(path, diff);

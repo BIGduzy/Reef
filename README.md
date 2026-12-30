@@ -23,6 +23,7 @@ Reef also has a diff view (see below) for changes made to the files outside the 
 - **Visual editing.** Add, connect, rename, move and delete nodes, edges and groups on the canvas. The Mermaid text next to the diagram updates live, and you can edit it too (even for diagram types without a visual editor yet).
 - **Plain files.** Every change is written straight to its `.mmd` file. There is no project file and no database.
 - **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept or reject the whole change, or accept it one node, edge or group at a time.
+- **Two layout engines.** Pick Dagre or [TALA](https://d2lang.com/tour/tala) in the status bar for flowcharts, class diagrams and state diagrams. TALA places nodes more compactly and draws relations with right angles, but takes longer on large diagrams.
 - **Every Mermaid diagram.** Diagram types Reef can't edit yet are shown read only, so you can still view them and edit their text.
 - **A directory at a time.** Reef reads the given directory and all directories below it, and shows every diagram in its place in that structure. Open any of them in tabs, create, rename, move and delete diagrams, and switch to another directory by double-clicking its name at the top.
 - **Local only.** Reef runs on your computer and only listens on `127.0.0.1`. It has a small local server for the file watcher and some agent interaction.
@@ -121,22 +122,23 @@ Agents without skills can still use the same `SKILL.md`. Point them at it from t
 
 ## Develop
 
-Reef needs Node 22 or later to build.
+Reef needs Node 22 or later to build, and [Go](https://go.dev/dl) for the TALA layout. Without Go everything else works, with TALA disabled.
 
 ```sh
 cd app
 npm install
 npm run dev      # editor with hot reload, reading docs/architecture
 npm test         # all tests
+npm run build:tala   # builds the TALA layout into tala/bin
 npm run build    # builds the app into app/dist
 npm start        # runs the reef command on the built app
 npm run build:program   # builds the reef program for this platform into app/out
 ```
 
-The reef program is a copy of Node holding Reef's server, the built app and the file watcher. Building it needs Node from nodejs.org, because some Linux packages of Node can't hold a program. Set `REEF_VERSION` to build it with a version, which it shows in the status bar and with `--version`. [docs/releasing.md](docs/releasing.md) explains how a release is made.
+The reef program is a copy of Node holding Reef's server, the built app, the file watcher and the TALA layout. Building it needs Node from nodejs.org, because some Linux packages of Node can't hold a program. Set `REEF_VERSION` to build it with a version, which it shows in the status bar and with `--version`. [docs/releasing.md](docs/releasing.md) explains how a release is made.
 
 `docs/architecture` describes how Reef is built, and `docs/architecture/GUIDELINES.md` holds the rules for its code.
 
 ## License
 
-Reef is released under the [MIT License](LICENSE).
+Reef is released under the [MIT License](LICENSE). The TALA layout is part of [D2](https://github.com/d2lang/d2), which is under the Mozilla Public License 2.0. Every release zip has the licenses of the code it brings in `THIRD_PARTY_NOTICES.txt`.

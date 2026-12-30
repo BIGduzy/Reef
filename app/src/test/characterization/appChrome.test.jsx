@@ -380,7 +380,7 @@ describe("tabs", () => {
 });
 
 describe("status bar and app bar", () => {
-  it("only Dagre can be picked as layout engine; picking it keeps the graph view", async () => {
+  it("without TALA only Dagre can be picked as layout engine; picking it keeps the graph view", async () => {
     useDiagramStore.setState({ activeTab: "TextBasedEditFlow.mmd" });
     app = renderApp();
     await waitFor(() => expect(qa(".react-flow__node")).toHaveLength(15));
@@ -391,7 +391,7 @@ describe("status bar and app bar", () => {
     );
     expect(options).toEqual([
       ["Dagre", false],
-      ["D2", true],
+      ["TALA", true],
     ]);
     fireEvent.click([...dropdown.querySelectorAll(".dropdown-option")][0]);
     expect(useConfigStore.getState().layoutEngine).toBe("dagre");

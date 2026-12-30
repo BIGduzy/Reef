@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { applyEditToGraph } from "../applyEditToGraph";
-import { newStepPlacements, nodeMoves } from "./nodeMoves";
+import { newStepPlacements, nodeMoves, subgraphChanges } from "./nodeMoves";
 
 const node = (id, parent = null) => ({
   id,
@@ -83,5 +83,23 @@ describe("newStepPlacements", () => {
     expect(atTop.nodes.find((n) => n.id === "N").parent ?? null).toBe(null);
     const inBox = applyEditToGraph(graph, placements[1]);
     expect(inBox.nodes.find((n) => n.id === "N").parent).toBe("box");
+  });
+});
+
+describe("moves of a node into another subgraph", () => {
+  it("are one for each other subgraph and one for the top, without places next to other nodes", () => {
+    const nested = {
+      ...graph,
+      subgraphs: [
+        ...graph.subgraphs,
+        { id: "inner", label: "Inner", parent: "box" },
+      ],
+    };
+    const parents = (id) => subgraphChanges(nested, id).map((m) => m.parent);
+    expect(parents("A").toSorted()).toEqual(["box", "inner"]);
+    expect(parents("C")).toEqual(expect.arrayContaining([null, "inner"]));
+    expect(parents("C")).not.toContain("box");
+    // A subgraph can't go into itself or a subgraph inside it.
+    expect(parents("box")).toEqual([]);
   });
 });

@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react";
  *
  * @param {Object} props
  * @param {string} props.value Value of the selected option
- * @param {{value: string, label: string, disabled?: boolean}[]} props.options Options to pick from
+ * @param {{value: string, label: string, disabled?: boolean, title?: string}[]} props.options
+ * Options to pick from
  * @param {(value: string) => void} props.onChange Called with the value the user picks
  * @returns {JSX.Element}
  */
@@ -51,6 +52,7 @@ export function Dropdown({ value, options, onChange }) {
                     : "dropdown-option"
                 }
                 disabled={option.disabled}
+                title={option.title}
                 onClick={() => {
                   onChange(option.value);
                   setOpen(false);

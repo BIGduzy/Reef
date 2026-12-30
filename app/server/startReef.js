@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import express from "express";
 import { REEF_VERSION } from "../src/domain/reefVersion.js";
 import { cliOptions, USAGE } from "./cliOptions.js";
+import { layoutApi } from "./layoutApi.js";
 import { listen } from "./listen.js";
 import { openBrowser } from "./openBrowser.js";
 import { projectApi } from "./projectApi.js";
@@ -30,9 +31,11 @@ function fail(message) {
  * @param {Object} options
  * @param {string[]} options.args Arguments after the command
  * @param {Function} options.serveApp Request handler that serves the built app's files
+ * @param {(() => string)|null} options.talaPath Finds the reef-tala program, or null when
+ * there is none
  * @returns {Promise<void>}
  */
-export async function startReef({ args, serveApp }) {
+export async function startReef({ args, serveApp, talaPath }) {
   let options;
   try {
     options = cliOptions(args, { cwd: process.cwd(), env: process.env });
@@ -51,6 +54,7 @@ export async function startReef({ args, serveApp }) {
     fail(`${options.dir} isn't a folder`);
 
   const app = express();
+  app.use(layoutApi({ talaPath }));
   app.use(projectApi({ workingDir: options.dir }));
   app.use(serveApp);
 

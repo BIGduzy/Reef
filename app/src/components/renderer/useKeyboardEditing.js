@@ -85,6 +85,24 @@ function cycledClass(classDefs, current, backwards) {
   return names[(at + step + names.length) % names.length];
 }
 
+/**
+ * Whether something that is being renamed isn't in the diagram yet
+ *
+ * A new step is renamed right away, but its field only shows once the diagram is laid out. Until
+ * then a key press is meant for its name.
+ *
+ * @param {Object} renaming State of the inline rename gesture
+ * @param {Object} graph Graph model
+ * @returns {boolean}
+ */
+function isWaitingForField(renaming, graph) {
+  if (renaming.state !== "renaming") return false;
+  const { kind, id } = renaming.target;
+  if (kind !== "node" && kind !== "subgraph") return false;
+  const items = kind === "node" ? graph.nodes : (graph.subgraphs ?? []);
+  return !items.some((item) => item.id === id);
+}
+
 // Directions tried in turn for the first target of a new relation.
 const FIRST_TARGET_DIRECTIONS = ["down", "right", "left", "up"];
 
@@ -211,6 +229,7 @@ export function useKeyboardEditing(options) {
       const key = keyAction(event, open?.kind ?? null);
       if (!key) return;
       event.preventDefault();
+      if (isWaitingForField(rename.current, graph)) return;
       const node =
         open?.kind === "node" && graph.nodes.find((n) => n.id === open.id);
       const index = Number(key.key) - 1;

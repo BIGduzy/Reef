@@ -1,4 +1,5 @@
 import { Graph, layout } from "@dagrejs/dagre";
+import { contentOf, isSelfContained } from "./subgraphContent";
 
 // Dagre's rank direction for each direction a diagram can flow in. A diagram without one flows
 // top down.
@@ -134,6 +135,10 @@ function stackedLabel(edges, labelSizes) {
  * Layout engine that lays out a graph model top-down with dagre
  */
 export const DagreAdapter = {
+  name: "dagre",
+  label: "Dagre",
+  previewsMoves: true,
+
   /**
    * Lays out a graph model
    *
@@ -155,29 +160,6 @@ export const DagreAdapter = {
 };
 
 /**
- * Ids of the nodes and subgraphs inside a subgraph, at any depth
- *
- * @param {Object} graphModel Graph model
- * @param {string} id Subgraph
- * @returns {Set<string>}
- */
-function contentOf(graphModel, id) {
-  const inside = new Set();
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const item of [...graphModel.nodes, ...(graphModel.subgraphs ?? [])]) {
-      const isIn = item.parent === id || inside.has(item.parent);
-      if (isIn && !inside.has(item.id)) {
-        inside.add(item.id);
-        grew = true;
-      }
-    }
-  }
-  return inside;
-}
-
-/**
  * Subgraphs to lay out separately, the outermost ones only
  *
  * A subgraph can stand in for its content if no edge crosses its boundary. This lets Dagre
@@ -196,9 +178,7 @@ function separateSubgraphs(graphModel) {
     if (!subgraph.direction && !endpoints.has(subgraph.id)) return false;
     const inside = contentOf(graphModel, subgraph.id);
     if (!inside.size) return false;
-    return graphModel.edges.every(
-      (e) => inside.has(e.source) === inside.has(e.target),
-    );
+    return isSelfContained(graphModel, inside);
   });
   const ids = new Set(isolated.map((s) => s.id));
   const isInside = (subgraph) => {

@@ -1,9 +1,11 @@
 // Builds the reef program for the platform it runs on, a copy of Node holding Reef's server, the
-// built app and the file watcher's native part, into out/. Run after the app is built into dist.
+// built app, the file watcher's native part and the reef-tala program (if it is built), into out/.
+// The licenses of the code in reef-tala go next to it. Run after the app is built into dist.
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -15,7 +17,8 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import { APP_ASSET_PREFIX } from "./appAssets.js";
-import { programName } from "./programName.js";
+import { BUILT_TALA, TALA_NOTICES } from "./builtTala.js";
+import { platformName, programFile, programName } from "./programName.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -79,6 +82,14 @@ const assets = Object.fromEntries(
   ]),
 );
 assets["watcher.node"] = watcherBinary();
+if (existsSync(BUILT_TALA)) {
+  assets[programFile("reef-tala", process.platform)] = BUILT_TALA;
+  // The licenses of TALA ask for their text to come with the program.
+  copyFileSync(
+    TALA_NOTICES,
+    join(OUT, `notices-${platformName(process.platform, process.arch)}.txt`),
+  );
+}
 
 const blob = join(OUT, "reef.blob");
 const config = join(OUT, "sea-config.json");

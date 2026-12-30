@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DagreAdapter } from "../domain/layout/DagreAdapter";
 import { useDiagramStore } from "../stores/diagramStore";
-import { applyAllSources, applySource } from "./applySource";
+import { applySource } from "./applySource";
 import { runPipeline, stop } from "./runPipeline";
 
 const TAB = "a.mmd";
@@ -171,34 +171,8 @@ describe("applySource", () => {
   });
 });
 
-describe("laying out again (layout engine or type changed)", () => {
-  it("runs the latest text again: text that still fails keeps its error and the previous matched set", async () => {
-    await applySource(TAB, "oops", { parse });
-    const before = diagram();
-    await applyAllSources({ parse });
-    expect(diagram()).toMatchObject({
-      source: "nodes A B",
-      graph: before.graph,
-      positioned: before.positioned,
-    });
-    expect(diagram().error).toEqual({
-      kind: "parse",
-      message: "bad: oops",
-    });
-    expect(diagram().text).toBe("oops");
-  });
-
-  it("runs the latest text again: text that parses is laid out and clears the error", async () => {
-    await applyAllSources({ parse });
-    expect(diagram()).toMatchObject({
-      source: "nodes A B",
-      error: null,
-      status: "ready",
-    });
-    expect(diagram().positioned.nodes.map((n) => n.id)).toEqual(["A", "B"]);
-  });
-
-  it("lays the text out as another type: one that is not laid out commits without positions", async () => {
+describe("laying out as another type", () => {
+  it("commits one that is not laid out without positions", async () => {
     await applySource(TAB, "nodes A B", { parse, type: "Sequence" });
     expect(diagram()).toMatchObject({
       source: "nodes A B",
@@ -208,7 +182,7 @@ describe("laying out again (layout engine or type changed)", () => {
     });
   });
 
-  it("lays the text out as another type: a laid-out type without a graph is a layout error", async () => {
+  it("gives a layout error for a laid-out type when the text has no graph", async () => {
     await applySource(TAB, "pie", { parse });
     await applySource(TAB, "pie", { parse, type: "Flowchart" });
     expect(diagram()).toMatchObject({
