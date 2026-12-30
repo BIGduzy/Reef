@@ -11,7 +11,9 @@ import { renameDiagram } from "./renameDiagram";
 import {
   acceptChange,
   acceptReview,
+  rejectChange,
   rejectReview,
+  reviewIncoming,
   startReviewDiff,
 } from "./review";
 
@@ -103,6 +105,88 @@ describe("reviewing a change made outside Reef", () => {
     await whenWritten("a.mmd");
     expect(diagram()).toMatchObject({ text: "nodes A B", review: null });
     expect(files.contents.get("a.mmd")).toBe("nodes A B");
+  });
+
+  it("keeps a newer outside change when a rejected line finishes parsing later", async () => {
+    await changeOutside("nodes A B C D");
+    let finish;
+    const pending = reviewIncoming("a.mmd", "nodes A B D", {
+      parse: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    expect(canAcceptReview(diagram())).toBe(false);
+    await changeOutside("nodes A B Z");
+    finish(await parse("nodes A B D"));
+    await pending;
+    expect(diagram().review.incoming.text).toBe("nodes A B Z");
+  });
+
+  it("keeps earlier accepts and rejects when accepting the remaining changes", async () => {
+    await changeOutside("nodes A B C D E");
+    await acceptChange("a.mmd", { kind: "node", id: "C" }, { parse });
+    await rejectChange("a.mmd", { kind: "node", id: "D" }, { parse });
+    expect(diagram().graph.nodes.map((n) => n.id)).toEqual(["A", "B", "C"]);
+    expect(diagram().review.incoming.graph.nodes.map((n) => n.id)).toEqual([
+      "A",
+      "B",
+      "C",
+      "E",
+    ]);
+    expect(files.contents.get("a.mmd")).toBe("nodes A B C D E");
+    acceptReview("a.mmd");
+    await whenWritten("a.mmd");
+    expect(diagram().graph.nodes.map((n) => n.id)).toEqual([
+      "A",
+      "B",
+      "C",
+      "E",
+    ]);
+    expect(files.contents.get("a.mmd")).toBe(diagram().text);
+  });
+
+  it("restores the original source exactly when rejecting the last visual change", async () => {
+    await changeOutside("nodes A");
+    await rejectChange("a.mmd", { kind: "node", id: "B" }, { parse });
+    await whenWritten("a.mmd");
+    expect(diagram().review).toBeNull();
+    expect(files.contents.get("a.mmd")).toBe("nodes A B");
+  });
+
+  it("leaves new comments for review after rejecting the last node", async () => {
+    await changeOutside(
+      "flowchart TD\n    %% Still to review\n    A[A]\n    B[B]\n    C[C]\n",
+    );
+    await rejectChange("a.mmd", { kind: "node", id: "C" }, { parse });
+    expect(diagram().review.incoming.text).toContain("%% Still to review");
+    expect(diagram().review.incoming.text).not.toContain("C[C]");
+    expect(diagram().text).toBe("nodes A B");
+  });
+
+  it("drops a visual rejection overtaken by a newer file change", async () => {
+    await changeOutside("nodes A B C D");
+    const previousDiff = diagram().review.diff;
+    const { promise, resolve } = Promise.withResolvers();
+    const pending = rejectChange(
+      "a.mmd",
+      { kind: "node", id: "C" },
+      {
+        parse: async (source) => {
+          await promise;
+          return parse(source);
+        },
+      },
+    );
+    expect(canAcceptReview(diagram())).toBe(false);
+    await pause();
+    expect(diagram().review.diff).toBe(previousDiff);
+    expect(diagram().review.incoming.text).toContain("D[D]");
+    expect(diagram().review.incoming.text).not.toContain("C[C]");
+    await changeOutside("nodes A B Z");
+    resolve();
+    await pending;
+    expect(diagram().review.incoming.text).toBe("nodes A B Z");
   });
 
   it("accepting one change takes it into the diagram without writing it", async () => {

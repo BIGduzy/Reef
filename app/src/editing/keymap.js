@@ -30,7 +30,7 @@ export const KEYMAP = [
     action: "connect",
     on: "node",
     description:
-      "Start a relation from the selected node: arrow keys pick the node, Enter connects, Escape cancels",
+      "Start a relation or move the existing one from a flowchart Start. Arrow keys pick the target, Enter confirms, Escape cancels",
   },
   {
     keys: ["1", "2", "3", "4", "5", "6", "7", "8"],

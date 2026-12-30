@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { nextClassName } from "../../editing/applyEditToGraph";
 import { isRenaming } from "../../editing/gestures/inlineRename";
-import { AcceptChangeButton } from "../renderer/AcceptChangeButton";
+import { ChangeButtons } from "../renderer/ChangeButtons";
 import { useInlineRename } from "../renderer/useInlineRename";
 import { CloseIcon } from "./icons";
 
@@ -90,14 +90,14 @@ function ClassStyleMenu({ style, onChangeStyle, onClose }) {
  * @param {() => void} props.onDelete Called when the user deletes the class
  * @param {string} [props.mark] Whether a diff added, removed or changed the class (if any)
  * @param {Object} [props.before] The class before a diff changed it (if any)
- * @param {() => void} [props.onAccept] Accepts the diff's change to the class (if any)
+ * @param {Object} [props.reviewActions] Actions to accept or reject the class change (if any)
  * @returns {JSX.Element}
  */
 function LegendRow({
   classDef,
   mark,
   before,
-  onAccept,
+  reviewActions,
   onEdit,
   styleMenuOpen,
   onOpenStyleMenu,
@@ -146,7 +146,7 @@ function LegendRow({
           {classDef.name}
         </span>
       )}
-      {onAccept && <AcceptChangeButton onAccept={onAccept} />}
+      {reviewActions && <ChangeButtons actions={reviewActions} />}
       {onEdit && (
         <button
           type="button"
@@ -182,7 +182,7 @@ function LegendRow({
  * Shows every class the diagram defines, also the ones no node uses. With editing, classes can be
  * restyled, renamed and deleted, and a "New" row at the bottom adds a class. With differences, each
  * added, removed or changed class is marked, a changed class shows its style from before, and each
- * class change can be accepted on its own.
+ * class change can be accepted or rejected on its own.
  *
  * @param {Object} props
  * @param {Object[]} props.classDefs Classes defined in the diagram
@@ -216,11 +216,7 @@ export function Legend({ classDefs, onEdit, changes }) {
           classDef={classDef}
           mark={changes?.marks.classDefs?.get(classDef.name)}
           before={changes?.before.classDefs?.get(classDef.name)}
-          onAccept={
-            changes?.onAccept && changes.marks.classDefs?.has(classDef.name)
-              ? () => changes.onAccept({ kind: "classDef", id: classDef.name })
-              : undefined
-          }
+          reviewActions={changes?.actionsFor("classDef", classDef.name)}
           onEdit={onEdit}
           styleMenuOpen={openStyleMenuFor === classDef.name}
           onOpenStyleMenu={() => setOpenStyleMenuFor(classDef.name)}

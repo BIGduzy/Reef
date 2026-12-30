@@ -2,20 +2,58 @@ import {
   diffGraphs,
   diffLines,
   EMPTY_GRAPH,
+  isOwnChange,
   layoutOnDiff,
+  reverseChange,
 } from "../domain/diff";
+import { serialize } from "../domain/mermaid";
 import { canAcceptReview, useDiagramStore } from "../stores/diagramStore";
 import { applyGraphEdit } from "./applyGraphEdit";
-import { layoutSteps } from "./editSource";
+import { defaultParse, editSource, layoutSteps } from "./editSource";
+import { graphEdit } from "./graphEdit";
 import { startRun } from "./latestRun";
 import { preferredEngine } from "./preferredEngine";
 import { runPipeline } from "./runPipeline";
 
 /**
+ * Updates the incoming side of a review without changing the file or the editable diagram
+ *
+ * The text is available immediately so another line can be rejected while the layout runs.
+ * Only the latest proposal can be accepted once it parses.
+ *
+ * @param {string} path Path of the diagram under review
+ * @param {string} text Proposed text after a file change or a rejected line
+ * @param {Object} [options]
+ * @param {(source: string) => Promise<Object>} [options.parse] Parses the proposed text
+ * @returns {Promise<void>}
+ */
+export async function reviewIncoming(
+  path,
+  text,
+  { parse = defaultParse } = {},
+) {
+  const store = useDiagramStore.getState();
+  const review = store.diagrams[path]?.review;
+  if (!review || review.removed) return;
+  const { signal } = startRun(`${path} incoming`);
+  const proposal = { text };
+  store.setReviewIncoming(path, proposal);
+  const outcome = await runPipeline(editSource, {
+    source: text,
+    preferredEngine: preferredEngine(path),
+    parse,
+    signal,
+  });
+  const current = useDiagramStore.getState();
+  if (current.diagrams[path]?.review?.incoming === proposal)
+    current.setReviewIncoming(path, { ...outcome, text });
+}
+
+/**
  * Accepts every change of a diagram's review
  *
- * The diagram becomes the changed file's text, which the file already holds. Accepting a deleted
- * file removes the diagram and its tab. Text that doesn't parse can't be accepted.
+ * The diagram takes the remaining changes. Accepting a deleted file removes the diagram and its
+ * tab. Text that doesn't parse can't be accepted.
  *
  * @param {string} path Path of the diagram under review
  * @returns {void}
@@ -44,12 +82,12 @@ export function rejectReview(path) {
 /**
  * Accepts one change of a diagram's review
  *
- * The node, edge or subgraph is taken from the incoming side into the diagram, which isn't written
+ * The node, edge, subgraph or class is taken from the incoming side into the diagram, which isn't written
  * while the review is open. Once the diagram matches the incoming side, the incoming text is taken
  * as it is and the review closes.
  *
  * @param {string} path Path of the diagram under review
- * @param {{kind: string, id: string}} change Kind (`node`, `edge` or `subgraph`) and id of the change in the review's diff
+ * @param {{kind: string, id: string}} change Kind (`node`, `edge`, `subgraph` or `classDef`) and id of the change in the review's diff
  * @param {Object} [options]
  * @param {(source: string) => Promise<Object>} [options.parse] Parses source text, Mermaid's parser by default
  * @returns {Promise<void>}
@@ -63,10 +101,91 @@ export async function acceptChange(path, change, { parse } = {}) {
     { parse },
   );
   const diagram = useDiagramStore.getState().diagrams[path];
-  if (!diagram?.review?.incoming?.graph || !diagram.graph) return;
-  const { marks } = diffGraphs(diagram.graph, diagram.review.incoming.graph);
-  const isMatched = Object.values(marks).every((m) => m.size === 0);
-  if (isMatched) useDiagramStore.getState().acceptIncoming(path);
+  if (diagram?.review?.incoming !== incoming || !diagram.graph) return;
+  if (graphsMatch(diagram.graph, incoming.graph))
+    useDiagramStore.getState().acceptIncoming(path);
+}
+
+function graphsMatch(current, incoming) {
+  const { marks } = diffGraphs(current, incoming);
+  return Object.values(marks).every((m) => m.size === 0);
+}
+
+/**
+ * Rejects one change on the canvas by taking the editable version into the incoming diagram
+ *
+ * The editable diagram stays untouched. The file is written only once the review closes.
+ *
+ * @param {string} path Path of the diagram under review
+ * @param {{kind: string, id: string}} change Change in the review's diff
+ * @param {Object} [options]
+ * @param {(source: string) => Promise<Object>} [options.parse] Parses the proposed text
+ * @returns {Promise<void>}
+ */
+export async function rejectChange(
+  path,
+  change,
+  { parse = defaultParse } = {},
+) {
+  const store = useDiagramStore.getState();
+  const diagram = store.diagrams[path];
+  const { incoming, removed } = diagram?.review ?? {};
+  if (
+    removed ||
+    !incoming?.graph ||
+    !diagram.graph ||
+    incoming.type !== diagram.type
+  )
+    return;
+  const diff = diffGraphs(diagram.graph, incoming.graph);
+  if (!isOwnChange(diff, change)) return;
+
+  // Keep the last drawing on screen, but disable its decisions and Accept all until layout finishes.
+  let proposal = { text: incoming.text, rejecting: true };
+  const { signal } = startRun(`${path} incoming`);
+  store.setReviewIncoming(path, proposal);
+  const outcome = await runPipeline(graphEdit, {
+    type: incoming.type,
+    text: incoming.text,
+    graph: incoming.graph,
+    command: {
+      kind: "takeChange",
+      incoming: diagram.graph,
+      change: reverseChange(diff, change),
+    },
+    preferredEngine: preferredEngine(path),
+    signal,
+    parse(source) {
+      // A source-line decision during layout must use the text with this rejection applied.
+      if (
+        useDiagramStore.getState().diagrams[path]?.review?.incoming === proposal
+      ) {
+        proposal = { text: source, rejecting: true };
+        store.setReviewIncoming(path, proposal);
+      }
+      return parse(source);
+    },
+  });
+  const current = useDiagramStore.getState().diagrams[path];
+  if (current?.review?.incoming !== proposal) return;
+  if (outcome.source === undefined) {
+    store.setReviewIncoming(path, incoming);
+    store.setDiagramError(path, outcome.error);
+    return;
+  }
+  // Keep the user's exact text on the last rejection. Comments and headers can still need review
+  // even when the two drawings match.
+  if (
+    current.graph === diagram.graph &&
+    !current.isSourcePending &&
+    graphsMatch(current.graph, outcome.graph) &&
+    serialize(current.type, current.graph, current.text) ===
+      serialize(current.type, current.graph, incoming.text)
+  ) {
+    store.closeReview(path);
+    return;
+  }
+  store.setReviewIncoming(path, { ...outcome, text: outcome.source });
 }
 
 /**
@@ -192,7 +311,7 @@ export function startReviewDiff() {
   const sync = () => {
     const { diagrams } = useDiagramStore.getState();
     for (const [path, diagram] of Object.entries(diagrams)) {
-      if (!diagram.review) continue;
+      if (!diagram.review || diagram.review.incoming?.rejecting) continue;
       if (matchesIncoming(diagram)) {
         useDiagramStore.getState().acceptIncoming(path);
         continue;

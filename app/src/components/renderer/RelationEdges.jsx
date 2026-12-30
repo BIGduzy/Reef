@@ -2,7 +2,7 @@ import { BaseEdge, EdgeLabelRenderer, useReactFlow } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { RELATIONS } from "./relationStyles";
 import { routePath } from "../../domain/geometry/routePath";
-import { AcceptChangeButton } from "./AcceptChangeButton";
+import { ChangeButtons } from "./ChangeButtons";
 import { useDoubleClick } from "./useDoubleClick";
 import { useReconnectDrag } from "./useReconnectDrag";
 
@@ -308,7 +308,7 @@ function relationEdge(style) {
             />
           </EdgeLabelRenderer>
         ) : (
-          (data.label || takesLabel || hasNewLabel || data.accept) && (
+          (data.label || takesLabel || hasNewLabel || data.reviewActions) && (
             <EdgeLabelRenderer>
               <div
                 className={[
@@ -321,7 +321,8 @@ function relationEdge(style) {
                   .join(" ")}
                 style={{
                   ...labelStyle,
-                  pointerEvents: takesLabel || data.accept ? "all" : "none",
+                  pointerEvents:
+                    takesLabel || data.reviewActions ? "all" : "none",
                 }}
                 onClick={handleLabelClick}
               >
@@ -331,7 +332,9 @@ function relationEdge(style) {
                   </span>
                 )}
                 {data.label || (takesLabel ? "+ Label" : "")}
-                {data.accept && <AcceptChangeButton onAccept={data.accept} />}
+                {data.reviewActions && (
+                  <ChangeButtons actions={data.reviewActions} />
+                )}
               </div>
             </EdgeLabelRenderer>
           )

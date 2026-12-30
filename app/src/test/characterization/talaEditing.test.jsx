@@ -145,6 +145,30 @@ describe("editing a diagram laid out with TALA", () => {
     expect(node("A").parent ?? null).toBe(null);
   });
 
+  it("N follows the new node when the layout arrives and keeps the zoom", async () => {
+    const tala = heldTala();
+    setLayoutPrograms(tala.programs);
+    fireEvent.click(nodeEl("A"));
+    await settle(250);
+    await act(async () => {
+      await view.flow().panZoom.setViewport({ x: 80, y: 80, zoom: 1.75 });
+    });
+    fireEvent.keyDown(document.body, { key: "n" });
+    await waitFor(() => expect(tala.runs).toHaveLength(1));
+    expect(view.flow().transform).toEqual([80, 80, 1.75]);
+    await act(async () => tala.runs[0].finish());
+    await waitFor(() => expect(readDiagram(TAB).graph.nodes).toHaveLength(4));
+    const id = readDiagram(TAB).graph.nodes.find(
+      (node) => !["A", "B", "C"].includes(node.id),
+    ).id;
+    await waitFor(() => {
+      const { clientX, clientY } = middleOf(id);
+      expect(clientX).toBeCloseTo(view.flow().width / 2, 0);
+      expect(clientY).toBeCloseTo(view.flow().height / 2, 0);
+      expect(view.flow().transform[2]).toBe(1.75);
+    });
+  });
+
   it("keys pressed before a new step shows don't act on the diagram", async () => {
     const tala = heldTala();
     setLayoutPrograms(tala.programs);

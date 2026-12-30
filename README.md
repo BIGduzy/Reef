@@ -22,12 +22,12 @@ Reef also has a diff view (see below) for changes made to the files outside the 
 
 - **Visual editing.** Add, connect, rename, move and delete nodes, edges and groups on the canvas. The Mermaid text next to the diagram updates live, and you can edit it too (even for diagram types without a visual editor yet).
 - **Plain files.** Every change is written straight to its `.mmd` file. There is no project file and no database.
-- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept or reject the whole change, or accept it one node, edge or group at a time.
+- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept (✓) or reject (×) individual nodes, edges and groups on the canvas, style classes in the legend, or lines in the source panel. You can also accept or reject all remaining changes at once.
 - **Two layout engines.** Pick Dagre or [TALA](https://d2lang.com/tour/tala) in the status bar for flowcharts, class diagrams and state diagrams. TALA places nodes more compactly and draws relations with right angles, but takes longer on large diagrams.
 - **Every Mermaid diagram.** Diagram types Reef can't edit yet are shown read only, so you can still view them and edit their text.
 - **A directory at a time.** Reef reads the given directory and all directories below it, and shows every diagram in its place in that structure. Open any of them in tabs, create, rename, move and delete diagrams, and switch to another directory by double-clicking its name at the top.
 - **Local only.** Reef runs on your computer and only listens on `127.0.0.1`. It has a small local server for the file watcher and some agent interaction.
-- **Keyboard shortcuts.** Add the next step with `N`, connect with `R`, wrap a node in a subgraph with `G`, cycle its color with `C` and change its shape with the number keys. The arrow keys walk the diagram. Press `?` in the editor for the full list.
+- **Keyboard shortcuts.** Add the next step with `N`, connect with `R`, wrap a node in a subgraph with `G`, cycle its color with `C` and change its shape with the number keys. On a flowchart Start with an outgoing arrow, `R` moves that arrow to a new target. The arrow keys walk the diagram. Press `?` in the editor for the full list.
 
 ### Visual editor support
 

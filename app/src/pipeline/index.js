@@ -16,6 +16,7 @@ export { applyGraphEdit } from "./applyGraphEdit";
 export {
   acceptChange,
   acceptReview,
+  rejectChange,
   rejectReview,
   startReviewDiff,
 } from "./review";
