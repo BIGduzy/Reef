@@ -130,20 +130,21 @@ function multiplicityPos(points) {
  * @param {Object} props.data Data of the edge
  * @returns {JSX.Element|null}
  */
-function Multiplicities({ data }) {
+export function Multiplicities({ data }) {
   const ends = [
-    [data.sourceMultiplicity, data.points],
-    [data.targetMultiplicity, [...data.points].reverse()],
+    [data.sourceMultiplicity, data.points, "source"],
+    [data.targetMultiplicity, [...data.points].reverse(), "target"],
   ].filter(([text]) => text);
   if (ends.length === 0 || data.points.length < 2) return null;
   return (
-    <EdgeLabelRenderer>
-      {ends.map(([text, points], i) => {
+    <>
+      {ends.map(([text, points, end], i) => {
         const pos = multiplicityPos(points);
         return (
           <div
             key={i}
             className="relation-edge-multiplicity"
+            data-end={end}
             style={{
               transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px)`,
             }}
@@ -152,7 +153,45 @@ function Multiplicities({ data }) {
           </div>
         );
       })}
-    </EdgeLabelRenderer>
+    </>
+  );
+}
+
+/**
+ * Line and markers of a relation
+ *
+ * @param {Object} props
+ * @param {string} props.id Id of the line
+ * @param {string} props.path SVG path of the relation
+ * @param {Object} props.data Data of the edge
+ * @param {Object} props.style Relation style
+ * @param {string} [props.prefix] Prefix for markers shared by this diagram
+ * @returns {JSX.Element}
+ */
+export function RelationLine({ id, path, data, style, prefix = "" }) {
+  const { marker } = style;
+  const baseClassName = lineClassName(style);
+  const className = [baseClassName, data.selected && "relation-edge-selected"]
+    .filter(Boolean)
+    .join(" ");
+  const markerEnd = marker
+    ? `url(#${prefix}${markerId(marker, markerTone(data))})`
+    : undefined;
+  // A relation with a marker at both ends draws its source relation's marker at its start.
+  const startMarker = RELATIONS[data.sourceRelation]?.marker;
+  const markerStart = startMarker
+    ? `url(#${prefix}${markerId(startMarker, markerTone(data))})`
+    : undefined;
+  return (
+    <BaseEdge
+      id={id}
+      path={path}
+      className={className}
+      markerEnd={markerEnd}
+      markerStart={markerStart}
+      style={branchStyle(data)}
+      interactionWidth={data.editing || prefix ? 0 : undefined}
+    />
   );
 }
 
@@ -165,25 +204,12 @@ function Multiplicities({ data }) {
  * @param {boolean} [style.thick] Whether the line is thick
  * @returns {Function} Edge component
  */
-function relationEdge({ marker, dashed, thick }) {
-  const baseClassName = lineClassName({ dashed, thick });
-
+function relationEdge(style) {
   return function RelationEdge({ id, source, target, data }) {
     const inputRef = useRef(null);
     const editingLabel = data.labelEditing;
     // A note's link to its class and a mindmap's branch have no label.
     const takesLabel = data.editing && !UNLABELED_RELATIONS.has(data.relation);
-    const className = [baseClassName, data.selected && "relation-edge-selected"]
-      .filter(Boolean)
-      .join(" ");
-    const markerEnd = marker
-      ? `url(#${markerId(marker, markerTone(data))})`
-      : undefined;
-    // A relation with a marker at both ends draws its source relation's marker at its start.
-    const startMarker = RELATIONS[data.sourceRelation]?.marker;
-    const markerStart = startMarker
-      ? `url(#${markerId(startMarker, markerTone(data))})`
-      : undefined;
     // Where the label sits, or its placeholder in an editable diagram.
     const anchor = data.labelPos;
     const labelStyle = {
@@ -237,15 +263,7 @@ function relationEdge({ marker, dashed, thick }) {
             relation={relationBefore}
           />
         )}
-        <BaseEdge
-          id={id}
-          path={path}
-          className={className}
-          markerEnd={markerEnd}
-          markerStart={markerStart}
-          style={branchStyle(data)}
-          interactionWidth={data.editing ? 0 : undefined}
-        />
+        <RelationLine id={id} path={path} data={data} style={style} />
         {data.editing && (
           // Wide invisible copy of the line that picks up its nearer end on press. It replaces the
           // interaction path of BaseEdge, so a click on it still selects the relation.
@@ -267,7 +285,9 @@ function relationEdge({ marker, dashed, thick }) {
             }}
           />
         )}
-        <Multiplicities data={data} />
+        <EdgeLabelRenderer>
+          <Multiplicities data={data} />
+        </EdgeLabelRenderer>
         {editingLabel ? (
           <EdgeLabelRenderer>
             <input
@@ -399,17 +419,19 @@ const MARKER_TONES = [undefined, "selected", "added", "removed"];
 /**
  * SVG definitions of every relation marker, in every colour a relation can have
  *
+ * @param {Object} props
+ * @param {string} [props.prefix] Prefix for markers shared by this diagram
  * @returns {JSX.Element}
  */
-export function RelationMarkers() {
+export function RelationMarkers({ prefix = "" } = {}) {
   return (
     <svg className="relation-markers" aria-hidden="true">
       <defs>
         {MARKERS.flatMap(({ name, width, height, refX, refY, look, d }) =>
-          MARKER_TONES.map((tone) => (
+          (prefix ? [undefined] : MARKER_TONES).map((tone) => (
             <marker
               key={markerId(name, tone)}
-              id={markerId(name, tone)}
+              id={prefix + markerId(name, tone)}
               viewBox={`0 0 ${width} ${height}`}
               refX={refX}
               refY={refY}
