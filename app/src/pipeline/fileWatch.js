@@ -1,13 +1,10 @@
 import { useDiagramStore } from "../stores/diagramStore";
-import { useConfigStore } from "../stores/configStore";
 import { applySource } from "./applySource";
 import { defaultParse, editSource } from "./editSource";
+import { startRun } from "./latestRun";
+import { preferredEngine } from "./preferredEngine";
 import { runPipeline } from "./runPipeline";
 import { projectFiles } from "./projectFiles";
-
-// Revision of the newest incoming text per diagram, so a parse that finishes after a newer change
-// is dropped.
-const latestIncoming = new Map();
 
 /**
  * Brings a change made to a diagram file outside Reef into the app
@@ -26,8 +23,8 @@ const latestIncoming = new Map();
 export async function applyFileChange(change, { parse = defaultParse } = {}) {
   const store = useDiagramStore.getState();
   const diagram = store.diagrams[change.path];
-  const revision = (latestIncoming.get(change.path) ?? 0) + 1;
-  latestIncoming.set(change.path, revision);
+  // A parse that finishes after a newer change is dropped.
+  const { isLatest, signal } = startRun(`${change.path} incoming`);
 
   if (change.kind === "removed") {
     if (!diagram || diagram.review?.removed) return;
@@ -55,10 +52,11 @@ export async function applyFileChange(change, { parse = defaultParse } = {}) {
   store.setDiskText(change.path, change.source);
   const outcome = await runPipeline(editSource, {
     source: change.source,
-    preferredEngine: useConfigStore.getState().layoutEngine,
+    preferredEngine: preferredEngine(change.path),
     parse,
+    signal,
   });
-  if (latestIncoming.get(change.path) !== revision) return;
+  if (!isLatest()) return;
   useDiagramStore
     .getState()
     .setReviewIncoming(change.path, { ...outcome, text: change.source });

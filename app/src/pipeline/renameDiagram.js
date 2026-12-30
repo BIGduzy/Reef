@@ -1,6 +1,7 @@
 import { typedDiagramPath, useDiagramStore } from "../stores/diagramStore";
 import { applySource } from "./applySource";
 import { whenWritten } from "./diskSync";
+import { unfinishedEdit } from "./latestRun";
 import { projectFiles } from "./projectFiles";
 
 /**
@@ -50,7 +51,10 @@ export async function renameDiagram(
     refuse(error.message);
     return;
   }
+  // An edit that is still being laid out belongs to the old path, so its text moves along.
+  const edit = unfinishedEdit(tab);
   renameTab(tab, newPath);
-  const { text } = useDiagramStore.getState().diagrams[newPath];
+  const edited = await edit;
+  const { text } = edited ?? useDiagramStore.getState().diagrams[newPath];
   await applySource(newPath, text, { parse });
 }

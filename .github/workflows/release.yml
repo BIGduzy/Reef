@@ -1,6 +1,6 @@
 # Publishes a release when a pull request is merged into the release branch. The release is named
 # after the version in the title of the pull request, holds a zip for each platform with the reef
-# program, its install script, the Reef skill for agents and the license, and the zips' checksums,
+# program, its install script, the Reef skill for agents and the licenses, and the zips' checksums,
 # and lists the commits since the previous release as its notes. When the release branch has
 # commits dev doesn't, such as a fix made for the release only, it is merged back into dev. A push that no merged pull request made, such as creating the release branch,
 # publishes nothing.
@@ -95,6 +95,7 @@ jobs:
             esac
             cp -r skills/reef "pack/$folder/skills/"
             cp LICENSE "pack/$folder/"
+            cp "programs/notices-${platform#reef-}.txt" "pack/$folder/THIRD_PARTY_NOTICES.txt"
             (cd pack && zip -qr "../release-files/$folder.zip" "$folder")
           done
           cd release-files

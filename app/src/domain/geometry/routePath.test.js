@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { sampleRoute } from "./routePath";
+import { routePath, sampleRoute } from "./routePath";
 
 const ROUTE = [
   { x: 0, y: 0 },
@@ -33,5 +33,28 @@ describe("sampling a route along the curve it is drawn as", () => {
     expect(
       Math.hypot(halfway.x - straightHalfway.x, halfway.y - straightHalfway.y),
     ).toBeGreaterThan(1);
+  });
+});
+
+describe("a route with right angles", () => {
+  it("is drawn as straight lines with rounded corners", () => {
+    const corner = [
+      { x: 0, y: 0 },
+      { x: 0, y: 40 },
+      { x: 60, y: 40 },
+    ];
+    const path = routePath(corner, "orthogonal");
+    expect(path).toMatch(/^M0,0L0,32C.*8,40L60,40$/);
+  });
+
+  it("rounds a corner next to a short line less", () => {
+    const step = [
+      { x: 0, y: 0 },
+      { x: 0, y: 40 },
+      { x: 4, y: 40 },
+      { x: 4, y: 80 },
+    ];
+    const path = routePath(step, "orthogonal");
+    expect(path).toMatch(/^M0,0L0,38C.*2,40L2,40C.*4,42L4,80$/);
   });
 });

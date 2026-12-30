@@ -32,11 +32,13 @@ function grownBox(box, margin) {
  * the diagram type drops onto, such as an idea of a mindmap, which is marked and stays the target
  * while the pointer follows it where the shown layout puts it. Among the layouts that put the node
  * there, the diagram shows the one in which it lands nearest, and where nothing can take the node
- * it stays where it is. Dropping applies that move, and Escape cancels. A plain drag still draws a relation. Goes inside the view's React
- * Flow.
+ * it stays where it is. Without layouts of the moves, the subgraph under the pointer is outlined
+ * and nothing else changes. Dropping applies that move, and Escape cancels. A plain drag still draws
+ * a relation. Goes inside the view's React Flow.
  *
  * @param {Object} props
- * @param {Object} [props.editing] Editor features (if any), nothing moves without layoutMoves
+ * @param {Object} [props.editing] Editor features (if any), nothing moves without
+ * layoutMoves or subgraphChanges
  * @param {Object} props.graph Graph model as it is
  * @param {Object} props.positioned Positional model of the graph as it is
  * @param {(preview: Object|null) => void} props.onPreview Called with what the diagram shows while
@@ -66,6 +68,16 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
     const show = (screen) => {
       const point = screenToFlowPosition(screen);
       const float = { x: point.x - drag.grab.x, y: point.y - drag.grab.y };
+      if (drag.changes) {
+        const parent = innermostBoxAt(drag.boxes, point);
+        drag.change = drag.changes.find((c) => c.parent === parent) ?? null;
+        latest.current.onPreview({
+          nodeId: drag.id,
+          float,
+          landing: drag.change && drag.boxes.find((box) => box.id === parent),
+        });
+        return;
+      }
       if (!drag.layouts) {
         latest.current.onPreview({ nodeId: drag.id, float });
         return;
@@ -123,7 +135,8 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
 
     const onUp = () => {
       const command =
-        drag?.hasStarted && drag.layouts && drag.layouts[drag.index]?.command;
+        drag?.hasStarted &&
+        (drag.changes ? drag.change : drag.layouts?.[drag.index]?.command);
       const { editing: features } = latest.current;
       end();
       if (command) features.apply(command);
@@ -142,8 +155,8 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         graph: model,
         positioned: layout,
       } = latest.current;
-      if (!event.shiftKey || event.button !== 0 || !features?.layoutMoves)
-        return;
+      if (!event.shiftKey || event.button !== 0) return;
+      if (!features?.layoutMoves && !features?.subgraphChanges) return;
       // A subgraph moves by its title, in a diagram type whose subgraphs can be edited.
       const nodeElement = event.target.closest?.(
         features.rules?.editsSubgraphs
@@ -187,9 +200,14 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
         hasStarted: false,
         layouts: null,
         index: 0,
+        // Moves without a layout to show, and the one the pointer is at (if any).
+        changes: features.layoutMoves
+          ? null
+          : features.subgraphChanges(model, id),
+        change: null,
       };
       const current = drag;
-      features.layoutMoves(model, layout, id).then((layouts) => {
+      features.layoutMoves?.(model, layout, id).then((layouts) => {
         if (drag !== current) return;
         drag.layouts = layouts;
         if (drag.hasStarted) show(drag.last);

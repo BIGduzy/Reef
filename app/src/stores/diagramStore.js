@@ -151,6 +151,16 @@ export const useDiagramStore = create((set) => ({
   diagrams: {},
   // Tab whose name is being edited (if any).
   editingTab: null,
+  // How many layouts are being made outside the browser.
+  runningLayouts: 0,
+
+  // Counts a layout that is being made outside the browser.
+  startLayout: () =>
+    set((state) => ({ runningLayouts: state.runningLayouts + 1 })),
+
+  // Stops counting a layout that is made or failed.
+  finishLayout: () =>
+    set((state) => ({ runningLayouts: state.runningLayouts - 1 })),
 
   // Loads the diagram files of the working directory, unparsed, without opening any of them in a
   // tab. Each file is given as { path, source }.

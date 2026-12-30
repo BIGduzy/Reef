@@ -9,7 +9,11 @@ sequenceDiagram
         participant Editor
     end
     box rgb(30,64,110)  Pipeline
-        participant applyAllSources
+        participant layoutSync
+        participant applySource
+    end
+    box rgb(60,60,60)   Server
+        participant layoutApi
     end
     box rgb(70,40,110)  Stores
         participant configStore@{ "type": "database" }
@@ -18,11 +22,18 @@ sequenceDiagram
 
     User->>StatusBar: picks a layout engine
     StatusBar->>configStore: preferred engine
-    StatusBar->>applyAllSources: every diagram's latest text
-    Note over applyAllSources: editSource pipeline, see flows/editSource.mmd
-    applyAllSources->>diagramStore: matched set, or error, per diagram
-    diagramStore-->>Editor: diagram changed
-%% Only Dagre is enabled today (D2 is listed, disabled). Text that doesn't parse fails again, so its
-%% error and the previous diagram stay.
-%% Entry point: `applyAllSources()` in `app/src/pipeline/applySource.js`, called from
-%% `app/src/components/ui/StatusBar.jsx`.
+    configStore-->>layoutSync: the diagram that is shown was laid out with another engine
+    layoutSync->>applySource: its latest text
+    Note over applySource: editSource pipeline, see flows/editSource.mmd
+    opt TALA
+        applySource->>layoutApi: graph and sizes
+        layoutApi-->>applySource: positions, from the reef-tala program
+    end
+    applySource->>diagramStore: matched set, or error
+    diagramStore-->>Editor: diagram changed, layout transition
+%% The other diagrams are laid out again when they are opened, by the same check. Text that doesn't
+%% parse fails again, so its error and the previous diagram stay. A layout that fails isn't tried again
+%% until the diagram changes.
+%% TALA is disabled in the menu when Reef was built without it (`findLayoutPrograms()` asks the server
+%% at startup).
+%% Entry point: `startLayoutSync()` in `app/src/pipeline/layoutSync.js`, started from `app/src/main.jsx`.

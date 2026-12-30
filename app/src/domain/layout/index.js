@@ -1,14 +1,23 @@
 import { DagreAdapter } from "./DagreAdapter";
 import { MindmapLayout } from "./MindmapLayout";
+import { TalaAdapter } from "./TalaAdapter";
 
-// Layout engines by diagram type and engine name. Every engine lays out a graph model with the
-// same layout(graphModel, sizes) method. A diagram type with one engine of its own is always laid
-// out with it.
+/**
+ * Name of the layout engine used until the user picks another one
+ */
+export const DEFAULT_ENGINE = DagreAdapter.name;
+
+// Layout engines by diagram type and engine name. Every engine has the same layout(graphModel,
+// sizes, programs) method, which gives a positioned model or a promise of one, so nothing else
+// depends on which engine ran. An engine that runs outside the browser runs with programs.run. Its
+// name and label name it in the code and in the app, and previewsMoves says whether it is fast
+// enough to lay out every place a dragged node can go. A diagram type with one engine of its own
+// is always laid out with it.
 const layoutEngines = {
-  Flowchart: { dagre: DagreAdapter },
-  Class: { dagre: DagreAdapter },
+  Flowchart: { dagre: DagreAdapter, tala: TalaAdapter },
+  Class: { dagre: DagreAdapter, tala: TalaAdapter },
   Mindmap: { mindmap: MindmapLayout },
-  "State diagram": { dagre: DagreAdapter },
+  "State diagram": { dagre: DagreAdapter, tala: TalaAdapter },
 };
 
 /**
