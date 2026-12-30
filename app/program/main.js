@@ -7,4 +7,9 @@ startReef({
   args: process.argv.slice(2),
   serveApp: appAssets(),
   talaPath: packedTalaPath(),
+  async renderDiagram(source, id, options) {
+    const { renderDiagram } =
+      await import("../src/components/renderer/renderDiagram.jsx");
+    return renderDiagram(source, id, options);
+  },
 });

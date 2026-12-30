@@ -76,15 +76,29 @@ function nodeStyle(style) {
  * @param {Object} props
  * @param {string} props.label Label of the node
  * @param {string|null} [props.icon] Icon of the node (if any), such as fa fa-book
+ * @param {Object|null} [props.glyph] SVG glyph when drawing without icon fonts, or null for a name
  * @returns {JSX.Element}
  */
-function MindmapLabel({ label, icon }) {
+function MindmapLabel({ label, icon, glyph }) {
+  const useFont = icon && glyph === undefined && isFontAwesome(icon);
   return (
     <span className="graph-node-label mindmap-label">
-      {icon && isFontAwesome(icon) && (
-        <i className={`${icon} mindmap-icon-glyph`} title={icon} />
+      {glyph && (
+        <svg
+          className="mindmap-icon-glyph"
+          viewBox={glyph.viewBox.join(" ")}
+          width={(15 * glyph.width) / glyph.height}
+          aria-label={icon}
+        >
+          <metadata>
+            Font Awesome Free by Fonticons, Inc.
+            https://fontawesome.com/license/free (CC BY 4.0)
+          </metadata>
+          <path fill="currentColor" d={glyph.path} />
+        </svg>
       )}
-      {icon && !isFontAwesome(icon) && (
+      {useFont && <i className={`${icon} mindmap-icon-glyph`} title={icon} />}
+      {icon && !glyph && !useFont && (
         <span className="mindmap-icon" title={icon}>
           {icon
             .split(" ")
@@ -144,9 +158,10 @@ export function handleClassName(editing, type, activeType, isOrigin) {
  * @param {Object} props.data Label, node type, style, rename state and editor callbacks of the node
  * @param {number} [props.width] Width of the node's box
  * @param {number} [props.height] Height of the node's box
+ * @param {boolean} [props.showHandles] Whether to include connection handles
  * @returns {JSX.Element}
  */
-export function GraphNode({ id, data, width, height }) {
+export function GraphNode({ id, data, width, height, showHandles = true }) {
   const inputRef = useRef(null);
   const renaming = data.renaming;
   const isEditingText = renaming || !!data.editingPart;
@@ -218,19 +233,21 @@ export function GraphNode({ id, data, width, height }) {
         style={nodeStyle(data.style)}
         onClick={handleNodeClick}
       >
-        <Handle
-          type="target"
-          position={Position.Top}
-          className={handleClassName(
-            data.editing,
-            "target",
-            activeHandleType,
-            isOrigin,
-          )}
-          isConnectable={!!data.editing}
-          isConnectableStart={false}
-          isConnectableEnd={canConnectIncoming}
-        />
+        {showHandles && (
+          <Handle
+            type="target"
+            position={Position.Top}
+            className={handleClassName(
+              data.editing,
+              "target",
+              activeHandleType,
+              isOrigin,
+            )}
+            isConnectable={!!data.editing}
+            isConnectableStart={false}
+            isConnectableEnd={canConnectIncoming}
+          />
+        )}
         {SVG_SHAPES.has(data.type) && width && height && (
           <svg
             className="mindmap-shape"
@@ -259,26 +276,32 @@ export function GraphNode({ id, data, width, height }) {
           />
         )}
         {isIdea && !renaming && (
-          <MindmapLabel label={data.label} icon={data.icon} />
+          <MindmapLabel
+            label={data.label}
+            icon={data.icon}
+            glyph={data.glyph}
+          />
         )}
         {!isClass && !isIdea && !isMark && !renaming && (
           <span className="graph-node-label">
             {data.type in NODE_TYPES ? flowchartLabel(data.label) : data.label}
           </span>
         )}
-        <Handle
-          type="source"
-          position={Position.Bottom}
-          className={handleClassName(
-            data.editing,
-            "source",
-            activeHandleType,
-            isOrigin,
-          )}
-          isConnectable={!!data.editing}
-          isConnectableStart={canConnectOutgoing}
-          isConnectableEnd={canConnectOutgoing}
-        />
+        {showHandles && (
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            className={handleClassName(
+              data.editing,
+              "source",
+              activeHandleType,
+              isOrigin,
+            )}
+            isConnectable={!!data.editing}
+            isConnectableStart={canConnectOutgoing}
+            isConnectableEnd={canConnectOutgoing}
+          />
+        )}
       </div>
     </>
   );

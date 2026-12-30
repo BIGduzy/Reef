@@ -1,0 +1,48 @@
+& {
+  background: var(--page) radial-gradient(var(--line) 1px, transparent 1px) 0
+    0 / 22px 22px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: normal;
+  overflow: auto;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.reef-frame {
+  container-type: inline-size;
+  width: min(100%, var(--width));
+  margin: auto;
+}
+
+.reef-drawing {
+  position: relative;
+}
+
+@supports (transform: scale(calc(1px / 1px))) {
+  .reef-frame {
+    aspect-ratio: var(--ratio);
+    min-height: 0;
+    overflow: clip;
+  }
+  .reef-drawing {
+    transform-origin: top left;
+    transform: scale(calc(100cqw / var(--width)));
+  }
+}
+
+.reef-lines {
+  fill: none;
+  pointer-events: none;
+}
+
+.relation-edge {
+  pointer-events: stroke;
+}
+
+.relation-edge-label,
+.relation-edge-multiplicity {
+  pointer-events: auto;
+}

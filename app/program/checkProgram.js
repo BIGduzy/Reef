@@ -1,8 +1,8 @@
 // Checks that the reef program built for this platform starts and works on its own. It runs the
 // program in an empty temp folder with one diagram, loads the page, one of the app's scripts and
-// the diagram, sees a new diagram file arrive through the file watcher, and lays a graph out with
-// TALA when that was built.
-import { spawn } from "node:child_process";
+// the diagram, exports the diagram, sees a new diagram file arrive through the file watcher, and
+// lays a graph out with TALA when that was built.
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -136,6 +136,24 @@ const program = spawn(PROGRAM, ["--no-open", "--port", String(PORT)], {
 program.once("error", (error) => fail(error.message));
 
 try {
+  const layout = builtTalaPath() ? "tala" : "dagre";
+  const html = execFileSync(
+    PROGRAM,
+    ["export", "one.mmd", "--layout", layout, "--lavish"],
+    {
+      cwd: folder,
+      encoding: "utf8",
+      timeout: 10000,
+    },
+  );
+  if (
+    !html.includes('data-diagram="one.mmd"') ||
+    !html.includes("window.lavish.queuePrompt") ||
+    !html.includes(`data-layout="${layout}"`) ||
+    !html.includes('class="graph-node-label"') ||
+    !html.includes('marker-end="url(#reef-')
+  )
+    fail("the diagram wasn't exported as HTML");
   const page = await (await fetchWhenUp("/")).text();
   if (!page.includes('<div id="root">')) fail("the page isn't the app");
   const script = page.match(/assets\/[^"]+\.js/)?.[0];

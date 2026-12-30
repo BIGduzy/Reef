@@ -59,12 +59,28 @@ await build({
   input: join(ROOT, "program", "main.js"),
   platform: "node",
   logLevel: "warn",
-  output: { file: script, format: "cjs" },
-  // The version of the release being built, which the program shows.
-  transform: process.env.REEF_VERSION
-    ? { define: { __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION) } }
-    : {},
+  // The program needs Mermaid's lazy diagram imports in the same file.
+  output: { file: script, format: "cjs", codeSplitting: false },
+  transform: {
+    define: {
+      "import.meta.env.DEV": "false",
+      "process.env.NODE_ENV": JSON.stringify("production"),
+      ...(process.env.REEF_VERSION && {
+        __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION),
+      }),
+    },
+  },
   plugins: [
+    {
+      name: "inline-diagram-assets",
+      load(id) {
+        if (/\.(css|js)\?raw$/.test(id))
+          return {
+            code: readFileSync(id.slice(0, -4), "utf8"),
+            moduleType: "text",
+          };
+      },
+    },
     {
       name: "parcel-watcher-from-assets",
       resolveId: (id) =>

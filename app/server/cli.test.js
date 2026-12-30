@@ -38,6 +38,27 @@ describe("options of the reef command", () => {
     expect(cliOptions(["--no-open"], { cwd: "/" }).open).toBe(false);
   });
 
+  it("exports without needing a server port", () => {
+    const options = cliOptions(["export", "docs/a.mmd", "--fragment"], {
+      cwd: "/work",
+      env: { PORT: "invalid" },
+    });
+    expect(options).toEqual({ diagram: "/work/docs/a.mmd", fragment: true });
+  });
+
+  it.each([
+    ["export"],
+    ["export", "docs"],
+    ["export", "a.mmd", "b.mmd"],
+    ["export", "a.mmd", "-o", "a.mmd"],
+    ["export", "a.mmd", "--port", "4000"],
+    ["export", "a.mmd", "--layout", "other"],
+    ["--layout", "tala"],
+    ["docs", "--fragment"],
+  ])("rejects invalid arguments %s", (...args) => {
+    expect(() => cliOptions(args, { cwd: "/" })).toThrow();
+  });
+
   it("asks for the version with --version or -v", () => {
     expect(cliOptions(["--version"], { cwd: "/" }).version).toBe(true);
     expect(cliOptions(["-v"], { cwd: "/" }).version).toBe(true);

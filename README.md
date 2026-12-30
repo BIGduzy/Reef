@@ -100,6 +100,25 @@ Each Reef picks the first free port from 4321, so you can run one for each proje
 
 Press `?` in the editor for its keyboard shortcuts.
 
+### Export a diagram as HTML
+
+```sh
+reef export docs/architecture/overview.mmd -o overview.html
+reef export docs/architecture/overview.mmd --layout tala --fragment --lavish
+```
+
+`reef export` reads the diagram on disk and writes a standalone HTML page that works offline. Diagrams you can edit in Reef keep the editor's shapes and colors. Read-only diagram types use Mermaid, as in the editor. Reef creates the output directory if needed. Leave out `-o` to print the HTML to standard output.
+
+Flowcharts, class diagrams and state diagrams use Dagre by default. Choose `--layout dagre` or `--layout tala` to set the engine for one export. TALA requires a build that includes it. If the requested layout is unavailable, the export fails and preserves the previous file. Omit `--layout` for mindmaps and read-only diagrams.
+
+Use `--fragment` to include a diagram in a larger HTML artifact. Insert the entire fragment into the body of the page. The default export includes its own styles and needs no scripts or running Reef server.
+
+For an interactive review, open the finished page in [Lavish](https://github.com/kunchenguid/lavish-axi), for example with `npx -y lavish-axi overview.html`. If Lavish runs in a sandbox or on another machine, use that environment's browser preview or forward its listening port to your computer. Check the address again when you switch environments.
+
+Add `--lavish` to a page or fragment to include diagram feedback for the diagram types Reef can edit. Keep the inline script with the drawing. In Lavish, click a node, arrow, label, subgraph or class member. **Context for the agent** shows the file, layout, element ID and details such as an arrow's endpoints. Choose **Queue feedback**, then **Send to Agent** in Lavish. Turn off **Diagram feedback** to use Lavish's ordinary text and element annotations.
+
+The interactive export includes the source path relative to the directory you run Reef from, or just the filename for a file outside it. Run from the project root to distinguish diagrams in different folders. The controls stay hidden outside Lavish. An agent can update the `.mmd` file and export the page or fragment again. Lavish reloads the artifact when the file changes.
+
 ## Working with agents
 
 An agent changes diagrams the same way it changes any other file. Reef turns each change into a review, so nothing an agent writes slips in unseen. Your agent works best with Reef when it knows how Reef behaves. It should read a diagram again right before changing it, because Reef saves your edits straight away, and it should take a rejected change as your answer instead of writing it again.

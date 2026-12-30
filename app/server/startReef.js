@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import express from "express";
 import { REEF_VERSION } from "../src/domain/reefVersion.js";
 import { cliOptions, USAGE } from "./cliOptions.js";
+import { exportDiagram } from "./exportDiagram.js";
 import { layoutApi } from "./layoutApi.js";
 import { listen } from "./listen.js";
 import { openBrowser } from "./openBrowser.js";
@@ -24,18 +25,18 @@ function fail(message) {
 /**
  * Runs the reef command
  *
- * Serves the app and the diagrams in the folder from the arguments on localhost, and opens it in
- * the browser. Stops with a message for arguments it can't use, a folder that doesn't exist or a
- * fixed port that is taken.
+ * Exports one diagram or opens the editor on localhost for the given folder.
+ * Stops with a message when the command fails.
  *
  * @param {Object} options
  * @param {string[]} options.args Arguments after the command
- * @param {Function} options.serveApp Request handler that serves the built app's files
+ * @param {Function} options.renderDiagram Renders one diagram as HTML
+ * @param {Function|null} options.serveApp Request handler for the app, or null until it is built
  * @param {(() => string)|null} options.talaPath Finds the reef-tala program, or null when
  * there is none
  * @returns {Promise<void>}
  */
-export async function startReef({ args, serveApp, talaPath }) {
+export async function startReef({ args, serveApp, talaPath, renderDiagram }) {
   let options;
   try {
     options = cliOptions(args, { cwd: process.cwd(), env: process.env });
@@ -50,6 +51,15 @@ export async function startReef({ args, serveApp, talaPath }) {
     console.log(REEF_VERSION);
     return;
   }
+  if (options.diagram) {
+    try {
+      await exportDiagram(options, renderDiagram, talaPath);
+    } catch (error) {
+      fail(`Couldn't export ${options.diagram}. ${error.message}`);
+    }
+    return;
+  }
+  if (!serveApp) fail("The app isn't built yet. Run npm run build first.");
   if (!existsSync(options.dir) || !statSync(options.dir).isDirectory())
     fail(`${options.dir} isn't a folder`);
 
