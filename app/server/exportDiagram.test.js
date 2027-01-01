@@ -117,13 +117,13 @@ classDef mermaid fill:#7fd6ad,stroke:#1f9d7c`;
   });
 
   it("preserves the previous artifact if the requested layout cannot be used", () => {
-    writeFileSync(join(cwd, "ideas.mmd"), "mindmap\n  root((Reef))");
+    writeFileSync(join(cwd, "flow.mmd"), "flowchart TD\n A --> B");
     const output = join(cwd, "page.html");
     writeFileSync(output, "previous");
-    const result = run("ideas.mmd", "--layout", "tala", "-o", output);
+    const result = run("flow.mmd", "--layout", "radial", "-o", output);
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("No tala layout for Mindmap");
+    expect(result.stderr).toContain("No radial layout for Flowchart");
     expect(readFileSync(output, "utf8")).toBe("previous");
   });
 

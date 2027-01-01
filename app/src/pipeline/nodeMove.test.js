@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { layoutEngineFor, layOut } from "../domain/layout";
+import { DEFAULT_ENGINES, layoutEngineFor, layOut } from "../domain/layout";
 import { dropLanding } from "../domain/geometry/navigation";
 import { drawnSizes } from "../domain/geometry/drawnGeometry";
 import { diagramEditing } from "../editing/diagramEditing";
@@ -27,7 +27,7 @@ describe("layoutNodeMoves", () => {
       classDefs: [],
     };
     const positioned = await layOut(
-      layoutEngineFor(graph, "dagre"),
+      layoutEngineFor(graph, DEFAULT_ENGINES),
       graph,
       drawnSizes(graph),
     );
@@ -82,7 +82,7 @@ describe("dragging a branch of a mindmap", () => {
 
   it("lands the branch where it is dropped, among every place it can go", async () => {
     const positioned = await layOut(
-      layoutEngineFor(graph, "dagre"),
+      layoutEngineFor(graph, DEFAULT_ENGINES),
       graph,
       drawnSizes(graph),
     );
@@ -109,7 +109,7 @@ describe("dragging a branch of a mindmap", () => {
 
   it("lands the branch under the idea it is dropped onto, wherever that layout puts it", async () => {
     const positioned = await layOut(
-      layoutEngineFor(graph, "dagre"),
+      layoutEngineFor(graph, DEFAULT_ENGINES),
       graph,
       drawnSizes(graph),
     );

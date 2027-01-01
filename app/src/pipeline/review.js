@@ -12,7 +12,7 @@ import { applyGraphEdit } from "./applyGraphEdit";
 import { defaultParse, editSource, layoutSteps } from "./editSource";
 import { graphEdit } from "./graphEdit";
 import { startRun } from "./latestRun";
-import { preferredEngine } from "./preferredEngine";
+import { preferredEngines } from "./preferredEngines";
 import { runPipeline } from "./runPipeline";
 
 /**
@@ -40,7 +40,7 @@ export async function reviewIncoming(
   store.setReviewIncoming(path, proposal);
   const outcome = await runPipeline(editSource, {
     source: text,
-    preferredEngine: preferredEngine(path),
+    preferredEngines: preferredEngines(path),
     parse,
     signal,
   });
@@ -153,7 +153,7 @@ export async function rejectChange(
       incoming: diagram.graph,
       change: reverseChange(diff, change),
     },
-    preferredEngine: preferredEngine(path),
+    preferredEngines: preferredEngines(path),
     signal,
     parse(source) {
       // A source-line decision during layout must use the text with this rejection applied.
@@ -258,7 +258,7 @@ async function reviewDiff(path, diagram, inputs, signal) {
   const outcome = await runPipeline(layoutSteps, {
     type: diagram.type,
     graph,
-    preferredEngine: preferredEngine(path),
+    preferredEngines: preferredEngines(path),
     signal,
   });
   if (!outcome.positioned) return diff;

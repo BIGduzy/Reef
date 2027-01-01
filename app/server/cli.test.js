@@ -59,6 +59,14 @@ describe("options of the reef command", () => {
     expect(() => cliOptions(args, { cwd: "/" })).toThrow();
   });
 
+  it.each(["dagre", "tala", "radial", "tidy-tree"])(
+    "takes the %s layout",
+    (layout) => {
+      const args = ["export", "a.mmd", "--layout", layout];
+      expect(cliOptions(args, { cwd: "/" }).layout).toBe(layout);
+    },
+  );
+
   it("asks for the version with --version or -v", () => {
     expect(cliOptions(["--version"], { cwd: "/" }).version).toBe(true);
     expect(cliOptions(["-v"], { cwd: "/" }).version).toBe(true);

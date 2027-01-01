@@ -1,4 +1,4 @@
-import { layoutEngineFor } from "../domain/layout";
+import { engineNameFor, layoutEngineFor } from "../domain/layout";
 import { useConfigStore } from "../stores/configStore";
 import { useDiagramStore } from "../stores/diagramStore";
 import { applySource } from "./applySource";
@@ -9,7 +9,7 @@ import { unfinishedEdit } from "./latestRun";
  *
  * @param {Object|null} graph Graph model (if any)
  * @param {Object|null} positioned Positioned model (if any)
- * @param {string} preferred Name of the preferred engine
+ * @param {{plain: string, styled: string|null}} preferred Preferred engines, see DEFAULT_ENGINES
  * @returns {boolean}
  */
 function isOutdated(graph, positioned, preferred) {
@@ -35,7 +35,7 @@ export function startLayoutSync({ parse } = {}) {
 
   const sync = () => {
     const { activeTab, diagrams } = useDiagramStore.getState();
-    const { layoutEngine } = useConfigStore.getState();
+    const { layoutEngines } = useConfigStore.getState();
     const diagram = diagrams[activeTab];
     if (!diagram || unfinishedEdit(activeTab)) return;
 
@@ -45,10 +45,11 @@ export function startLayoutSync({ parse } = {}) {
       diagram.positioned,
       diff?.inputs.graph === diagram.graph ? diff?.positioned : null,
     ];
-    if (!layouts.some((l) => isOutdated(diagram.graph, l, layoutEngine)))
+    if (!layouts.some((l) => isOutdated(diagram.graph, l, layoutEngines)))
       return;
 
-    const reason = [diagram.text, layoutEngine, ...layouts];
+    const engine = engineNameFor(diagram.graph, layoutEngines);
+    const reason = [diagram.text, engine, ...layouts];
     const last = tried.get(activeTab);
     if (last && reason.every((part, i) => part === last[i])) return;
     tried.set(activeTab, reason);

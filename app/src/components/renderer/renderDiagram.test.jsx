@@ -140,11 +140,24 @@ it("reports an explicit engine failure without substituting Dagre", async () => 
   ).rejects.toThrow(/^TALA unavailable$/);
 });
 
-it.each(["mindmap\n  root((Reef))", "sequenceDiagram\n Alice->>Bob: Hello"])(
-  "rejects a layout the diagram type cannot use",
-  async (source) => {
-    await expect(
-      renderDiagram(source, "reef-test", { layout: "dagre" }),
-    ).rejects.toThrow("No dagre layout");
+it.each([
+  ["flowchart LR\n A --> B", "radial"],
+  ["sequenceDiagram\n Alice->>Bob: Hello", "dagre"],
+])("rejects a layout the diagram cannot use", async (source, layout) => {
+  await expect(renderDiagram(source, "reef-test", { layout })).rejects.toThrow(
+    `No ${layout} layout`,
+  );
+});
+
+it.each(["radial", "tidy-tree", "dagre", "tala"])(
+  "lays a mindmap out with the %s layout",
+  async (layout) => {
+    const html = await renderDiagram(
+      "mindmap\n  root((Reef))\n    Idea",
+      "reef-test",
+      { layout, runProgram: async (engine, graph) => layOutInColumn(graph) },
+    );
+    const page = new JSDOM(html).window.document;
+    expect(page.querySelector(".reef-diagram").dataset.layout).toBe(layout);
   },
 );

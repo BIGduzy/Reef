@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { layoutEngineFor, layOut } from "../layout";
+import { DEFAULT_ENGINES, layoutEngineFor, layOut } from "../layout";
 import {
   drawnSizes,
   flowchartLabel,
@@ -62,7 +62,7 @@ describe("relations meeting a node", () => {
       classDefs: [],
     };
     const positioned = await layOut(
-      layoutEngineFor(graphModel, "dagre"),
+      layoutEngineFor(graphModel, DEFAULT_ENGINES),
       graphModel,
       drawnSizes(graphModel),
     );

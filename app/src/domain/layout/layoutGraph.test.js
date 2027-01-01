@@ -3,7 +3,13 @@ import { layOutInColumn } from "../../test/standInTala";
 import { DIAGRAM_TYPES } from "../diagramTypes";
 import { drawnSizes } from "../geometry/drawnGeometry";
 import { loadMermaid, parse } from "../mermaid";
-import { layoutEngineFor, layOut, ownLayoutOf } from "./index";
+import {
+  DEFAULT_ENGINES,
+  layoutEngineFor,
+  layoutEnginesOf,
+  layOut,
+  withPickedEngine,
+} from "./index";
 
 /**
  * Lays a graph model out with an engine that only notes the graph it gets
@@ -103,32 +109,62 @@ describe("the graph an engine lays out", () => {
   });
 });
 
-describe("the layout engine of a graph", () => {
+describe("the layout engines of a graph", () => {
   const editable = DIAGRAM_TYPES.filter((d) => d.isEditable);
 
   it.each(editable.map((d) => [d.type, d.starter]))(
-    "is the one the user prefers for a %s, unless the graph asks for one",
+    "all lay out a %s",
     async (type, starter) => {
       const { graphModel } = await parse(starter, await loadMermaid());
-      const own = ownLayoutOf(graphModel);
-      expect(own?.label).toBe(type === "Mindmap" ? "Mindmap" : undefined);
-      for (const name of ["dagre", "tala"]) {
-        const engine = layoutEngineFor(graphModel, name);
-        expect(engine.name).toBe(own ? own.name : name);
-        const { nodes, edgeCurve } = await layOut(
+      const engines = layoutEnginesOf(graphModel);
+      expect(engines.map((e) => e.name)).toEqual([
+        ...(type === "Mindmap" ? ["radial", "tidy-tree"] : []),
+        "dagre",
+        "tala",
+      ]);
+      for (const engine of engines) {
+        const picked = withPickedEngine(
+          DEFAULT_ENGINES,
+          graphModel,
+          engine.name,
+        );
+        expect(layoutEngineFor(graphModel, picked)).toBe(engine);
+        const { nodes, edges, edgeCurve } = await layOut(
           engine,
           graphModel,
           drawnSizes(graphModel),
           { run: async (graph) => layOutInColumn(graph) },
         );
         expect(nodes).toHaveLength(graphModel.nodes.length);
+        expect(edges).toHaveLength(graphModel.edges.length);
         expect(edgeCurve).toBeTruthy();
       }
     },
   );
 
-  it("is none when there is no engine by the name", () => {
-    expect(layoutEngineFor({}, "elk")).toBe(null);
-    expect(layoutEngineFor(null, "dagre").name).toBe("dagre");
+  const plain = { nodes: [] };
+  const radial = { nodes: [], layoutStyle: "radial" };
+  const tidy = { nodes: [], layoutStyle: "tidy-tree" };
+
+  it("are Dagre, or the one a graph names, until the user picks another", () => {
+    expect(layoutEngineFor(null, DEFAULT_ENGINES).name).toBe("dagre");
+    expect(layoutEngineFor(plain, DEFAULT_ENGINES).name).toBe("dagre");
+    expect(layoutEngineFor(radial, DEFAULT_ENGINES).name).toBe("radial");
+    expect(layoutEngineFor(tidy, DEFAULT_ENGINES).name).toBe("tidy-tree");
+  });
+
+  it("are picked apart for graphs that name one and graphs that don't", () => {
+    const tala = withPickedEngine(DEFAULT_ENGINES, plain, "tala");
+    expect(tala).toEqual({ plain: "tala", styled: null });
+    const both = withPickedEngine(tala, radial, "dagre");
+    expect(both).toEqual({ plain: "tala", styled: "dagre" });
+    // Picking the engine a graph names follows each graph's own again.
+    expect(withPickedEngine(both, radial, "radial")).toEqual(tala);
+  });
+
+  it("are none when the graph can't be laid out with the preferred one", () => {
+    const named = (name) => ({ plain: name, styled: name });
+    expect(layoutEngineFor(plain, named("elk"))).toBe(null);
+    expect(layoutEngineFor(plain, named("radial"))).toBe(null);
   });
 });

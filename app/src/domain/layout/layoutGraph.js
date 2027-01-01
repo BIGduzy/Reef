@@ -1,4 +1,5 @@
 import { NODE_TYPES } from "../flowchart/nodeTypes";
+import { MINDMAP_NODE_TYPES } from "../mindmap";
 import { STATE_NODE_TYPES } from "../stateDiagram";
 import { contentOf, isSelfContained } from "./subgraphContent";
 
@@ -11,13 +12,15 @@ const SHAPES = {
   [STATE_NODE_TYPES.Choice]: "diamond",
   [STATE_NODE_TYPES.Start]: "circle",
   [STATE_NODE_TYPES.End]: "circle",
+  [MINDMAP_NODE_TYPES.Circle]: "circle",
 };
 
 /**
  * What a graph model can say about how it is laid out, which every layout engine gets
  *
  * - `direction` is the direction it flows in.
- * - `layoutStyle` names an arrangement only one layout engine makes, such as radial.
+ * - `layoutStyle` says that it is a tree, and names the layout engine for trees it is laid out with
+ *   until the user picks another, such as radial.
  * - `shapesInRow` and `boundariesInRow` say how many nodes and subgraphs without relations go next
  *   to each other. Without them such items go wherever the engine puts them.
  * - `keepsRelationsClear` asks for relations and their labels to keep clear of everything they

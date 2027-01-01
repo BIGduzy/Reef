@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { drawnSizes } from "../geometry/drawnGeometry";
 import { layOut } from "./layoutGraph";
-import { MindmapLayout } from "./MindmapLayout";
+import { RadialLayout, TidyTreeLayout } from "./treeLayouts";
 
 const idea = (id, label = id) => ({ id, label, type: "Plain", role: null });
 const branch = (source, target) => ({
@@ -11,7 +11,7 @@ const branch = (source, target) => ({
   target,
   relation: "branch",
 });
-const mindmap = (children, layoutStyle = "radial") => ({
+const mindmap = (children) => ({
   nodes: [
     idea("root"),
     ...children.map((id) => idea(id)),
@@ -24,12 +24,12 @@ const mindmap = (children, layoutStyle = "radial") => ({
     branch("A", "A2"),
   ],
   subgraphs: [],
-  layoutStyle,
 });
-const laidOut = (graph) => layOut(MindmapLayout, graph, drawnSizes(graph));
-const centers = async (graph) =>
+const laidOut = (graph, engine = RadialLayout) =>
+  layOut(engine, graph, drawnSizes(graph));
+const centers = async (graph, engine) =>
   Object.fromEntries(
-    (await laidOut(graph)).nodes.map((n) => [
+    (await laidOut(graph, engine)).nodes.map((n) => [
       n.id,
       { x: n.x + n.width / 2, y: n.y + n.height / 2 },
     ]),
@@ -95,7 +95,7 @@ describe("radial mindmap layout", () => {
 
 describe("tidy tree mindmap layout", () => {
   it("puts every branch to the right of the root, each child beside its parent", async () => {
-    const at = await centers(mindmap(["A", "B", "C", "D"], "tidy-tree"));
+    const at = await centers(mindmap(["A", "B", "C", "D"]), TidyTreeLayout);
     for (const id of ["A", "B", "C", "D"])
       expect(at[id].x).toBeGreaterThan(at.root.x);
     expect(at.A1.x).toBeGreaterThan(at.A.x);

@@ -2,7 +2,7 @@ import { useDiagramStore } from "../stores/diagramStore";
 import { commitOutcome } from "./commitOutcome";
 import { defaultParse, editSource } from "./editSource";
 import { startRun } from "./latestRun";
-import { preferredEngine } from "./preferredEngine";
+import { preferredEngines } from "./preferredEngines";
 import { runPipeline } from "./runPipeline";
 
 /**
@@ -27,7 +27,7 @@ export async function applySource(
   useDiagramStore.getState().setText(tab, source);
   const outcome = await runPipeline(editSource, {
     source,
-    preferredEngine: preferredEngine(tab),
+    preferredEngines: preferredEngines(tab),
     parse,
     type,
     signal,

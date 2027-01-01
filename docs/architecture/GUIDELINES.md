@@ -175,7 +175,7 @@ export async function runPipeline(steps, ctx) {
 
       ```js
 // src/pipeline/editSource.js
-// Context in:  source, preferredEngine, measureText
+// Context in:  source, preferredEngines, measureText
 // parseSource       adds type, graph
 // findLayoutEngine  adds engine        (stops without layout for a type without a graph)
 // layOutGraph       returns the matched set: source, type, graph, positioned
@@ -194,7 +194,7 @@ function parseSource(ctx) {
 }
 
 function findLayoutEngine(ctx) {
-  const engine = layoutEngineFor(ctx.graph, ctx.preferredEngine)
+  const engine = layoutEngineFor(ctx.graph, ctx.preferredEngines)
   if (!canSerialize(ctx.type)) return stop({ source: ctx.source, type: ctx.type, graph: ctx.graph, positioned: null })
   return { ...ctx, engine }
 }
@@ -220,8 +220,8 @@ export async function applySource(tab, source, { measureText = measureTextInBrow
   const revision = (latestRun.get(tab) ?? 0) + 1
   latestRun.set(tab, revision)
 
-  const preferredEngine = useConfigStore.getState().layoutEngine
-  const outcome = await runPipeline(editSource, { source, preferredEngine, measureText })
+  const preferredEngines = useConfigStore.getState().layoutEngines
+  const outcome = await runPipeline(editSource, { source, preferredEngines, measureText })
   if (latestRun.get(tab) !== revision) return // a newer run started; drop this result
 
   const { commitDiagram, setDiagramError } = useDiagramStore.getState()
@@ -303,7 +303,7 @@ export function applyEditToGraph(graph, command) {
 
     ```js
 // src/pipeline/graphEdit.js
-// Context in:  type, graph, command, preferredEngine, measureText
+// Context in:  type, graph, command, preferredEngines, measureText
 // applyCommand    replaces graph with the edited graph
 // serializeGraph  replaces type and graph with source (editSource parses it again)
 export const graphEdit = [applyCommand, serializeGraph, ...editSource]
@@ -313,7 +313,7 @@ function applyCommand(ctx) {
 }
 
 function serializeGraph(ctx) {
-  return { source: serialize(ctx.type, ctx.graph), preferredEngine: ctx.preferredEngine, measureText: ctx.measureText }
+  return { source: serialize(ctx.type, ctx.graph), preferredEngines: ctx.preferredEngines, measureText: ctx.measureText }
 }
 ```
 
@@ -399,7 +399,7 @@ export function useCreateRelation(tab, graph) {
 
 ### E.Naming and modules
 
-  - ** E1 ** Names say what a value is for.A capability lookup returns the capability(`layoutEngineFor(graph, preferredEngine)`), not a yes / no question about a vague property(`isDiagramSupported`).
+  - ** E1 ** Names say what a value is for.A capability lookup returns the capability(`layoutEngineFor(graph, preferredEngines)`), not a yes / no question about a vague property(`isDiagramSupported`).
 - ** E2 ** No module shares its name with a component, ignoring case (`editor.js` next to `Editor.jsx` is not allowed).
 - ** E3 ** Flags say what they mean: `isSourcePending`(text not yet committed) is not`isUnsaved`(not written to disk).
 - ** E4 ** No catch-all modules(`utils`, `helpers`, `misc`, `logic`, `common`).An `index.js` barrel is allowed only as the public surface of one cohesive folder.
@@ -408,7 +408,7 @@ export function useCreateRelation(tab, graph) {
 
 | Bad | Problem | Good |
 | ---| ---| ---|
-| `isDiagramSupported(type)` | Supported by what ? Every diagram opens through the fallback | `layoutEngineFor(graph, preferredEngine)`: returns the engine the next line uses |
+| `isDiagramSupported(type)` | Supported by what ? Every diagram opens through the fallback | `layoutEngineFor(graph, preferredEngines)`: returns the engine the next line uses |
 | `isGraphType(type)` | Says what, not why; repeats the registry(F2) | `canSerialize(type)` |
 | `src/editor.js` next to`Editor.jsx` | Same name, different layer(E2) | split into `src/pipeline/` and `src/editing/` by concern |
 | `src/renderer.js`(logic) next to`Renderer.jsx` | Same name, different layer(E2) | `src/domain/geometry/` with `drawnSizes`, `drawnRoutes` |
@@ -440,7 +440,7 @@ export { applyGraphEdit } from './applyGraphEdit'
 
   - ** F1 ** Per - type capabilities come from registries: `SERIALIZERS[type]` in Domain, `editorRegistry[type]` in Components.A missing entry leads to a documented fallback.
 - ** F2 ** No separate list of types that repeats what a registry already knows.
-- ** F3 ** Layout is independent of the diagram type. Any engine lays out any graph, so there is no list of types an engine supports. `layOut(engine, graph, sizes, { run })` is the one way to run an engine. It prepares the graph: every item with its size, relations in the direction they flow in, and what the graph itself says about its layout (`layoutFields`, set by the parser). Every engine takes only `(preparedGraph, { run })` and returns the same positioned model, now or as a promise. An engine that runs outside the browser only maps the graph, and gets the program to run passed in as `run`, since Domain can't reach the server(A1).
+- ** F3 ** Layout is independent of the diagram type. Dagre and TALA lay out any graph, so there is no list of types an engine supports. The other engines only lay out a tree, and a graph that is one names one of them as its `layoutStyle` (`layoutEnginesOf`). `layOut(engine, graph, sizes, { run })` is the one way to run an engine. It prepares the graph: every item with its size, relations in the direction they flow in, and what the graph itself says about its layout (`layoutFields`, set by the parser). Every engine takes only `(preparedGraph, { run })` and returns the same positioned model, now or as a promise. An engine that runs outside the browser only maps the graph, and gets the program to run passed in as `run`, since Domain can't reach the server(A1).
 
 ** Example: registries(F1, F2) **
 
@@ -539,7 +539,7 @@ flowchart TD
 | `diagramStore` | `diagrams[tab]` | Matched set`source`, `type`, `graph`, `positioned`, plus`error` |
 | `diagramStore` | `isSourcePending[tab]` | Text typed but not yet committed |
 | `diagramStore` | `projectPath` | Folder the project lives in |
-| `configStore` | `layoutEngine` | Preferred layout engine |
+| `configStore` | `layoutEngines` | Preferred layout engines |
 | `configStore` | `layoutPrograms` | Layout engines outside the browser that can be used |
 | `configStore` | `sourcePanelMode` | `closed`, `fixed` or`fit` |
 
@@ -549,7 +549,7 @@ flowchart TD
 | `TabBar` | `tabs`, `activeTab`, `isSourcePending` | `renameTab`, `closeTab`, `reorderTabs`, `setActiveTab` |
 | `SourcePanel` | `diagrams[activeTab].source`, `sourcePanelMode` | `setSourcePending`, `cycleSourcePanelMode`; calls`applySource` |
 | `ErrorBanner` | `diagrams[activeTab].error` | – |
-| `StatusBar` | `layoutEngine`, `diagrams[activeTab].type` | `setLayoutEngine` |
+| `StatusBar` | `layoutEngines`, `diagrams[activeTab].type` | `setLayoutEngines` |
 
 ** Example: `commands.md` **
 
@@ -579,7 +579,7 @@ flowchart TD
 | Reorder tabs | TabBar | `setActiveTab`, `reorderTabs` | Dragged tab becomes active |
 | Edit project path | AppBar | `setProjectPath` | Trimmed; old path kept if empty |
 | Toggle source panel | SourcePanel | `cycleSourcePanelMode` | closed → fixed(340 px) → fit(longest line) → closed |
-| Change layout engine | StatusBar | `setLayoutEngine`, then`startLayoutSync` | Lays the shown diagram out again, and the others when they are opened |
+| Change layout engine | StatusBar | `setLayoutEngines`, then`startLayoutSync` | Lays the shown diagram out again, and the others when they are opened |
 
 ### H.Diagram rules
 

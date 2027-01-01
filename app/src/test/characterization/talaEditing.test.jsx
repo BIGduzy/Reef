@@ -37,7 +37,45 @@ let stores;
 const nodeEl = (id) =>
   view.container.querySelector(`.react-flow__node[data-id="${id}"]`);
 const node = (id) => readDiagram(TAB).graph.nodes.find((n) => n.id === id);
+const pickTala = () =>
+  act(() =>
+    useConfigStore
+      .getState()
+      .setLayoutEngines({ plain: "tala", styled: "tala" }),
+  );
 const engine = () => useDiagramStore.getState().diagrams[TAB].positioned.engine;
+
+/**
+ * Middle of a node or subgraph on the screen
+ *
+ * @param {string} id Node or subgraph
+ * @returns {{clientX: number, clientY: number}}
+ */
+function middleOf(id) {
+  const { positioned } = useDiagramStore.getState().diagrams[TAB];
+  const box = [...positioned.nodes, ...positioned.subgraphs].find(
+    (b) => b.id === id,
+  );
+  const [x, y, zoom] = view.flow().transform;
+  return {
+    clientX: x + (box.x + box.width / 2) * zoom,
+    clientY: y + (box.y + box.height / 2) * zoom,
+  };
+}
+
+/**
+ * Presses a node with Shift held and moves the pointer onto a node or subgraph
+ *
+ * @param {string} id Node to drag
+ * @param {string} onto Node or subgraph to drag it onto
+ * @returns {void}
+ */
+function shiftDrag(id, onto) {
+  const press = { button: 0, shiftKey: true, ...middleOf(id) };
+  fireEvent.pointerDown(nodeEl(id).firstElementChild, press);
+  fireEvent.pointerMove(window, { shiftKey: true, ...middleOf(onto) });
+}
+const landing = () => view.container.querySelector(".move-landing");
 
 beforeEach(async () => {
   await waitForStartup();
@@ -81,42 +119,10 @@ describe("picking TALA in the status bar", () => {
 
 describe("editing a diagram laid out with TALA", () => {
   beforeEach(async () => {
-    act(() => useConfigStore.getState().setLayoutEngine("tala"));
+    pickTala();
     await waitFor(() => expect(engine()).toBe("tala"));
     view = await renderEditor(TAB);
   });
-
-  /**
-   * Middle of a node or subgraph on the screen
-   *
-   * @param {string} id Node or subgraph
-   * @returns {{clientX: number, clientY: number}}
-   */
-  function middleOf(id) {
-    const { positioned } = useDiagramStore.getState().diagrams[TAB];
-    const box = [...positioned.nodes, ...positioned.subgraphs].find(
-      (b) => b.id === id,
-    );
-    const [x, y, zoom] = view.flow().transform;
-    return {
-      clientX: x + (box.x + box.width / 2) * zoom,
-      clientY: y + (box.y + box.height / 2) * zoom,
-    };
-  }
-
-  /**
-   * Presses a node with Shift held and moves the pointer onto a node or subgraph
-   *
-   * @param {string} id Node to drag
-   * @param {string} onto Node or subgraph to drag it onto
-   * @returns {void}
-   */
-  function shiftDrag(id, onto) {
-    const press = { button: 0, shiftKey: true, ...middleOf(id) };
-    fireEvent.pointerDown(nodeEl(id).firstElementChild, press);
-    fireEvent.pointerMove(window, { shiftKey: true, ...middleOf(onto) });
-  }
-  const landing = () => view.container.querySelector(".move-landing");
 
   it("Shift+drag outlines the subgraph under the pointer and moves the node there on drop", async () => {
     shiftDrag("A", "box");
@@ -182,5 +188,63 @@ describe("editing a diagram laid out with TALA", () => {
     expect(tala.runs).toHaveLength(1);
     await act(async () => tala.runs[0].finish());
     await waitFor(() => expect(readDiagram(TAB).graph.nodes).toHaveLength(4));
+  });
+});
+
+describe("a mindmap in the layouts of the status bar", () => {
+  const MINDMAP = `mindmap
+  root((Ideas))
+    A[Alpha]
+      A1[First]
+    B[Beta]
+      B1[Second]
+      B2[Third]
+`;
+  const dropdown = () => view.container.querySelector(".statusbar .dropdown");
+  const open = () =>
+    fireEvent.click(dropdown().querySelector(".dropdown-trigger"));
+  const options = () => [...dropdown().querySelectorAll(".dropdown-option")];
+
+  beforeEach(async () => {
+    await addDiagram(TAB, MINDMAP);
+  });
+
+  it("offers the two for trees besides Dagre and TALA, and leaves other diagrams as they are", async () => {
+    view = renderApp();
+    await waitFor(() => expect(engine()).toBe("radial"));
+    open();
+    expect(options().map((o) => [o.textContent, o.disabled])).toEqual([
+      ["Radial", false],
+      ["Tidy tree", false],
+      ["Dagre", false],
+      ["TALA", false],
+    ]);
+    for (const [index, name] of ["radial", "tidy-tree", "dagre", "tala"]
+      .entries()
+      .toArray()
+      .toReversed()) {
+      if (options().length === 0) open();
+      fireEvent.click(options()[index]);
+      await waitFor(() => expect(engine()).toBe(name));
+    }
+    expect(useConfigStore.getState().layoutEngines).toEqual({
+      plain: "dagre",
+      styled: null,
+    });
+  });
+
+  it("Shift+drag with TALA outlines the idea under the pointer and puts the branch last under it", async () => {
+    pickTala();
+    await act(async () => addDiagram(TAB, MINDMAP));
+    await waitFor(() => expect(engine()).toBe("tala"));
+    view = await renderEditor(TAB);
+    shiftDrag("A1", "B");
+    expect(landing()).not.toBe(null);
+    fireEvent.pointerUp(window);
+    const childrenOfB = () =>
+      readDiagram(TAB)
+        .graph.edges.filter((e) => e.source === "B")
+        .map((e) => e.target);
+    await waitFor(() => expect(childrenOfB()).toEqual(["B1", "B2", "A1"]));
   });
 });
