@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { layoutFields } from "../layout";
 import { loadMermaid, parse, serialize } from "../mermaid";
 import { diffGraphs, isOwnChange, reverseChange, takeChange } from "./index";
 
@@ -27,6 +28,15 @@ const INCOMING = BASE.replace('"Ubuntu"', '"Debian"')
   .replace('"HTTP"', '"HTTPS"');
 
 describe("changes of a C4 diagram", () => {
+  it("are laid out the way the changed diagram is", async () => {
+    const config =
+      '    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")\n';
+    const incoming = await read(INCOMING + config);
+    const { graph } = diffGraphs(await read(BASE), incoming);
+    expect(layoutFields(graph)).toEqual(layoutFields(incoming));
+    expect(graph.shapesInRow).toBe(3);
+  });
+
   it("marks what has another technology", async () => {
     const { marks, parts } = diffGraphs(await read(BASE), await read(INCOMING));
     expect([...marks.nodes]).toEqual([["api", "changed"]]);

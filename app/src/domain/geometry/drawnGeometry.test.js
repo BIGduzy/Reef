@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { layoutEngineFor } from "../layout";
+import { layoutEngineFor, layOut } from "../layout";
 import {
   drawnSizes,
   flowchartLabel,
@@ -45,7 +45,7 @@ function distanceToBox(box, point) {
 }
 
 describe("relations meeting a node", () => {
-  it("end just outside the shape drawn in its box, clear of the selection ring", () => {
+  it("end just outside the shape drawn in its box, clear of the selection ring", async () => {
     const graphModel = {
       nodes: [
         node("A", "Start here", "Process"),
@@ -61,7 +61,8 @@ describe("relations meeting a node", () => {
       ],
       classDefs: [],
     };
-    const positioned = layoutEngineFor("Flowchart", "dagre").layout(
+    const positioned = await layOut(
+      layoutEngineFor(graphModel, "dagre"),
       graphModel,
       drawnSizes(graphModel),
     );

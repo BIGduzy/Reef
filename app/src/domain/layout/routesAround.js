@@ -1,3 +1,4 @@
+import { NODE_TYPES } from "../flowchart/nodeTypes";
 import { routeToOutlines } from "../geometry/drawnGeometry";
 import { sampleRoute } from "../geometry/routePath";
 
@@ -290,41 +291,35 @@ const labelBox = ({ x, y }, { width, height }) => ({
  *
  * A layout engine only keeps relations away from nodes roughly, and a relation to a subgraph is a
  * straight line. A relation goes around the nodes it doesn't end at, and around the titles of
- * subgraphs when it can. A label that covers an element, a title, another label or the line of another
+ * subgraphs when it can. A label that covers a node, a title, another label or the line of another
  * relation moves along its own relation to the nearest place where it doesn't.
  *
- * @param {Object} graphModel Graph model that is laid out
+ * @param {Object} graph Graph that is laid out, see layOut
  * @param {Object} positioned Positioned model of it, whose routes are basis curves
- * @param {Object} options
- * @param {Object[]} options.titles Boxes of the titles of subgraphs, with the id of the subgraph
- * @param {Map<string, Object>} options.labelSizes Size of each relation label by edge id
+ * @param {Object[]} titles Boxes of the titles of subgraphs, with the id of the subgraph
  * @returns {Object}
  */
-export function withRoutesAround(
-  graphModel,
-  positioned,
-  { titles, labelSizes },
-) {
-  const nodeTypes = new Map(graphModel.nodes.map((n) => [n.id, n.type]));
-  const boxes = new Map(
-    [...(positioned.subgraphs ?? []), ...positioned.nodes].map((b) => [
-      b.id,
-      b,
-    ]),
+export function withRoutesAround(graph, positioned, titles) {
+  const diamonds = new Set(
+    graph.nodes.filter((n) => n.shape === "diamond").map((n) => n.id),
   );
+  const boxes = new Map(
+    [...positioned.subgraphs, ...positioned.nodes].map((b) => [b.id, b]),
+  );
+  const outlineOf = (id) => ({
+    type: diamonds.has(id) ? NODE_TYPES.Decision : null,
+    box: boxes.get(id),
+  });
   const parents = new Map(
-    [...graphModel.nodes, ...(graphModel.subgraphs ?? [])].map((item) => [
-      item.id,
-      item.parent ?? null,
-    ]),
+    [...graph.nodes, ...graph.subgraphs].map((item) => [item.id, item.parent]),
   );
   const isIn = (id, other) => {
     for (let at = id; at; at = parents.get(at)) if (at === other) return true;
     return false;
   };
-  const edges = new Map(graphModel.edges.map((e) => [e.id, e]));
+  const edges = new Map(graph.edges.map((e) => [e.id, e]));
   const emptySize = { width: 0, height: 0 };
-  const sizeOf = (id) => labelSizes.get(id) ?? emptySize;
+  const sizeOf = (id) => edges.get(id).label ?? emptySize;
 
   let around = 0;
   const routed = positioned.edges.map((route) => {
@@ -333,11 +328,7 @@ export function withRoutesAround(
     // A relation of something to itself, or to what it is in, stays where it is.
     if (isIn(source, target) || isIn(target, source)) return { route };
     const line = sampleRoute(
-      routeToOutlines(
-        route.points,
-        { type: nodeTypes.get(source), box: from },
-        { type: nodeTypes.get(target), box: to },
-      ),
+      routeToOutlines(route.points, outlineOf(source), outlineOf(target)),
       positioned.edgeCurve,
       SAMPLES,
     );
@@ -383,11 +374,10 @@ export function withRoutesAround(
   const lines = new Map(
     routed.map(({ route }) => {
       const { source, target } = edges.get(route.id);
-      const [from, to] = [boxes.get(source), boxes.get(target)];
       const points = routeToOutlines(
         route.points,
-        { type: nodeTypes.get(source), box: from },
-        { type: nodeTypes.get(target), box: to },
+        outlineOf(source),
+        outlineOf(target),
       );
       return [route.id, sampleRoute(points, positioned.edgeCurve, SAMPLES)];
     }),
@@ -409,7 +399,7 @@ export function withRoutesAround(
   const moving = [];
   for (const { route, isMoved } of routed) {
     const { id, labelPos } = route;
-    if (!labelPos && !labelSizes.has(id)) continue;
+    if (!labelPos && !edges.get(id).label) continue;
     const box = labelPos && labelBox(labelPos, sizeOf(id));
     if (!isMoved && box && rulesFor(id).every((passes) => passes(box)))
       placed.set(id, box);

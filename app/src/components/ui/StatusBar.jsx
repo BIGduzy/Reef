@@ -8,7 +8,7 @@ import { changeDiagramType } from "../../pipeline/changeDiagramType";
 import { C4_KINDS } from "../../domain/c4";
 import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
 import { REEF_VERSION } from "../../domain/reefVersion";
-import { layoutEngineFor, layoutEnginesFor } from "../../domain/layout";
+import { ownLayoutOf } from "../../domain/layout";
 import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
@@ -80,11 +80,7 @@ export function StatusBar() {
     return <footer className="statusbar">{version}</footer>;
   }
 
-  const engines = layoutEnginesFor(diagram.type);
-  const ownLayout =
-    engines && !(layoutEngine in engines)
-      ? `${layoutEngineFor(diagram.type, layoutEngine).label} layout`
-      : null;
+  const ownLayout = ownLayoutOf(diagram.graph);
 
   return (
     <footer className="statusbar">
@@ -93,9 +89,9 @@ export function StatusBar() {
         isUnderReview={!!diagram.review}
       />
       <span className="statusbar-sep">·</span>
-      {/* A diagram type with a layout of its own, such as a mindmap's tree, has nothing to pick. */}
+      {/* A diagram that asks for an arrangement of its own, such as a mindmap, has nothing to pick. */}
       {ownLayout ? (
-        <span>{ownLayout}</span>
+        <span>{ownLayout.label} layout</span>
       ) : (
         <Dropdown
           value={layoutEngine}

@@ -172,6 +172,6 @@ export function extractMindmapModel(model, { source = "", config = {} } = {}) {
     sectionColors: keptSections,
     savedColors,
     ...(isByDepth && { colorsByDepth: true }),
-    ...(config.layout === "tidy-tree" && { layoutStyle: "tidy-tree" }),
+    layoutStyle: config.layout === "tidy-tree" ? "tidy-tree" : "radial",
   };
 }

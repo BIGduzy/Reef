@@ -1,4 +1,4 @@
-import { mindmapTree } from "../mindmap";
+import { BRANCH, mindmapTree } from "../mindmap";
 
 // Room between a node and its children, and between the branches of one node.
 const GAP_X = 56;
@@ -274,9 +274,14 @@ export const MindmapLayout = {
   label: "Mindmap",
   previewsMoves: true,
 
-  layout(graphModel, sizes) {
-    const tree = mindmapTree(graphModel);
-    const sizeOf = (id) => sizes.nodes.get(id);
+  layout(graphModel) {
+    // Every relation of a graph that is laid out this way is a branch.
+    const tree = mindmapTree({
+      nodes: graphModel.nodes,
+      edges: graphModel.edges.map((edge) => ({ ...edge, relation: BRANCH })),
+    });
+    const sizeById = new Map(graphModel.nodes.map((node) => [node.id, node]));
+    const sizeOf = (id) => sizeById.get(id);
     const centers = new Map();
     const isTidy = graphModel.layoutStyle === "tidy-tree";
     if (tree.root && isTidy) {

@@ -2,6 +2,7 @@ import { DagreAdapter } from "./DagreAdapter";
 import { MindmapLayout } from "./MindmapLayout";
 import { TalaAdapter } from "./TalaAdapter";
 
+export { layOut, layoutFields } from "./layoutGraph";
 export { isBorderCrossed } from "./subgraphContent";
 
 /**
@@ -9,41 +10,40 @@ export { isBorderCrossed } from "./subgraphContent";
  */
 export const DEFAULT_ENGINE = DagreAdapter.name;
 
-// Layout engines by diagram type and engine name. Every engine has the same layout(graphModel,
-// sizes, programs) method, which gives a positioned model or a promise of one, so nothing else
-// depends on which engine ran. An engine that runs outside the browser runs with programs.run. Its
-// name and label name it in the code and in the app, and previewsMoves says whether it is fast
-// enough to lay out every place a dragged node can go. A diagram type with one engine of its own
-// is always laid out with it.
+// Layout engines a user can pick, by name. Each lays out any graph, whatever the diagram is, with
+// the same layout(graph, programs) method. It takes the graph layOut prepares and gives a positioned
+// model or a promise of one. An engine that runs outside the browser runs with programs.run. Its name
+// and label name it in the code and in the app, and previewsMoves says whether it is fast enough to
+// lay out every place a dragged node can go.
 const layoutEngines = {
-  Flowchart: { dagre: DagreAdapter, tala: TalaAdapter },
-  Class: { dagre: DagreAdapter, tala: TalaAdapter },
-  Mindmap: { mindmap: MindmapLayout },
-  "State diagram": { dagre: DagreAdapter, tala: TalaAdapter },
-  C4: { dagre: DagreAdapter },
+  [DagreAdapter.name]: DagreAdapter,
+  [TalaAdapter.name]: TalaAdapter,
+};
+
+// Layout engines that make an arrangement a graph asks for with its layoutStyle.
+const styledLayouts = {
+  radial: MindmapLayout,
+  "tidy-tree": MindmapLayout,
 };
 
 /**
- * Layout engines for a diagram type, by engine name
+ * Layout engine that makes the arrangement a graph asks for, so there is none to pick
  *
- * @param {string} type Diagram type
- * @returns {Object|null} Layout engines, or null if the diagram type isn't laid out
+ * @param {Object|null} graphModel Graph model (if any)
+ * @returns {Object|null} Layout engine, or null when any engine will do
  */
-export function layoutEnginesFor(type) {
-  return layoutEngines[type] ?? null;
+export function ownLayoutOf(graphModel) {
+  return styledLayouts[graphModel?.layoutStyle] ?? null;
 }
 
 /**
- * Layout engine for a diagram type
+ * Layout engine for a graph
  *
- * @param {string} type Diagram type
- * @param {string} preferredEngine Name of the layout engine
- * @returns {Object|null} Layout engine, the diagram type's only engine when it has one, or null if
- * the diagram type has no engine by that name
+ * @param {Object|null} graphModel Graph model (if any)
+ * @param {string} preferredEngine Name of the layout engine the user prefers
+ * @returns {Object|null} The engine the graph asks for (if any) or else the preferred one, or null if
+ * there is no engine by that name
  */
-export function layoutEngineFor(type, preferredEngine) {
-  const engines = layoutEnginesFor(type);
-  if (!engines) return null;
-  const all = Object.values(engines);
-  return engines[preferredEngine] ?? (all.length === 1 ? all[0] : null);
+export function layoutEngineFor(graphModel, preferredEngine) {
+  return ownLayoutOf(graphModel) ?? layoutEngines[preferredEngine] ?? null;
 }

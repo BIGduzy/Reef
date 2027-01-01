@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { drawnSizes } from "../geometry/drawnGeometry";
+import { layOut } from "./layoutGraph";
 import { MindmapLayout } from "./MindmapLayout";
 
 const idea = (id, label = id) => ({ id, label, type: "Plain", role: null });
@@ -10,7 +11,7 @@ const branch = (source, target) => ({
   target,
   relation: "branch",
 });
-const mindmap = (children, layoutStyle) => ({
+const mindmap = (children, layoutStyle = "radial") => ({
   nodes: [
     idea("root"),
     ...children.map((id) => idea(id)),
@@ -23,12 +24,12 @@ const mindmap = (children, layoutStyle) => ({
     branch("A", "A2"),
   ],
   subgraphs: [],
-  ...(layoutStyle && { layoutStyle }),
+  layoutStyle,
 });
-const laidOut = (graph) => MindmapLayout.layout(graph, drawnSizes(graph));
-const centers = (graph) =>
+const laidOut = (graph) => layOut(MindmapLayout, graph, drawnSizes(graph));
+const centers = async (graph) =>
   Object.fromEntries(
-    laidOut(graph).nodes.map((n) => [
+    (await laidOut(graph)).nodes.map((n) => [
       n.id,
       { x: n.x + n.width / 2, y: n.y + n.height / 2 },
     ]),
@@ -39,8 +40,8 @@ const distance = (at, id, from = "root") =>
   Math.hypot(at[id].x - at[from].x, at[id].y - at[from].y);
 
 describe("radial mindmap layout", () => {
-  it("puts the root's branches around it, clockwise from the top", () => {
-    const at = centers(mindmap(["A", "B", "C", "D"]));
+  it("puts the root's branches around it, clockwise from the top", async () => {
+    const at = await centers(mindmap(["A", "B", "C", "D"]));
     // Clockwise from the top is the angle going up from -90°, round to 270°.
     const turned = ["A", "B", "C", "D"].map(
       (id) => (angle(at, id) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI),
@@ -50,8 +51,8 @@ describe("radial mindmap layout", () => {
     expect(Math.max(...turned) - Math.min(...turned)).toBeGreaterThan(Math.PI);
   });
 
-  it("puts each child further out than its parent, on its parent's side", () => {
-    const at = centers(mindmap(["A", "B", "C", "D"]));
+  it("puts each child further out than its parent, on its parent's side", async () => {
+    const at = await centers(mindmap(["A", "B", "C", "D"]));
     for (const child of ["A1", "A2"]) {
       expect(distance(at, child)).toBeGreaterThan(distance(at, "A"));
       const turn = Math.abs(angle(at, child) - angle(at, "A"));
@@ -59,13 +60,13 @@ describe("radial mindmap layout", () => {
     }
   });
 
-  it("keeps ideas from overlapping, even with long labels", () => {
+  it("keeps ideas from overlapping, even with long labels", async () => {
     const graph = mindmap(["A", "B", "C", "D", "E", "F"]);
     graph.nodes = graph.nodes.map((n) => ({
       ...n,
       label: `${n.id} with a rather long label that wraps`,
     }));
-    const boxes = laidOut(graph).nodes;
+    const { nodes: boxes } = await laidOut(graph);
     for (const a of boxes)
       for (const b of boxes) {
         if (a === b) continue;
@@ -78,9 +79,9 @@ describe("radial mindmap layout", () => {
       }
   });
 
-  it("draws each branch straight from the middle of an idea to the middle of its child", () => {
+  it("draws each branch straight from the middle of an idea to the middle of its child", async () => {
     const graph = mindmap(["A", "B"]);
-    const positioned = laidOut(graph);
+    const positioned = await laidOut(graph);
     const root = positioned.nodes.find((n) => n.id === "root");
     const route = positioned.edges.find((e) => e.id === "B_root_A").points;
     expect(route).toHaveLength(2);
@@ -93,8 +94,8 @@ describe("radial mindmap layout", () => {
 });
 
 describe("tidy tree mindmap layout", () => {
-  it("puts every branch to the right of the root, each child beside its parent", () => {
-    const at = centers(mindmap(["A", "B", "C", "D"], "tidy-tree"));
+  it("puts every branch to the right of the root, each child beside its parent", async () => {
+    const at = await centers(mindmap(["A", "B", "C", "D"], "tidy-tree"));
     for (const id of ["A", "B", "C", "D"])
       expect(at[id].x).toBeGreaterThan(at.root.x);
     expect(at.A1.x).toBeGreaterThan(at.A.x);

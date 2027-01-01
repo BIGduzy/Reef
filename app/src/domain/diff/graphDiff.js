@@ -1,3 +1,4 @@
+import { layoutFields } from "../layout";
 import { diffItems } from "./textDiff";
 
 // Prefix of the id a removed edge gets in a diff, so it never takes the id of an edge that is still
@@ -299,10 +300,9 @@ export function diffGraphs(base, incoming) {
 
   return {
     graph: {
-      ...(incoming.direction && { direction: incoming.direction }),
+      ...layoutFields(incoming),
       ...(incoming.title && { title: incoming.title }),
       ...(incoming.c4Kind && { c4Kind: incoming.c4Kind }),
-      ...(incoming.layoutStyle && { layoutStyle: incoming.layoutStyle }),
       nodes: nodes.items.map((node) =>
         partsById.get(node.id)?.members
           ? withMemberDiff(node, nodes.before.get(node.id))

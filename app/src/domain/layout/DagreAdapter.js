@@ -1,19 +1,9 @@
 import { Graph, layout } from "@dagrejs/dagre";
-import { boundaryLines } from "../c4";
 import { withRoutesAround } from "./routesAround";
 import { contentOf, isSelfContained } from "./subgraphContent";
 
-// Dagre's rank direction for each direction a diagram can flow in. A diagram without one flows
-// top down.
-const RANK_DIRECTIONS = { TB: "TB", TD: "TB", BT: "BT", LR: "LR", RL: "RL" };
-
 // How far a relation from a node to itself reaches past the node's right side, top and bottom.
 const SELF_LOOP_REACH = 30;
-
-// Room at the top of a subgraph for its title. Dagre doesn't reserve any.
-const SUBGRAPH_TITLE_HEIGHT = 28;
-// Height of each line below the title of a C4 boundary, such as its type.
-const SUBGRAPH_LINE_HEIGHT = 16;
 
 // Size of a subgraph without nodes or subgraphs in it.
 const EMPTY_SUBGRAPH_SIZE = { width: 160, height: 56 };
@@ -22,26 +12,13 @@ const EMPTY_SUBGRAPH_SIZE = { width: 160, height: 56 };
 const SUBGRAPH_PADDING = 20;
 
 /**
- * Room at the top of a subgraph for its title and the lines below it (if any)
- *
- * @param {Object} subgraph Subgraph of the graph model
- * @returns {number}
- */
-function titleHeight(subgraph) {
-  return (
-    SUBGRAPH_TITLE_HEIGHT +
-    boundaryLines(subgraph).length * SUBGRAPH_LINE_HEIGHT
-  );
-}
-
-/**
  * Boxes around subgraphs, fitted to what is in them
  *
  * Dagre's own box for a subgraph also spans the room its relations pass through, so each box is
  * fitted to the nodes and nested subgraphs in it instead, with room for the title. Nested
  * subgraphs are fitted first.
  *
- * @param {Object[]} subgraphs Subgraphs of the graph model
+ * @param {Object[]} subgraphs Subgraphs of the graph
  * @param {Object[]} nodeBoxes Laid out nodes, anchored at their top-left corner
  * @param {(id: string) => Object} dagreBox Dagre's box for a subgraph, anchored at its center
  * @param {Object[]} [relationBoxes] Boxes of what else should be inside, with the subgraph each is
@@ -68,9 +45,9 @@ function fitSubgraphBoxes(subgraphs, nodeBoxes, dagreBox, relationBoxes = []) {
       boxes.set(subgraph.id, {
         id: subgraph.id,
         x: x - width / 2,
-        y: y - height / 2 - titleHeight(subgraph),
+        y: y - height / 2 - subgraph.title.height,
         width,
-        height: height + titleHeight(subgraph),
+        height: height + subgraph.title.height,
       });
       continue;
     }
@@ -78,7 +55,7 @@ function fitSubgraphBoxes(subgraphs, nodeBoxes, dagreBox, relationBoxes = []) {
     const top =
       Math.min(...members.map((m) => m.y)) -
       SUBGRAPH_PADDING -
-      titleHeight(subgraph);
+      subgraph.title.height;
     const right =
       Math.max(...members.map((m) => m.x + m.width)) + SUBGRAPH_PADDING;
     const bottom =
@@ -94,11 +71,11 @@ function fitSubgraphBoxes(subgraphs, nodeBoxes, dagreBox, relationBoxes = []) {
   return subgraphs.map((subgraph) => boxes.get(subgraph.id));
 }
 
-// How much closer to the edge of a boundary a relation can come than an element.
+// How much closer to the edge of a subgraph a relation can come than a node.
 const RELATION_INSET = 10;
 
 /**
- * Box a boundary is drawn around for a route, which is a bit smaller than the route
+ * Box a subgraph is drawn around for a route, which is a bit smaller than the route
  *
  * @param {{x: number, y: number}[]} points Points of the route
  * @returns {{x: number, y: number, width: number, height: number}}
@@ -117,21 +94,20 @@ function boxAroundRoute(points) {
 }
 
 /**
- * Boxes around the relations inside each boundary of a C4 diagram, with their labels
+ * Boxes around the relations inside each subgraph, with their labels
  *
- * A relation between two elements of a boundary is part of it, so the boundary is drawn around it.
- * A flowchart's subgraphs are drawn around their nodes only.
+ * Without keepsRelationsClear there are none, and a subgraph is drawn around its nodes only.
  *
  * @param {Graph} graph Dagre graph that is laid out
- * @param {Object} graphModel Graph model it is of
- * @returns {Object[]} Boxes, each with the innermost boundary that both ends are in
+ * @param {Object} graphModel Graph it is of
+ * @returns {Object[]} Boxes, each with the innermost subgraph that both ends are in
  */
 function relationBoxesOf(graph, graphModel) {
-  if (!graphModel.c4Kind) return [];
+  if (!graphModel.keepsRelationsClear) return [];
   const parentOf = new Map(
-    [...graphModel.nodes, ...(graphModel.subgraphs ?? [])].map((item) => [
+    [...graphModel.nodes, ...graphModel.subgraphs].map((item) => [
       item.id,
-      item.parent ?? null,
+      item.parent,
     ]),
   );
   const around = (id) => {
@@ -202,10 +178,10 @@ function overlappingBoxes(subgraphBoxes, nodeBoxes) {
  * moves by the same distance, so nothing else comes closer together.
  *
  * @param {Graph} graph Dagre graph that is laid out
- * @param {Object} graphModel Graph model it is of
+ * @param {Object} graphModel Graph it is of
  */
 function makeRoomForTitles(graph, graphModel) {
-  const subgraphs = graphModel.subgraphs ?? [];
+  const { subgraphs } = graphModel;
   const topOf = (id) => graph.node(id).y - graph.node(id).height / 2;
   const contentTop = (box) => {
     const tops = [...contentOf(graphModel, box.id)]
@@ -272,7 +248,7 @@ function makeRoomForTitles(graph, graphModel) {
  */
 const centerOf = ({ x, y }) => ({ x, y });
 
-// Room between an element of a C4 diagram and the label of its relation to itself.
+// Room between a node and the label of its relation to itself.
 const SELF_LABEL_GAP = 8;
 
 /**
@@ -282,12 +258,12 @@ const SELF_LABEL_GAP = 8;
  * This route leaves through the bottom and enters through the top like every other relation,
  * going around the right side. Its points are control points for a basis curve.
  *
- * In a C4 diagram the route stays far enough from the element for its label to be next to it. When
- * the diagram flows sideways, the route leaves and enters through the sides and goes around the
+ * With keepsRelationsClear the route stays far enough from the node for its label to be next to it.
+ * When the graph then flows sideways, the route leaves and enters through the sides and goes around the
  * bottom, where dagre makes room for it.
  *
  * @param {Graph} graph Dagre graph that is laid out
- * @param {Object} graphModel Graph model it is of
+ * @param {Object} graphModel Graph it is of
  * @param {string} id Node
  * @param {string} name Name of the edge in the dagre graph
  * @returns {{points: {x: number, y: number}[], labelPos: {x: number, y: number}}}
@@ -296,11 +272,11 @@ function selfLoop(graph, graphModel, id, name) {
   const { x, y, width, height } = graph.node(id);
   const label = graph.edge(id, id, name);
   const reachFor = (size = 0) =>
-    graphModel.c4Kind
+    graphModel.keepsRelationsClear
       ? Math.max(SELF_LOOP_REACH, size / 2 + SELF_LABEL_GAP)
       : SELF_LOOP_REACH;
-  const flow = RANK_DIRECTIONS[graphModel.direction] ?? "TB";
-  if (graphModel.c4Kind && (flow === "LR" || flow === "RL")) {
+  const flow = graphModel.direction;
+  if (graphModel.keepsRelationsClear && (flow === "LR" || flow === "RL")) {
     const forward = flow === "LR" ? 1 : -1;
     const front = x + (forward * width) / 2;
     const back = x - (forward * width) / 2;
@@ -337,32 +313,15 @@ function selfLoop(graph, graphModel, id, name) {
 const LABEL_STACK_GAP = 6;
 
 /**
- * Whether an edge shows any text, which a relation of a C4 diagram without a label does when it has
- * a technology or a step
- *
- * @param {Object} edge Edge of the graph model
- * @param {Map<string, Object>} labelSizes Size of each relation label by edge id
- * @returns {boolean}
- */
-function showsText(edge, labelSizes) {
-  return !!edge.label || labelSizes.has(edge.id);
-}
-
-/**
  * Dagre label of edges that share a route, with room for all their labels stacked
  *
  * @param {Object[]} edges Edges that share the route
- * @param {Map<string, Object>} labelSizes Size of each relation label by edge id
  * @returns {Object}
  */
-function stackedLabel(edges, labelSizes) {
-  const labeled = edges.filter((edge) => showsText(edge, labelSizes));
-  const sizes = labeled.map(
-    (edge) => labelSizes.get(edge.id) ?? { width: 0, height: 0 },
-  );
+function stackedLabel(edges) {
+  const sizes = edges.flatMap((edge) => edge.label ?? []);
   if (sizes.length === 0) return {};
   return {
-    label: labeled[0].label,
     width: Math.max(...sizes.map((size) => size.width)),
     height:
       sizes.reduce((sum, size) => sum + size.height, 0) +
@@ -372,7 +331,7 @@ function stackedLabel(edges, labelSizes) {
 }
 
 /**
- * Layout engine that lays out a graph model top-down with dagre
+ * Layout engine that lays out a graph with dagre
  */
 export const DagreAdapter = {
   name: "dagre",
@@ -380,59 +339,49 @@ export const DagreAdapter = {
   previewsMoves: true,
 
   /**
-   * Lays out a graph model
+   * Lays out a graph
    *
-   * Nodes and subgraphs are anchored at their top-left corner. Each route starts and ends on the
-   * node boxes. A subgraph connected as a whole gets a place in the flow like a node.
+   * Each route starts and ends on the node boxes. A subgraph connected as a whole gets a place in
+   * the flow like a node.
    *
-   * A subgraph with a direction of its own flows that way when no relation crosses into its
-   * content from outside it, as Mermaid does. Relations to the subgraph itself don't count.
+   * Dagre only keeps relations away from nodes roughly and puts everything without relations next
+   * to each other. A graph can ask for relations that go around what they would otherwise run
+   * through, and for rows of nodes and subgraphs without relations.
    *
-   * In a C4 diagram, elements and boundaries without relations go in rows, and relations go around
-   * what they would otherwise run through.
-   *
-   * @param {Object} graphModel Graph model to lay out
-   * @param {Object} sizes Sizes to lay out
-   * @param {Map<string, Object>} sizes.nodes Size of each node's box, by node id
-   * @param {Map<string, Object>} sizes.labels Size of each relation label, by relation id
+   * @param {Object} graphModel Graph to lay out, see layOut
    * @returns {Object} Positioned model
    */
-  layout(graphModel, sizes) {
-    if (!graphModel.c4Kind) return layoutWithSubgraphs(graphModel, sizes);
-    const positioned = layoutToFit(graphModel, sizes);
-    return withRoutesAround(graphModel, positioned, {
-      titles: titleBoxes(graphModel.subgraphs ?? [], positioned.subgraphs),
-      labelSizes: sizes.labels,
-    });
+  layout(graphModel) {
+    const positioned = layoutToFit(graphModel);
+    return graphModel.keepsRelationsClear
+      ? withRoutesAround(
+          graphModel,
+          positioned,
+          titleBoxes(graphModel.subgraphs, positioned.subgraphs),
+        )
+      : positioned;
   },
 };
 
-// Room of a title from the sides of its boundary, and the rough width of one character of the title
-// and of the lines below it.
+// Room of a title from the sides of its subgraph.
 const TITLE_INSET = 12;
-const TITLE_CHAR_WIDTH = 7.5;
-const LINE_CHAR_WIDTH = 6;
 
 /**
- * Boxes of the titles of boundaries, with the lines below them
+ * Boxes of the titles of subgraphs
  *
- * @param {Object[]} subgraphs Boundaries of the graph model
- * @param {Object[]} boxes Boxes of the boundaries, in the same order
+ * @param {Object[]} subgraphs Subgraphs of the graph
+ * @param {Object[]} boxes Boxes of the subgraphs, in the same order
  * @returns {Object[]}
  */
 function titleBoxes(subgraphs, boxes) {
-  return subgraphs.map((subgraph, i) => {
+  return subgraphs.map(({ id, title }, i) => {
     const { x, y, width } = boxes[i];
-    const widest = Math.max(
-      subgraph.label.length * TITLE_CHAR_WIDTH,
-      ...boundaryLines(subgraph).map((line) => line.length * LINE_CHAR_WIDTH),
-    );
     return {
-      id: subgraph.id,
+      id,
       x: x + TITLE_INSET,
       y: y + TITLE_INSET / 2,
-      width: Math.min(widest, width - 2 * TITLE_INSET),
-      height: titleHeight(subgraph) - TITLE_INSET / 2,
+      width: Math.min(title.width, width - 2 * TITLE_INSET),
+      height: title.height - TITLE_INSET / 2,
     };
   });
 }
@@ -443,11 +392,11 @@ function titleBoxes(subgraphs, boxes) {
  * A subgraph can stand in for its content if no edge crosses its boundary. This lets Dagre
  * rank edges to the box itself, and lets the content have its own direction when specified.
  *
- * @param {Object} graphModel Graph model
+ * @param {Object} graphModel Graph
  * @returns {Object[]}
  */
 function separateSubgraphs(graphModel) {
-  const subgraphs = graphModel.subgraphs ?? [];
+  const { subgraphs } = graphModel;
   if (!subgraphs.length) return [];
   const endpoints = new Set(
     graphModel.edges.flatMap((e) => [e.source, e.target]),
@@ -463,7 +412,7 @@ function separateSubgraphs(graphModel) {
     let parent = subgraph.parent;
     while (parent) {
       if (ids.has(parent)) return true;
-      parent = subgraphs.find((s) => s.id === parent)?.parent ?? null;
+      parent = subgraphs.find((s) => s.id === parent)?.parent;
     }
     return false;
   };
@@ -481,7 +430,7 @@ function moved(positioned, { x, y }) {
   const move = (point) => point && { ...point, x: point.x + x, y: point.y + y };
   return {
     nodes: positioned.nodes.map(move),
-    subgraphs: (positioned.subgraphs ?? []).map(move),
+    subgraphs: positioned.subgraphs.map(move),
     edges: positioned.edges.map((edge) => ({
       ...edge,
       points: edge.points.map(move),
@@ -491,21 +440,20 @@ function moved(positioned, { x, y }) {
 }
 
 /**
- * Boxes of the labels of the relations of a C4 diagram and of the relations of elements to
- * themselves, so a boundary is drawn around those in it
+ * Boxes of the labels of relations and of the relations of nodes to themselves, so a subgraph is
+ * drawn around those in it
  *
- * @param {Object} graphModel Graph model
- * @param {Object} positioned Positioned model of what is in the boundary
- * @param {Object} sizes Sizes that are laid out
+ * Without keepsRelationsClear there are none.
+ *
+ * @param {Object} graphModel Graph
+ * @param {Object} positioned Positioned model of what is in the subgraph
  * @returns {Object[]}
  */
-function labelBoxes(graphModel, positioned, sizes) {
-  if (!graphModel.c4Kind) return [];
-  const loops = new Set(
-    graphModel.edges.filter((e) => e.source === e.target).map((e) => e.id),
-  );
+function labelBoxes(graphModel, positioned) {
+  if (!graphModel.keepsRelationsClear) return [];
+  const edges = new Map(graphModel.edges.map((e) => [e.id, e]));
   return positioned.edges.flatMap(({ id, points, labelPos }) => {
-    const size = sizes.labels.get(id);
+    const { source, target, label: size } = edges.get(id);
     const boxes = [];
     if (labelPos && size)
       boxes.push({
@@ -513,26 +461,25 @@ function labelBoxes(graphModel, positioned, sizes) {
         y: labelPos.y - size.height / 2,
         ...size,
       });
-    if (loops.has(id)) boxes.push(boxAroundRoute(points));
+    if (source === target) boxes.push(boxAroundRoute(points));
     return boxes;
   });
 }
 
 /**
- * Lays out a graph model, starting with the subgraphs that can be laid out separately
+ * Lays out a graph, starting with the subgraphs that can be laid out separately
  *
  * The content of such a subgraph is laid out in its direction, and the subgraph then takes part in
  * the rest of the layout as one box of that size, which its content is moved into.
  *
- * @param {Object} graphModel Graph model to lay out
- * @param {Object} sizes Sizes to lay out
- * @param {boolean} isStacked Whether the boundaries of a C4 diagram that nothing relates to others go
- * below the rest
+ * @param {Object} graphModel Graph to lay out
+ * @param {boolean} [isStacked] Whether the subgraphs that nothing relates to others go below the
+ * rest
  * @returns {Object} Positioned model
  */
-function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
+function layoutWithSubgraphs(graphModel, isStacked = false) {
   const separate = separateSubgraphs(graphModel);
-  if (separate.length === 0) return layoutFlat(graphModel, sizes, isStacked);
+  if (separate.length === 0) return layoutFlat(graphModel, isStacked);
 
   const insides = new Map(
     separate.map((s) => [s.id, contentOf(graphModel, s.id)]),
@@ -549,21 +496,21 @@ function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
         ...graphModel,
         direction: subgraph.direction ?? graphModel.direction,
         nodes: graphModel.nodes.filter((n) => inside.has(n.id)).map(lift),
-        subgraphs: (graphModel.subgraphs ?? [])
+        subgraphs: graphModel.subgraphs
           .filter((s) => inside.has(s.id))
           .map(lift),
         edges: graphModel.edges.filter(
           (e) => inside.has(e.source) && inside.has(e.target),
         ),
       };
-      return [subgraph.id, layoutWithSubgraphs(model, sizes, isStacked)];
+      return [subgraph.id, layoutWithSubgraphs(model, isStacked)];
     }),
   );
   const boundsOf = (positioned) => {
     const boxes = [
       ...positioned.nodes,
-      ...(positioned.subgraphs ?? []),
-      ...labelBoxes(graphModel, positioned, sizes),
+      ...positioned.subgraphs,
+      ...labelBoxes(graphModel, positioned),
     ];
     if (boxes.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
     const left = Math.min(...boxes.map((b) => b.x));
@@ -577,20 +524,16 @@ function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
   };
 
   // Each such subgraph is one node of its size in the rest of the layout.
-  const nodeSizes = new Map(sizes.nodes);
   const stands = separate.map((subgraph) => {
     const bounds = boundsOf(inner.get(subgraph.id));
-    nodeSizes.set(subgraph.id, {
+    return {
+      id: subgraph.id,
+      parent: subgraph.parent,
       width: Math.max(
         bounds.width + 2 * SUBGRAPH_PADDING,
         EMPTY_SUBGRAPH_SIZE.width,
       ),
-      height: bounds.height + 2 * SUBGRAPH_PADDING + titleHeight(subgraph),
-    });
-    return {
-      id: subgraph.id,
-      parent: subgraph.parent ?? null,
-      isBoundary: true,
+      height: bounds.height + 2 * SUBGRAPH_PADDING + subgraph.title.height,
     };
   });
   const separateIds = new Set(separate.map((s) => s.id));
@@ -598,14 +541,13 @@ function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
     {
       ...graphModel,
       nodes: [...graphModel.nodes.filter((n) => !hidden.has(n.id)), ...stands],
-      subgraphs: (graphModel.subgraphs ?? []).filter(
+      subgraphs: graphModel.subgraphs.filter(
         (s) => !hidden.has(s.id) && !separateIds.has(s.id),
       ),
       edges: graphModel.edges.filter(
         (e) => !hidden.has(e.source) && !hidden.has(e.target),
       ),
     },
-    { ...sizes, nodes: nodeSizes },
     isStacked,
   );
 
@@ -618,7 +560,7 @@ function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
       box: { ...box, id: subgraph.id },
       content: moved(positioned, {
         x: box.x + (box.width - bounds.width) / 2 - bounds.x,
-        y: box.y + titleHeight(subgraph) + SUBGRAPH_PADDING - bounds.y,
+        y: box.y + subgraph.title.height + SUBGRAPH_PADDING - bounds.y,
       }),
     };
   });
@@ -630,7 +572,7 @@ function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
   );
   const allSubgraphs = new Map(
     [
-      ...(outer.subgraphs ?? []),
+      ...outer.subgraphs,
       ...placed.map((p) => p.box),
       ...placed.flatMap((p) => p.content.subgraphs),
     ].map((s) => [s.id, s]),
@@ -644,7 +586,7 @@ function layoutWithSubgraphs(graphModel, sizes, isStacked = false) {
   return {
     ...outer,
     nodes: graphModel.nodes.map((n) => allNodes.get(n.id)),
-    subgraphs: (graphModel.subgraphs ?? []).map((s) => allSubgraphs.get(s.id)),
+    subgraphs: graphModel.subgraphs.map((s) => allSubgraphs.get(s.id)),
     edges: graphModel.edges.map((e) => allEdges.get(e.id)),
   };
 }
@@ -686,28 +628,22 @@ function rankSubgraphEdge(graph, source, target, id) {
   }
 }
 
-// Elements and boundaries next to each other in a row, unless the diagram sets it, as in Mermaid.
-const SHAPES_IN_ROW = 4;
-const BOUNDARIES_IN_ROW = 2;
-
 /**
- * Elements and boundaries of a C4 diagram that no relation ties to what is around them
+ * Nodes and subgraphs that no relation ties to what is around them
  *
- * @param {Object} graphModel Graph model
- * @returns {{id: string, parent: string|null, isBoundary: boolean}[]}
+ * @param {Object} graphModel Graph
+ * @returns {{id: string, parent: string|null, isSubgraph: boolean}[]}
  */
 function looseItems(graphModel) {
-  const { nodes, subgraphs = [], edges } = graphModel;
+  const { nodes, subgraphs, edges } = graphModel;
   const ends = new Set(edges.flatMap((e) => [e.source, e.target]));
   const isLoose = (subgraph) => {
     const inside = contentOf(graphModel, subgraph.id).add(subgraph.id);
     return edges.every((e) => inside.has(e.source) === inside.has(e.target));
   };
-  const itemOf = (isBoundary) => (item) => ({
-    id: item.id,
-    parent: item.parent ?? null,
-    isBoundary,
-  });
+  const itemOf =
+    (isSubgraph) =>
+    ({ id, parent }) => ({ id, parent, isSubgraph });
   return [
     ...nodes.filter((n) => !ends.has(n.id)).map(itemOf(false)),
     ...subgraphs.filter(isLoose).map(itemOf(true)),
@@ -715,33 +651,35 @@ function looseItems(graphModel) {
 }
 
 /**
- * Puts the elements and boundaries of a C4 diagram that nothing relates to others in rows
+ * Puts the nodes and subgraphs that nothing relates to others in rows, when the graph says how long
+ * those are
  *
  * Dagre puts them all next to each other, which makes a wide diagram. Edges that only rank put each
  * row below the one before it.
  *
  * @param {Graph} graph Dagre graph
- * @param {Object} graphModel Graph model it is of
- * @param {boolean} isStacked Whether the boundaries also go below what has relations, instead of
+ * @param {Object} graphModel Graph it is of
+ * @param {boolean} isStacked Whether the subgraphs also go below what has relations, instead of
  * next to it
  */
 function rankInRows(graph, graphModel, isStacked) {
   const loose = looseItems(graphModel);
   const looseIds = new Set(loose.map(({ id }) => id));
-  const groups = Map.groupBy(loose, ({ parent, isBoundary }) =>
-    JSON.stringify([parent, isBoundary]),
+  const groups = Map.groupBy(loose, ({ parent, isSubgraph }) =>
+    JSON.stringify([parent, isSubgraph]),
   );
   for (const group of groups.values()) {
-    const [{ parent, isBoundary }] = group;
-    const inRow = isBoundary
-      ? (graphModel.boundariesInRow ?? BOUNDARIES_IN_ROW)
-      : (graphModel.shapesInRow ?? SHAPES_IN_ROW);
+    const [{ parent, isSubgraph }] = group;
+    const inRow = isSubgraph
+      ? graphModel.boundariesInRow
+      : graphModel.shapesInRow;
+    if (!inRow) continue;
     group.slice(inRow).forEach(({ id }, i) => {
       rankSubgraphEdge(graph, group[i].id, id, `row:${id}`);
     });
-    if (!isStacked || !isBoundary) continue;
+    if (!isStacked || !isSubgraph) continue;
     const related = [...graphModel.nodes, ...graphModel.subgraphs].filter(
-      (item) => (item.parent ?? null) === parent && !looseIds.has(item.id),
+      (item) => item.parent === parent && !looseIds.has(item.id),
     );
     for (const { id } of group.slice(0, inRow))
       for (const above of related)
@@ -749,21 +687,20 @@ function rankInRows(graph, graphModel, isStacked) {
   }
 }
 
-// Width and height a diagram fits best in, how much longer than wide or wider than long it gets
+// Width and height a graph fits best in, how much longer than wide or wider than long it gets
 // before another layout is tried, and how much larger that one has to be drawn to be used.
 const VIEW = { width: 4, height: 3 };
 const TOO_LONG = 2;
 const CLEARLY_LARGER = 1.1;
 
 /**
- * Layout of a C4 diagram, with the boundaries nothing relates to others below the rest when that
- * makes a very wide or very tall diagram fit the view better
+ * Layout of a graph, with the subgraphs nothing relates to others below the rest when those go in
+ * rows and that makes a very wide or very tall graph fit the view better
  *
- * @param {Object} graphModel Graph model to lay out
- * @param {Object} sizes Sizes to lay out
+ * @param {Object} graphModel Graph to lay out
  * @returns {Object} Positioned model
  */
-function layoutToFit(graphModel, sizes) {
+function layoutToFit(graphModel) {
   const sizeOf = ({ nodes, subgraphs }) => {
     const boxes = [...nodes, ...subgraphs];
     const spanOf = (at, size) =>
@@ -774,38 +711,39 @@ function layoutToFit(graphModel, sizes) {
   const scaleOf = ({ width, height }) =>
     Math.min(VIEW.width / width, VIEW.height / height);
 
-  const positioned = layoutWithSubgraphs(graphModel, sizes);
-  if (!looseItems(graphModel).some((item) => item.isBoundary))
+  const positioned = layoutWithSubgraphs(graphModel);
+  if (
+    !graphModel.boundariesInRow ||
+    !looseItems(graphModel).some((item) => item.isSubgraph)
+  )
     return positioned;
   const size = sizeOf(positioned);
   const isTooLong =
     size.width > TOO_LONG * size.height || size.height > TOO_LONG * size.width;
   if (!isTooLong) return positioned;
-  const stacked = layoutWithSubgraphs(graphModel, sizes, true);
+  const stacked = layoutWithSubgraphs(graphModel, true);
   return scaleOf(sizeOf(stacked)) > CLEARLY_LARGER * scaleOf(size)
     ? stacked
     : positioned;
 }
 
 /**
- * Lays out a graph model in one direction, with dagre
+ * Lays out a graph in one direction, with dagre
  *
- * @param {Object} graphModel Graph model to lay out
- * @param {Object} sizes Sizes to lay out
- * @param {boolean} isStacked Whether the boundaries of a C4 diagram that nothing relates to others go
- * below the rest
+ * @param {Object} graphModel Graph to lay out
+ * @param {boolean} isStacked Whether the subgraphs that nothing relates to others go below the rest
  * @returns {Object} Positioned model
  */
-function layoutFlat(graphModel, sizes, isStacked) {
+function layoutFlat(graphModel, isStacked) {
   const graph = new Graph({ multigraph: true, compound: true });
   graph.setGraph({
-    rankdir: RANK_DIRECTIONS[graphModel.direction] ?? "TB",
+    rankdir: graphModel.direction,
     nodesep: 60,
     ranksep: 80,
   });
   graph.setDefaultEdgeLabel(() => ({}));
 
-  const subgraphs = graphModel.subgraphs ?? [];
+  const { subgraphs } = graphModel;
   const subgraphIds = new Set(subgraphs.map((subgraph) => subgraph.id));
   const hasContent = new Set(
     [...graphModel.nodes, ...subgraphs].map((item) => item.parent),
@@ -819,64 +757,51 @@ function layoutFlat(graphModel, sizes, isStacked) {
   for (const subgraph of subgraphs) {
     if (subgraph.parent) graph.setParent(subgraph.id, subgraph.parent);
   }
-  for (const node of graphModel.nodes) {
-    graph.setNode(node.id, { ...sizes.nodes.get(node.id) });
-    if (node.parent) graph.setParent(node.id, node.parent);
+  for (const { id, parent, width, height } of graphModel.nodes) {
+    graph.setNode(id, { width, height });
+    if (parent) graph.setParent(id, parent);
   }
   const touchesSubgraph = (edge) =>
     subgraphIds.has(edge.source) || subgraphIds.has(edge.target);
-  // An edge ranks from the end its text writes first, so a relation written with its target first
-  // ranks upwards and its target is drawn before its source.
-  const isUpward = (edge) => edge.markerFirst === true;
-  const rankPair = (edge) =>
-    isUpward(edge) ? [edge.target, edge.source] : [edge.source, edge.target];
 
   // Only the first edge between two nodes in the same direction is handed to dagre, and the
   // others reuse its route. Dagre offsets parallel edges apart, and with an odd number of them
   // one runs through a node's center, which makes dagre throw.
+  const keyOf = ({ source, target }) => `${source}\u0000${target}`;
   const representative = new Map();
   const sharing = new Map();
   for (const edge of graphModel.edges) {
     if (touchesSubgraph(edge)) continue;
-    const [v, w] = rankPair(edge);
-    const key = `${v}\u0000${w}`;
+    const key = keyOf(edge);
     sharing.set(key, [...(sharing.get(key) ?? []), edge]);
     if (!representative.has(key)) representative.set(key, edge);
   }
   // The edge handed to dagre makes room for the labels of every edge that shares its route.
   for (const [key, edge] of representative) {
-    const [v, w] = rankPair(edge);
-    graph.setEdge(v, w, stackedLabel(sharing.get(key), sizes.labels), edge.id);
+    const label = stackedLabel(sharing.get(key));
+    graph.setEdge(edge.source, edge.target, label, edge.id);
   }
 
   for (const edge of graphModel.edges) {
-    if (touchesSubgraph(edge)) {
-      const [v, w] = rankPair(edge);
-      rankSubgraphEdge(graph, v, w, edge.id);
-    }
+    if (touchesSubgraph(edge))
+      rankSubgraphEdge(graph, edge.source, edge.target, edge.id);
   }
 
-  if (graphModel.c4Kind) rankInRows(graph, graphModel, isStacked);
+  rankInRows(graph, graphModel, isStacked);
 
   layout(graph);
   makeRoomForTitles(graph, graphModel);
 
-  // Name of the edge a relation from a node to itself is in the dagre graph.
-  const nameOf = ({ source }) =>
-    representative.get(`${source}\u0000${source}`).id;
-  // Upward edges were laid out from target to source, so their route is reversed.
   const route = (edge) => {
     if (touchesSubgraph(edge))
       return [
         centerOf(graph.node(edge.source)),
         centerOf(graph.node(edge.target)),
       ];
+    const { id } = representative.get(keyOf(edge));
     if (edge.source === edge.target)
-      return selfLoop(graph, graphModel, edge.source, nameOf(edge)).points;
-    const [v, w] = rankPair(edge);
-    const repEdge = representative.get(`${v}\u0000${w}`);
-    const points = graph.edge(v, w, repEdge.id).points;
-    return isUpward(edge) ? points.toReversed() : points;
+      return selfLoop(graph, graphModel, edge.source, id).points;
+    return graph.edge(edge.source, edge.target, id).points;
   };
 
   // The labels of edges that share a route are stacked where dagre put the room for them. An
@@ -884,18 +809,17 @@ function layoutFlat(graphModel, sizes, isStacked) {
   // doesn't land on another label.
   const labelPos = (edge) => {
     if (touchesSubgraph(edge)) return null;
-    const [v, w] = rankPair(edge);
-    const key = `${v}\u0000${w}`;
+    const key = keyOf(edge);
     const repEdge = representative.get(key);
     // A self-loop's label (or where one would go) sits on its outer side.
     if (edge.source === edge.target) {
       if (repEdge !== edge) return null;
       return selfLoop(graph, graphModel, edge.source, edge.id).labelPos;
     }
-    if (!showsText(edge, sizes.labels)) return null;
-    const { x, y } = graph.edge(v, w, repEdge.id);
-    const labeled = sharing.get(key).filter((e) => showsText(e, sizes.labels));
-    const heights = labeled.map((e) => sizes.labels.get(e.id)?.height ?? 0);
+    if (!edge.label) return null;
+    const { x, y } = graph.edge(edge.source, edge.target, repEdge.id);
+    const labeled = sharing.get(key).filter((e) => e.label);
+    const heights = labeled.map((e) => e.label.height);
     const total =
       heights.reduce((sum, h) => sum + h, 0) +
       LABEL_STACK_GAP * (labeled.length - 1);

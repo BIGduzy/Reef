@@ -4,6 +4,7 @@ import {
   NOTE_NODE_TYPE,
 } from "../classDiagram";
 import {
+  boundaryLines,
   C4_NODE_TYPES,
   elementTypeText,
   isC4Element,
@@ -356,17 +357,48 @@ export function relationTextHeight(edge) {
   return labelSize([label, technology].filter(Boolean).join("\n")).height;
 }
 
+// A subgraph has its title on one line, and the lines of a C4 boundary below it in a smaller font.
+const SUBGRAPH_TITLE = {
+  height: 28,
+  charWidth: 7.5,
+  lineHeight: 16,
+  lineCharWidth: 6,
+};
+
+/**
+ * Size of a subgraph's title with the lines below it (if any)
+ *
+ * @param {Object} subgraph Subgraph of a graph model
+ * @returns {{width: number, height: number}}
+ */
+function titleSize(subgraph) {
+  const lines = boundaryLines(subgraph);
+  return {
+    width: Math.max(
+      (subgraph.label ?? "").length * SUBGRAPH_TITLE.charWidth,
+      ...lines.map((line) => line.length * SUBGRAPH_TITLE.lineCharWidth),
+    ),
+    height: SUBGRAPH_TITLE.height + lines.length * SUBGRAPH_TITLE.lineHeight,
+  };
+}
+
 /**
  * Sizes a layout engine lays out
  *
  * @param {Object} graphModel Graph model to size
- * @returns {{nodes: Map<string, Object>, labels: Map<string, Object>}} Size of each node's box,
- * and of each relation label (if any), by id
+ * @returns {{nodes: Map<string, Object>, titles: Map<string, Object>, labels: Map<string, Object>}}
+ * Size of each node's box, of each subgraph's title, and of each relation label (if any), by id
  */
 export function drawnSizes(graphModel) {
   return {
     nodes: new Map(
       graphModel.nodes.map((node) => [node.id, nodeSize(node, graphModel)]),
+    ),
+    titles: new Map(
+      (graphModel.subgraphs ?? []).map((subgraph) => [
+        subgraph.id,
+        titleSize(subgraph),
+      ]),
     ),
     labels: new Map(
       graphModel.edges

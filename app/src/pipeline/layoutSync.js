@@ -7,13 +7,13 @@ import { unfinishedEdit } from "./latestRun";
 /**
  * Whether a layout was made by another engine than the preferred one
  *
- * @param {string} type Diagram type
+ * @param {Object|null} graph Graph model (if any)
  * @param {Object|null} positioned Positioned model (if any)
  * @param {string} preferred Name of the preferred engine
  * @returns {boolean}
  */
-function isOutdated(type, positioned, preferred) {
-  const engine = layoutEngineFor(type, preferred);
+function isOutdated(graph, positioned, preferred) {
+  const engine = layoutEngineFor(graph, preferred);
   return !!positioned && !!engine && positioned.engine !== engine.name;
 }
 
@@ -45,7 +45,8 @@ export function startLayoutSync({ parse } = {}) {
       diagram.positioned,
       diff?.inputs.graph === diagram.graph ? diff?.positioned : null,
     ];
-    if (!layouts.some((l) => isOutdated(diagram.type, l, layoutEngine))) return;
+    if (!layouts.some((l) => isOutdated(diagram.graph, l, layoutEngine)))
+      return;
 
     const reason = [diagram.text, layoutEngine, ...layouts];
     const last = tried.get(activeTab);

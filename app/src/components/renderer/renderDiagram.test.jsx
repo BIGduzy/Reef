@@ -116,6 +116,19 @@ it("uses the requested layout and preserves node ids between engines", async () 
   expect(dagre.querySelector(second).style.left).not.toBe("0px");
 });
 
+it("lays a C4 diagram out with the requested layout", async () => {
+  const html = await renderDiagram(
+    'C4Context\n Boundary(b, "B") {\n System(a, "A")\n }\n Person(p, "P")\n Rel(p, a, "Uses")',
+    "reef-test",
+    {
+      layout: "tala",
+      runProgram: async (engine, graph) => layOutInColumn(graph),
+    },
+  );
+  const page = new JSDOM(html).window.document;
+  expect(page.querySelector(".reef-diagram").dataset.layout).toBe("tala");
+});
+
 it("reports an explicit engine failure without substituting Dagre", async () => {
   await expect(
     renderDiagram("flowchart LR\n A --> B", "reef-test", {

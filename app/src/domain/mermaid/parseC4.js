@@ -1,4 +1,6 @@
 import {
+  BOUNDARIES_IN_ROW,
+  SHAPES_IN_ROW,
   C4_BACK_RELATION,
   C4_BOUNDARIES,
   C4_NODE_TYPES,
@@ -322,7 +324,8 @@ export function extractC4Model(model, { source, ast }) {
     textTitle,
     accTitle: model.accTitle || null,
     accDescr: model.accDescr || null,
-    shapesInRow: model.shapeInRow ?? null,
-    boundariesInRow: model.boundaryInRow ?? null,
+    shapesInRow: model.shapeInRow ?? SHAPES_IN_ROW,
+    boundariesInRow: model.boundaryInRow ?? BOUNDARIES_IN_ROW,
+    keepsRelationsClear: true,
   };
 }

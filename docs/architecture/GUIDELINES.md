@@ -177,11 +177,11 @@ export async function runPipeline(steps, ctx) {
 // src/pipeline/editSource.js
 // Context in:  source, preferredEngine, measureText
 // parseSource       adds type, graph
-// findLayoutEngine  adds engine        (stops without layout when there is none)
+// findLayoutEngine  adds engine        (stops without layout for a type without a graph)
 // layOutGraph       returns the matched set: source, type, graph, positioned
 import { stop } from './runPipeline'
-import { parseDiagram } from '../domain/mermaid/parse'
-import { layoutEngineFor, layout } from '../domain/layout'
+import { canSerialize, parseDiagram } from '../domain/mermaid'
+import { layoutEngineFor, layOut } from '../domain/layout'
 import { drawnSizes } from '../domain/geometry'
 
 export const layoutSteps = [findLayoutEngine, layOutGraph]
@@ -194,15 +194,15 @@ function parseSource(ctx) {
 }
 
 function findLayoutEngine(ctx) {
-  const engine = layoutEngineFor(ctx.type, ctx.preferredEngine)
-  if (!engine) return stop({ source: ctx.source, type: ctx.type, graph: ctx.graph, positioned: null })
+  const engine = layoutEngineFor(ctx.graph, ctx.preferredEngine)
+  if (!canSerialize(ctx.type)) return stop({ source: ctx.source, type: ctx.type, graph: ctx.graph, positioned: null })
   return { ...ctx, engine }
 }
 
 async function layOutGraph(ctx) {
   try {
     const sizes = drawnSizes(ctx.graph, ctx.measureText)
-    const positioned = await layout(ctx.engine, ctx.graph, sizes)
+    const positioned = await layOut(ctx.engine, ctx.graph, sizes)
     return { source: ctx.source, type: ctx.type, graph: ctx.graph, positioned }
   } catch (error) {
     return stop({ error })
@@ -399,7 +399,7 @@ export function useCreateRelation(tab, graph) {
 
 ### E.Naming and modules
 
-  - ** E1 ** Names say what a value is for.A capability lookup returns the capability(`layoutEngineFor(type)`), not a yes / no question about a vague property(`isDiagramSupported`).
+  - ** E1 ** Names say what a value is for.A capability lookup returns the capability(`layoutEngineFor(graph, preferredEngine)`), not a yes / no question about a vague property(`isDiagramSupported`).
 - ** E2 ** No module shares its name with a component, ignoring case (`editor.js` next to `Editor.jsx` is not allowed).
 - ** E3 ** Flags say what they mean: `isSourcePending`(text not yet committed) is not`isUnsaved`(not written to disk).
 - ** E4 ** No catch-all modules(`utils`, `helpers`, `misc`, `logic`, `common`).An `index.js` barrel is allowed only as the public surface of one cohesive folder.
@@ -408,8 +408,8 @@ export function useCreateRelation(tab, graph) {
 
 | Bad | Problem | Good |
 | ---| ---| ---|
-| `isDiagramSupported(type)` | Supported by what ? Every diagram opens through the fallback | `layoutEngineFor(type)`: returns the engine the next line uses |
-| `isGraphType(type)` | Says what, not why; repeats the registry(F2) | `layoutEngineFor(type)` |
+| `isDiagramSupported(type)` | Supported by what ? Every diagram opens through the fallback | `layoutEngineFor(graph, preferredEngine)`: returns the engine the next line uses |
+| `isGraphType(type)` | Says what, not why; repeats the registry(F2) | `canSerialize(type)` |
 | `src/editor.js` next to`Editor.jsx` | Same name, different layer(E2) | split into `src/pipeline/` and `src/editing/` by concern |
 | `src/renderer.js`(logic) next to`Renderer.jsx` | Same name, different layer(E2) | `src/domain/geometry/` with `drawnSizes`, `drawnRoutes` |
 | `isDirty` that clears 300 ms after typing | Reads as "unsaved", means "not yet committed"(E3) | `isSourcePending` |
@@ -438,21 +438,21 @@ export { applyGraphEdit } from './applyGraphEdit'
 
 ### F.Registries
 
-  - ** F1 ** Per - type capabilities come from registries: `layoutEngineFor(type, preferredEngine)` in Domain, `editorRegistry[type]` in Components.A missing entry leads to a documented fallback.
+  - ** F1 ** Per - type capabilities come from registries: `SERIALIZERS[type]` in Domain, `editorRegistry[type]` in Components.A missing entry leads to a documented fallback.
 - ** F2 ** No separate list of types that repeats what a registry already knows.
-- ** F3 ** A layout engine doesn't know which diagram type or view it lays out for. Every engine takes `(graph, sizes, { run })` and returns the same positioned model, now or as a promise. An engine that runs outside the browser only maps the graph, and gets the program to run passed in as `run`, since Domain can't reach the server(A1).
+- ** F3 ** Layout is independent of the diagram type. Any engine lays out any graph, so there is no list of types an engine supports. `layOut(engine, graph, sizes, { run })` is the one way to run an engine. It prepares the graph: every item with its size, relations in the direction they flow in, and what the graph itself says about its layout (`layoutFields`, set by the parser). Every engine takes only `(preparedGraph, { run })` and returns the same positioned model, now or as a promise. An engine that runs outside the browser only maps the graph, and gets the program to run passed in as `run`, since Domain can't reach the server(A1).
 
 ** Example: registries(F1, F2) **
 
   ```js
-// src/domain/layout/index.js
-const layoutEngines = {
-  Flowchart: { dagre: DagreAdapter, tala: TalaAdapter },
-  Class: { dagre: DagreAdapter, tala: TalaAdapter },
+// src/domain/mermaid/index.js
+const SERIALIZERS = {
+  Flowchart: serializeFlowchart,
+  Class: serializeClassDiagram,
 }
 
-export function layoutEngineFor(type, preferredEngine) {
-  return layoutEngines[type]?.[preferredEngine] ?? null
+export function canSerialize(type) {
+  return type in SERIALIZERS
 }
 ```
 
@@ -470,7 +470,7 @@ const EditorImpl = diagram.positioned
 ```
 
     ```js
-// Bad (F2): a second list that must be kept in sync with layoutEngines by hand
+// Bad (F2): a second list that must be kept in sync with SERIALIZERS by hand
 const GRAPH_TYPES = ['Flowchart', 'Class']
 if (GRAPH_TYPES.includes(type)) { /* ... */ }
 ```

@@ -13,16 +13,19 @@ flowchart TD
 
     parsed([Parsed diagram]) --> findLayoutEngine
     findLayoutEngine -->|found| layOutGraph
-    findLayoutEngine -->|type not laid out| notLaidOut([Committed without positions, drawn read-only])
+    findLayoutEngine -->|type without a graph| notLaidOut([Committed without positions, drawn read-only])
     findLayoutEngine -->|no graph or no engine| layoutFailed([Error shown, previous diagram kept])
     layOutGraph -->|laid out| committed([Matched set committed])
     layOutGraph -->|TALA fails| fellBack([Laid out with Dagre and committed, error shown])
     layOutGraph -->|error| layoutFailed
-%% A type that isn't laid out (Sequence, Pie, …) is committed without positions; Reef doesn't support
-%% editing it, so it opens in the read-only view. A type that is laid out but can't be (the text isn't
-%% a graph of that type, the preferred engine doesn't exist, or the engine fails) is a layout error:
-%% the error is shown with "Can't lay out:" and the previous diagram stays.
-%% An engine takes a graph and the drawn sizes and gives a positioned model, whatever the diagram type.
+%% A type Reef has no graph of (Sequence, Pie, …) is committed without positions; Reef doesn't support
+%% editing it, so it opens in the read-only view. Any graph can be laid out with any engine. When that
+%% fails (the text isn't a graph of that type, the preferred engine doesn't exist, or the engine fails)
+%% it is a layout error: the error is shown with "Can't lay out:" and the previous diagram stays.
+%% `layOut` prepares the graph for the engine, whatever the diagram type: the drawn sizes of nodes,
+%% titles and labels, relations in the direction they flow in, and what the graph says about its layout
+%% (direction, rows, relations that keep clear). A graph can ask for an arrangement only one engine
+%% makes with its `layoutStyle`, as a mindmap does, and then gets that engine.
 %% Dagre and the mindmap layout run in the browser. TALA runs as the program in `tala`: the step asks
 %% `runLayoutProgram` for it, which posts the graph to Reef's server (`/api/layout/tala`), and the
 %% server runs the program. A graph that was laid out before gets the same layout right away.
@@ -34,6 +37,6 @@ flowchart TD
 %% along the drawn line.
 %% Entry points: none of their own; the layout steps run as part of `flows/editSource.mmd`.
 %% Steps: `app/src/pipeline/editSource.js`. Used by: `flows/editSource.mmd`.
-%% Engines: `app/src/domain/layout/`. TALA: `app/src/pipeline/layoutPrograms.js`,
+%% Engines: `app/src/domain/layout/`. Preparing: `layoutGraph.js` there. TALA: `app/src/pipeline/layoutPrograms.js`,
 %% `app/server/layoutApi.js`, `tala/layout.go`.
 %% Sizes and routes: `app/src/domain/geometry/drawnGeometry.js`, `routePath.js`.
