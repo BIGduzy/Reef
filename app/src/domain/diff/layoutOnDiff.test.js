@@ -56,6 +56,27 @@ describe("the current graph on the layout of a diff", () => {
     ]);
   });
 
+  it("gives an edge its own route when one was added before it between the same nodes", () => {
+    const labelled = (id, label) => ({ ...edge(id, "A", "B"), label });
+    const layout = layoutOnDiff(
+      { ...current, edges: [labelled("e1", "one")] },
+      {
+        ...incoming,
+        edges: [labelled("x1", "new"), labelled("x2", "one")],
+      },
+      {
+        ...positioned,
+        edges: [
+          { id: "x1", points: [{ x: 1, y: 1 }], labelPos: null },
+          { id: "x2", points: [{ x: 2, y: 2 }], labelPos: null },
+        ],
+      },
+    );
+    expect(layout.edges).toEqual([
+      { id: "e1", points: [{ x: 2, y: 2 }], labelPos: null },
+    ]);
+  });
+
   it("is null when the diff's layout misses a node", () => {
     const missing = { ...positioned, nodes: [box("A", 0, 0)] };
     expect(layoutOnDiff(current, incoming, missing)).toBe(null);

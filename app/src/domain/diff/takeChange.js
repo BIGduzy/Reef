@@ -1,18 +1,6 @@
 import { edgesByKey, REMOVED_EDGE_PREFIX } from "./graphDiff";
 
 /**
- * Key of an edge in its own graph, as edgesByKey knows it
- *
- * @param {Object[]} edges Edges of the graph
- * @param {string} id Id of the edge
- * @returns {string|undefined}
- */
-function keyOfEdge(edges, id) {
-  for (const [key, edge] of edgesByKey(edges)) if (edge.id === id) return key;
-  return undefined;
-}
-
-/**
  * Ids of the nodes and subgraphs of a graph, which an edge can end at
  *
  * @param {Object} graph Graph model
@@ -109,6 +97,23 @@ function withSubgraph(graph, incoming, subgraph) {
 }
 
 /**
+ * Graph with an edge from the incoming graph added after its own
+ *
+ * Ids count the edges between the same nodes, so the graph can have the edge's id for another one.
+ * The edge gets an id of its own then.
+ *
+ * @param {Object} graph Graph to add the edge to
+ * @param {Object} edge Edge to add
+ * @returns {Object}
+ */
+function withEdge(graph, edge) {
+  const taken = new Set(graph.edges.map((e) => e.id));
+  let id = edge.id;
+  for (let n = 1; taken.has(id); n++) id = `${edge.id}:${n}`;
+  return { ...graph, edges: [...graph.edges, { ...edge, id }] };
+}
+
+/**
  * Graph with the incoming edges of a node or subgraph whose other end is in the graph, unless
  * they're there
  *
@@ -119,15 +124,15 @@ function withSubgraph(graph, incoming, subgraph) {
  */
 function withEdgesOf(graph, incoming, id) {
   const ends = endIds(graph);
-  const present = new Set(edgesByKey(graph.edges).keys());
-  const edges = [...graph.edges];
-  for (const [key, edge] of edgesByKey(incoming.edges)) {
+  const keys = edgesByKey(graph.edges, incoming.edges);
+  let result = graph;
+  for (const [key, edge] of keys.incoming) {
     const touches = edge.source === id || edge.target === id;
-    if (!touches || present.has(key)) continue;
+    if (!touches || keys.base.has(key)) continue;
     if (!ends.has(edge.source) || !ends.has(edge.target)) continue;
-    edges.push(edge);
+    result = withEdge(result, edge);
   }
-  return { ...graph, edges };
+  return result;
 }
 
 /**
@@ -247,10 +252,9 @@ export function takeChange(current, incoming, change) {
     }
     const edge = incoming.edges.find((e) => e.id === change.id);
     if (!edge) return current;
-    const key = keyOfEdge(incoming.edges, edge.id);
-    const existing = [...edgesByKey(current.edges)].find(
-      ([k]) => k === key,
-    )?.[1];
+    const keys = edgesByKey(current.edges, incoming.edges);
+    const [key] = [...keys.incoming].find(([, e]) => e === edge);
+    const existing = keys.base.get(key);
     if (existing) {
       return {
         ...current,
@@ -259,8 +263,7 @@ export function takeChange(current, incoming, change) {
         ),
       };
     }
-    const result = withEnds(current, incoming, edge);
-    return { ...result, edges: [...result.edges, edge] };
+    return withEdge(withEnds(current, incoming, edge), edge);
   }
 
   const subgraph = (incoming.subgraphs ?? []).find((s) => s.id === change.id);
