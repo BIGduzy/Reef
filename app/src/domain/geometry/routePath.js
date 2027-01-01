@@ -1,8 +1,60 @@
 import { curveBasis, curveLinear, line } from "d3-shape";
 
-// d3-shape curves by the positioned model's edgeCurve. Routes with an unknown or missing curve are
-// drawn as a straight polyline, which can't distort them.
-const CURVES = { basis: curveBasis };
+// How far from a corner of a route with right angles its line starts to bend.
+const CORNER_RADIUS = 8;
+
+// How far a corner is rounded with a Bézier curve that looks like a quarter circle.
+const CIRCLE_BEND = 0.5523;
+
+/**
+ * Curve of straight lines with rounded corners, in the form of a d3-shape curve
+ *
+ * Every line keeps its direction. A corner next to a short line is rounded less.
+ *
+ * @param {Object} context Canvas path the curve draws into
+ * @returns {Object}
+ */
+function curveOrthogonal(context) {
+  let points = [];
+  const bend = (from, corner, to) => {
+    const before = Math.hypot(corner.x - from.x, corner.y - from.y);
+    const after = Math.hypot(to.x - corner.x, to.y - corner.y);
+    const radius = Math.min(CORNER_RADIUS, before / 2, after / 2);
+    if (radius === 0) return;
+    const start = lerp(corner, from, radius / before);
+    const end = lerp(corner, to, radius / after);
+    const pullStart = lerp(start, corner, CIRCLE_BEND);
+    const pullEnd = lerp(end, corner, CIRCLE_BEND);
+    context.lineTo(start.x, start.y);
+    context.bezierCurveTo(
+      pullStart.x,
+      pullStart.y,
+      pullEnd.x,
+      pullEnd.y,
+      end.x,
+      end.y,
+    );
+  };
+  return {
+    lineStart() {
+      points = [];
+    },
+    point(x, y) {
+      points.push({ x: +x, y: +y });
+    },
+    lineEnd() {
+      if (points.length === 0) return;
+      context.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length - 1; i++)
+        bend(points[i - 1], points[i], points[i + 1]);
+      if (points.length > 1) context.lineTo(points.at(-1).x, points.at(-1).y);
+    },
+  };
+}
+
+// Curves by the positioned model's edgeCurve. Routes with an unknown or missing curve are drawn as a
+// straight polyline, which can't distort them.
+const CURVES = { basis: curveBasis, orthogonal: curveOrthogonal };
 
 function routeLine(curveName) {
   return line()

@@ -2,7 +2,9 @@
 import express from "express";
 import { describe, expect, it } from "vitest";
 import { appAssets } from "./appAssets.js";
-import { programName } from "./programName.js";
+import { existsSync, readFileSync } from "node:fs";
+import { TALA_NOTICES } from "./builtTala.js";
+import { programFile, programName } from "./programName.js";
 
 describe("name of the reef program", () => {
   it("names the program after the platform and processor", () => {
@@ -11,6 +13,32 @@ describe("name of the reef program", () => {
     expect(programName("win32", "x64")).toBe("reef-windows-x64.exe");
   });
 });
+
+describe("name of a program that comes with Reef", () => {
+  it("only ends in .exe on Windows", () => {
+    expect(programFile("reef-tala", "linux")).toBe("reef-tala");
+    expect(programFile("reef-tala", "win32")).toBe("reef-tala.exe");
+  });
+});
+
+// Only runs where TALA is built, see npm run build:tala.
+describe.skipIf(!existsSync(TALA_NOTICES))(
+  "licenses of the code in TALA",
+  () => {
+    it("say where the source code of the D2 it is built from is", () => {
+      const notices = readFileSync(TALA_NOTICES, "utf8");
+      const goModule = readFileSync(
+        new URL("../../tala/go.mod", import.meta.url),
+        "utf8",
+      );
+      const [, version] = /d2lang\/d2 (v\S+)/.exec(goModule);
+      expect(notices).toContain(
+        `https://github.com/d2lang/d2/tree/${version}\n`,
+      );
+      expect(notices).toContain("Mozilla Public License Version 2.0");
+    });
+  },
+);
 
 describe("serving the app from the program's assets", () => {
   const assets = {

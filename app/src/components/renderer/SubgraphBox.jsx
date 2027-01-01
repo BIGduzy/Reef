@@ -1,6 +1,6 @@
 import { Handle, Position, useConnection } from "@xyflow/react";
 import { useEffect, useRef } from "react";
-import { AcceptChangeButton } from "./AcceptChangeButton";
+import { ChangeButtons } from "./ChangeButtons";
 import { InPlaceField } from "./ClassBox";
 import { handleClassName } from "./GraphNode";
 import { useDoubleClick } from "./useDoubleClick";
@@ -12,7 +12,7 @@ const DIRECTION_ARROWS = { TB: "↓", TD: "↓", BT: "↑", LR: "→", RL: "←"
  * Box drawn around the nodes in a subgraph, with the subgraph's title
  *
  * A title that changed shows its base version struck through before it. A subgraph that is a
- * change in a diff can have a button that accepts the change.
+ * change in a diff can have buttons to accept or reject the change.
  *
  * In a diagram whose subgraphs can be edited, clicking the box selects the subgraph, and
  * double-clicking its title renames the subgraph in place. Relations can be dragged out of the
@@ -26,7 +26,7 @@ const DIRECTION_ARROWS = { TB: "↓", TD: "↓", BT: "↑", LR: "→", RL: "←"
  * @param {string} [props.data.labelBefore] Title before a change (if any)
  * @param {string[]} [props.data.lines] Lines below the title, such as a boundary's type (if any)
  * @param {boolean} [props.data.isBoundary] Whether it is a boundary of a C4 diagram
- * @param {() => void} [props.data.accept] Accepts the change the subgraph is (if any)
+ * @param {Object} [props.data.reviewActions] Actions to accept or reject the subgraph change (if any)
  * @param {Object} [props.data.style] Fill and stroke of the subgraph (if any)
  * @param {string|null} [props.data.direction] Direction the subgraph's content flows in (if any)
  * @param {boolean} [props.data.editable] Whether the subgraph can be edited
@@ -132,7 +132,7 @@ export function SubgraphBox({ id, data }) {
             {arrow}
           </span>
         )}
-        {data.accept && <AcceptChangeButton onAccept={data.accept} />}
+        {data.reviewActions && <ChangeButtons actions={data.reviewActions} />}
         {data.editable && (
           <Handle
             type="source"

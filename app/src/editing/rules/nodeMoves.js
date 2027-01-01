@@ -62,6 +62,23 @@ export function nodeMoves(graph, nodeId) {
 }
 
 /**
+ * Moves of a dragged node or subgraph into each other subgraph, or to the top
+ *
+ * Its place among the nodes next to it stays out of these moves.
+ *
+ * @param {Object} graph Graph the node is in
+ * @param {string} id Node or subgraph that is dragged
+ * @returns {{kind: string, parent: string|null}[]}
+ */
+export function subgraphChanges(graph, id) {
+  const item = [...graph.nodes, ...(graph.subgraphs ?? [])].find(
+    (i) => i.id === id,
+  );
+  const parent = item?.parent ?? null;
+  return nodeMoves(graph, id).filter((move) => move.parent !== parent);
+}
+
+/**
  * Places a new step after a node can go: into each subgraph, or at the top
  *
  * A new node of a mindmap goes under its source, at each place among the source's children.

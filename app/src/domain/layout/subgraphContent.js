@@ -22,18 +22,28 @@ export function contentOf(graphModel, id) {
 }
 
 /**
- * Whether a relation joins something inside a subgraph to something outside it
+ * Whether no relation joins something inside a subgraph to something outside it
  *
- * Such a subgraph can't flow in a direction of its own. A relation to the subgraph itself doesn't
- * cross its border.
+ * Like in Mermaid, only such a subgraph can flow in a direction of its own. Relations to the
+ * subgraph itself don't count.
+ *
+ * @param {Object} graphModel Graph model
+ * @param {Set<string>} inside Ids of what is inside the subgraph
+ * @returns {boolean}
+ */
+export function isSelfContained(graphModel, inside) {
+  return graphModel.edges.every(
+    (e) => inside.has(e.source) === inside.has(e.target),
+  );
+}
+
+/**
+ * Whether a relation joins something inside a subgraph to something outside it
  *
  * @param {Object} graphModel Graph model
  * @param {string} id Subgraph
  * @returns {boolean}
  */
 export function isBorderCrossed(graphModel, id) {
-  const inside = contentOf(graphModel, id);
-  return graphModel.edges.some(
-    (e) => inside.has(e.source) !== inside.has(e.target),
-  );
+  return !isSelfContained(graphModel, contentOf(graphModel, id));
 }

@@ -1,9 +1,11 @@
 // Builds the reef program for the platform it runs on, a copy of Node holding Reef's server, the
-// built app and the file watcher's native part, into out/. Run after the app is built into dist.
+// built app, the file watcher's native part and the reef-tala program (if it is built), into out/.
+// The licenses of the code in reef-tala go next to it. Run after the app is built into dist.
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -15,7 +17,8 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import { APP_ASSET_PREFIX } from "./appAssets.js";
-import { programName } from "./programName.js";
+import { BUILT_TALA, TALA_NOTICES } from "./builtTala.js";
+import { platformName, programFile, programName } from "./programName.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -56,12 +59,28 @@ await build({
   input: join(ROOT, "program", "main.js"),
   platform: "node",
   logLevel: "warn",
-  output: { file: script, format: "cjs" },
-  // The version of the release being built, which the program shows.
-  transform: process.env.REEF_VERSION
-    ? { define: { __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION) } }
-    : {},
+  // The program needs Mermaid's lazy diagram imports in the same file.
+  output: { file: script, format: "cjs", codeSplitting: false },
+  transform: {
+    define: {
+      "import.meta.env.DEV": "false",
+      "process.env.NODE_ENV": JSON.stringify("production"),
+      ...(process.env.REEF_VERSION && {
+        __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION),
+      }),
+    },
+  },
   plugins: [
+    {
+      name: "inline-diagram-assets",
+      load(id) {
+        if (/\.(css|js)\?raw$/.test(id))
+          return {
+            code: readFileSync(id.slice(0, -4), "utf8"),
+            moduleType: "text",
+          };
+      },
+    },
     {
       name: "parcel-watcher-from-assets",
       resolveId: (id) =>
@@ -79,6 +98,14 @@ const assets = Object.fromEntries(
   ]),
 );
 assets["watcher.node"] = watcherBinary();
+if (existsSync(BUILT_TALA)) {
+  assets[programFile("reef-tala", process.platform)] = BUILT_TALA;
+  // The licenses of TALA ask for their text to come with the program.
+  copyFileSync(
+    TALA_NOTICES,
+    join(OUT, `notices-${platformName(process.platform, process.arch)}.txt`),
+  );
+}
 
 const blob = join(OUT, "reef.blob");
 const config = join(OUT, "sea-config.json");

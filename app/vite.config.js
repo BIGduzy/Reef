@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import express from "express";
 import { defineConfig } from "vite";
+import { builtTalaPath } from "./program/builtTala.js";
+import { layoutApi } from "./server/layoutApi.js";
 import { projectApi } from "./server/projectApi.js";
 
 // Working directory of the dev server when REEF_DIR isn't set.
@@ -19,7 +21,11 @@ function reefProject() {
   return {
     name: "reef-project",
     configureServer(server) {
-      server.middlewares.use(express().use(projectApi({ workingDir })));
+      server.middlewares.use(
+        express()
+          .use(layoutApi({ talaPath: builtTalaPath() }))
+          .use(projectApi({ workingDir })),
+      );
     },
   };
 }

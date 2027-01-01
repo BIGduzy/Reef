@@ -101,6 +101,53 @@ describe("relations meeting a node", () => {
   });
 });
 
+describe("a relation with right angles", () => {
+  const box = { x: 0, y: 0, width: 200, height: 100 };
+  const other = {
+    type: "Process",
+    box: { x: 0, y: 300, width: 200, height: 60 },
+  };
+
+  it("ends clear of the drawn shape, on its own line", () => {
+    for (const type of ["Process", "Decision", "Terminator"]) {
+      const route = [
+        { x: 160, y: 100 },
+        { x: 160, y: 300 },
+      ];
+      const [start, end] = routeToOutlines(
+        route,
+        { type, box },
+        other,
+        "orthogonal",
+      );
+      expect(start.x).toBeCloseTo(160, 6);
+      expect(end.x).toBeCloseTo(160, 6);
+      const distance =
+        type === "Decision"
+          ? distanceToDiamond(box, start)
+          : distanceToBox(box, start);
+      expect(distance).toBeGreaterThan(RELATION_GAP * 0.5);
+      expect(distance).toBeLessThan(RELATION_GAP * 1.5);
+    }
+  });
+
+  it("keeps half of a line that is too short for the gap", () => {
+    const [, end] = routeToOutlines(
+      [
+        { x: 300, y: 330 },
+        { x: 204, y: 330 },
+        { x: 200, y: 330 },
+      ].slice(1),
+      { type: "Process", box: { x: 204, y: 300, width: 100, height: 60 } },
+      other,
+      "orthogonal",
+    );
+    expect(end.y).toBe(330);
+    expect(end.x).toBeGreaterThan(200);
+    expect(end.x).toBeLessThan(204);
+  });
+});
+
 describe("labels with line breaks", () => {
   it("wraps each written line separately and sizes the node for the displayed lines", () => {
     const text = "Scan\nCollect the data of the chargepoint\n\nDone";

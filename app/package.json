@@ -15,7 +15,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "check:architecture": "depcruise src --config .dependency-cruiser.cjs && vitest run src/architecture src/pipeline src/editing src/domain",
-    "build:program": "vite build && node program/buildProgram.js"
+    "build:tala": "node program/buildTala.js",
+    "build:program": "vite build && node program/buildTala.js && node program/buildProgram.js"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

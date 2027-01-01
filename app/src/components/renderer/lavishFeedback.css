@@ -1,0 +1,113 @@
+.reef-feedback-bar:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--ink-soft);
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.reef-feedback-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.reef-feedback-bar input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.reef-edge-hit {
+  stroke: transparent;
+  stroke-width: 14px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+[data-lavish-action] .reef-edge-hit {
+  pointer-events: stroke;
+}
+[data-reef-kind][data-lavish-action]:is(:hover, :focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+[data-reef-kind="edge"][data-lavish-action]:is(:hover, :focus-visible) {
+  outline: none;
+}
+[data-lavish-action]:is(:hover, :focus-visible) .relation-edge {
+  stroke: var(--accent);
+  stroke-width: 3px;
+}
+[data-lavish-action]:is(:hover, :focus-visible)
+  :is(.relation-edge-label, .relation-edge-multiplicity) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.reef-feedback {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--ink);
+  text-align: left;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px #0002;
+  overflow-wrap: anywhere;
+}
+.reef-feedback textarea:focus {
+  outline: 2px solid var(--accent);
+}
+.reef-feedback::backdrop {
+  background: #0b15275c;
+}
+.reef-feedback-kind,
+.reef-feedback summary {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.reef-feedback-name {
+  display: block;
+  margin: 6px 0 16px;
+  font-size: 19px;
+  line-height: 1.35;
+}
+.reef-feedback textarea,
+.reef-feedback button {
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  padding: 10px 12px;
+}
+.reef-feedback textarea {
+  width: 100%;
+  margin-bottom: 10px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.reef-feedback pre {
+  background: var(--surface);
+  padding: 12px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.reef-feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.reef-feedback button:last-child {
+  color: var(--page);
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+.reef-feedback button:disabled {
+  opacity: 0.55;
+}

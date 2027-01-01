@@ -53,7 +53,7 @@ Which edit commands exist, what triggers them, which rule applies?
 | `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened. In a mindmap, every idea with the color takes the new one |
 | `renameClass` | Legend: double-click class name | Empty or unchanged does nothing; nodes using it follow |
 | `deleteClass` | Legend: × | Nodes using it lose the class |
-| `takeChange` | Review: ✓ on a change, or on a class in the legend | Copies one node, relation, subgraph or class from the changed file (a removed class leaves its nodes without it), with the nodes, subgraph and class it needs; a new node brings its relations to the nodes the diagram has; a removed node goes with its relations. A relation of a new or removed node has no ✓ of its own (`isOwnChange`) |
+| `takeChange` | ✓ or × on the review canvas or in the legend | Accept copies a node, relation, subgraph or style class into the editable diagram. Reject applies the reverse change to the incoming diagram. The item brings the nodes, subgraph and class it needs. Relations added or removed with a node follow its decision (`isOwnChange`). Removing a class clears it from its nodes. |
 
 The connection rule, `canConnect`, answers for the preview while dragging and for the drop:
 

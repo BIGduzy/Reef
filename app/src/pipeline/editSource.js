@@ -1,12 +1,19 @@
-// The context starts with source, preferredEngine, parse and the diagram type (if any) to lay
-// the text out as.
+// The context starts with source, preferredEngine, parse, the diagram type (if any) to lay the text
+// out as, and the signal (if any) that gives the run up. With strictLayout the preferred engine
+// is required. An optional runProgram runs an external engine directly.
 // parseSource adds type and graph, and stops with a parse error.
 // findLayoutEngine adds engine. It stops without positions for a diagram type that isn't laid
 // out, and stops with a layout error when the graph can't be laid out.
-// layOutGraph returns source, type, graph and positioned, and stops with a layout error.
+// layOutGraph returns source, type, graph and positioned, and stops with a layout error. When only
+// the preferred engine fails and fallback is allowed, the default engine supplies positions.
 import { loadMermaid, parse as parseMermaid } from "../domain/mermaid";
-import { layoutEngineFor, layoutEnginesFor } from "../domain/layout";
+import {
+  DEFAULT_ENGINE,
+  layoutEngineFor,
+  layoutEnginesFor,
+} from "../domain/layout";
 import { drawnSizes } from "../domain/geometry/drawnGeometry";
+import { runLayoutProgram } from "./layoutPrograms";
 import { stop } from "./runPipeline";
 
 // Steps that lay a parsed diagram out.
@@ -37,21 +44,24 @@ async function parseSource(ctx) {
     type: ctx.type ?? parsed.type,
     graph: parsed.graphModel,
     preferredEngine: ctx.preferredEngine,
+    strictLayout: ctx.strictLayout,
+    runProgram: ctx.runProgram,
+    signal: ctx.signal,
   };
 }
 
 function findLayoutEngine(ctx) {
   const engines = layoutEnginesFor(ctx.type);
-  if (!engines)
+  if (!engines && !ctx.strictLayout)
     return stop({
       source: ctx.source,
       type: ctx.type,
       graph: ctx.graph,
       positioned: null,
     });
-  if (!ctx.graph)
-    return stop(layoutError(ctx, `This text isn't a ${ctx.type} diagram`));
-  const engine = layoutEngineFor(ctx.type, ctx.preferredEngine);
+  const engine = ctx.strictLayout
+    ? engines?.[ctx.preferredEngine]
+    : layoutEngineFor(ctx.type, ctx.preferredEngine);
   if (!engine)
     return stop(
       layoutError(
@@ -59,19 +69,49 @@ function findLayoutEngine(ctx) {
         `No ${ctx.preferredEngine} layout for ${ctx.type} diagrams`,
       ),
     );
-  return { source: ctx.source, type: ctx.type, graph: ctx.graph, engine };
+  if (!ctx.graph)
+    return stop(layoutError(ctx, `This text isn't a ${ctx.type} diagram`));
+  return {
+    source: ctx.source,
+    type: ctx.type,
+    graph: ctx.graph,
+    engine,
+    strictLayout: ctx.strictLayout,
+    runProgram: ctx.runProgram,
+    signal: ctx.signal,
+  };
 }
 
-function layOutGraph(ctx) {
+async function layOutGraph(ctx) {
+  const { engine, runProgram = runLayoutProgram } = ctx;
+  // The positioned model says which engine it was made for.
+  const laidOut = async (by) => ({
+    source: ctx.source,
+    type: ctx.type,
+    graph: ctx.graph,
+    positioned: {
+      ...(await by.layout(ctx.graph, drawnSizes(ctx.graph), {
+        run: (graph) => runProgram(by.name, graph, { signal: ctx.signal }),
+      })),
+      engine: engine.name,
+    },
+  });
   try {
-    return {
-      source: ctx.source,
-      type: ctx.type,
-      graph: ctx.graph,
-      positioned: ctx.engine.layout(ctx.graph, drawnSizes(ctx.graph)),
-    };
+    return await laidOut(engine);
   } catch (error) {
-    return stop(layoutError(ctx, error.message ?? String(error)));
+    const reason = error.message ?? String(error);
+    // Nothing waits for the result of a run that was given up.
+    if (ctx.strictLayout || ctx.signal?.aborted)
+      return stop(layoutError(ctx, reason));
+    const fallback = layoutEngineFor(ctx.type, DEFAULT_ENGINE);
+    if (fallback === engine) return stop(layoutError(ctx, reason));
+    // The diagram is still shown, and the change that is laid out isn't lost.
+    const message = `${engine.label} can't lay this diagram out, so ${fallback.label} did. ${reason}`;
+    try {
+      return { ...(await laidOut(fallback)), ...layoutError(ctx, message) };
+    } catch {
+      return stop(layoutError(ctx, reason));
+    }
   }
 }
 

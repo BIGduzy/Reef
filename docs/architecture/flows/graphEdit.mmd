@@ -19,6 +19,8 @@ flowchart TD
 %% The edit works on the graph of the last text that parsed. Text still waiting in the source panel
 %% is committed over it when its 300 ms wait ends; committed text that doesn't parse is replaced
 %% (D6; both cases are known bugs, BUG-1 and BUG-2 in `.agents/reef-spec.toon`).
+%% An edit made while the one before it is still being laid out works on that edit's graph, and only the
+%% newest of the two is laid out.
 %% Entry point: `applyGraphEdit(tab, command)` in `app/src/pipeline/applyGraphEdit.js`. Steps:
 %% `app/src/pipeline/graphEdit.js`; the edit itself: `app/src/editing/applyEditToGraph.js`.
 %% Used by: `use-cases/edit-diagram-visually.mmd`, `commands.md`.

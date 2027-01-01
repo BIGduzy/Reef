@@ -611,6 +611,32 @@ describe("keyboard", () => {
     await waitForSource(`${id}[Next]`);
   });
 
+  it("R on Start moves its only relation and Escape leaves it in place", async () => {
+    fireEvent.click(nodeEl("Start"));
+    const before = graph().edges.length;
+    press("r");
+    expect(q(".relation-picker-hint").textContent).toContain(
+      "Move the relation Begin → Do it",
+    );
+    expect(nodeEl("Step").className).toContain(
+      "graph-node-wrapper-connect-target",
+    );
+    press("ArrowDown");
+    expect(nodeEl("Check").className).toContain(
+      "graph-node-wrapper-connect-target",
+    );
+    press("Escape");
+    expect(edgeOf("Start", "Step")).toBeTruthy();
+    expect(q(".relation-picker-hint")).toBeNull();
+    press("r");
+    press("ArrowDown");
+    press("Enter");
+    await waitFor(() => expect(edgeOf("Start", "Check")).toBeTruthy());
+    expect(edgeOf("Start", "Step")).toBeUndefined();
+    expect(graph().edges).toHaveLength(before);
+    expect(nodeEl("Check").className).toContain("graph-node-wrapper-selected");
+  });
+
   it("R picks a target with the arrow keys; Enter connects when allowed, Escape cancels", async () => {
     fireEvent.click(nodeEl("Extra"));
     press("r");

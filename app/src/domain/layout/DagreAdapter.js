@@ -1,7 +1,7 @@
 import { Graph, layout } from "@dagrejs/dagre";
 import { boundaryLines } from "../c4";
 import { withRoutesAround } from "./routesAround";
-import { contentOf, isBorderCrossed } from "./subgraphContent";
+import { contentOf, isSelfContained } from "./subgraphContent";
 
 // Dagre's rank direction for each direction a diagram can flow in. A diagram without one flows
 // top down.
@@ -375,6 +375,10 @@ function stackedLabel(edges, labelSizes) {
  * Layout engine that lays out a graph model top-down with dagre
  */
 export const DagreAdapter = {
+  name: "dagre",
+  label: "Dagre",
+  previewsMoves: true,
+
   /**
    * Lays out a graph model
    *
@@ -452,7 +456,7 @@ function separateSubgraphs(graphModel) {
     if (!subgraph.direction && !endpoints.has(subgraph.id)) return false;
     const inside = contentOf(graphModel, subgraph.id);
     if (!inside.size) return false;
-    return !isBorderCrossed(graphModel, subgraph.id);
+    return isSelfContained(graphModel, inside);
   });
   const ids = new Set(isolated.map((s) => s.id));
   const isInside = (subgraph) => {

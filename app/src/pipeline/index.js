@@ -1,7 +1,9 @@
 export { runPipeline, stop } from "./runPipeline";
 export { editSource, layoutSteps } from "./editSource";
 export { graphEdit } from "./graphEdit";
-export { applySource, applyAllSources } from "./applySource";
+export { applySource } from "./applySource";
+export { startLayoutSync } from "./layoutSync";
+export { findLayoutPrograms, setLayoutPrograms } from "./layoutPrograms";
 export { openProject } from "./openProject";
 export { createDiagram } from "./createDiagram";
 export { changeDiagramType } from "./changeDiagramType";
@@ -14,6 +16,7 @@ export { applyGraphEdit } from "./applyGraphEdit";
 export {
   acceptChange,
   acceptReview,
+  rejectChange,
   rejectReview,
   startReviewDiff,
 } from "./review";

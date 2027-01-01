@@ -3,13 +3,12 @@ import {
   useDiagramStore,
   stripExt,
 } from "../../stores/diagramStore";
-import { applyAllSources } from "../../pipeline/applySource";
 import { applyGraphEdit } from "../../pipeline/applyGraphEdit";
 import { changeDiagramType } from "../../pipeline/changeDiagramType";
 import { C4_KINDS } from "../../domain/c4";
 import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
 import { REEF_VERSION } from "../../domain/reefVersion";
-import { layoutEnginesFor } from "../../domain/layout";
+import { layoutEngineFor, layoutEnginesFor } from "../../domain/layout";
 import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
@@ -34,17 +33,34 @@ const C4_DIRECTION_OPTIONS = SUBGRAPH_DIRECTIONS.map(({ direction, name }) => ({
   label: direction ? name : "Default direction",
 }));
 
-// Layout engines a user can switch to. The disabled ones aren't supported.
-const LAYOUT_OPTIONS = [
-  { value: "dagre", label: "Dagre" },
-  { value: "d2", label: "D2", disabled: true },
-];
+// Tells why a layout engine that runs outside the browser can't be picked.
+const NO_PROGRAM = "This Reef was built without TALA";
+
+/**
+ * Layout engines a user can switch to
+ *
+ * @param {string[]} programs Names of the engines outside the browser that can be used
+ * @returns {{value: string, label: string, disabled?: boolean, title?: string}[]}
+ */
+function layoutOptions(programs) {
+  const hasTala = programs.includes("tala");
+  return [
+    { value: "dagre", label: "Dagre" },
+    {
+      value: "tala",
+      label: "TALA",
+      disabled: !hasTala,
+      title: hasTala ? undefined : NO_PROGRAM,
+    },
+  ];
+}
 
 /**
  * Bar at the bottom of the app with details of the active diagram
  *
  * Shows whether the diagram is synced with disk, the layout engine, the diagram type (if it has one), the kind of a
- * C4 diagram, the diagram name, and the version of Reef at the end. Changing the layout engine lays out every diagram again.
+ * C4 diagram, the diagram name, and the version of Reef at the end. A note shows while a layout is being made outside
+ * the browser.
  *
  * @returns {JSX.Element}
  */
@@ -53,6 +69,8 @@ export function StatusBar() {
   const diagram = useDiagramStore((state) => state.diagrams[state.activeTab]);
   const layoutEngine = useConfigStore((state) => state.layoutEngine);
   const setLayoutEngine = useConfigStore((state) => state.setLayoutEngine);
+  const layoutPrograms = useConfigStore((state) => state.layoutPrograms);
+  const isLayingOut = useDiagramStore((state) => state.runningLayouts > 0);
 
   const version = (
     <span className="statusbar-version">Reef {REEF_VERSION}</span>
@@ -65,7 +83,7 @@ export function StatusBar() {
   const engines = layoutEnginesFor(diagram.type);
   const ownLayout =
     engines && !(layoutEngine in engines)
-      ? `${Object.keys(engines)[0].replace(/^./, (c) => c.toUpperCase())} layout`
+      ? `${layoutEngineFor(diagram.type, layoutEngine).label} layout`
       : null;
 
   return (
@@ -81,12 +99,14 @@ export function StatusBar() {
       ) : (
         <Dropdown
           value={layoutEngine}
-          options={LAYOUT_OPTIONS}
-          onChange={(engine) => {
-            setLayoutEngine(engine);
-            applyAllSources();
-          }}
+          options={layoutOptions(layoutPrograms)}
+          onChange={setLayoutEngine}
         />
+      )}
+      {isLayingOut && (
+        <span className="statusbar-layout" role="status">
+          Laying out…
+        </span>
       )}
       {/* A diagram without a diagram type picks one in the diagram selector. */}
       {diagram.type && (

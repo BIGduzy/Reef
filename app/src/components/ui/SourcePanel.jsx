@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { reviewIncoming } from "../../pipeline/review";
 import { applySource } from "../../pipeline/applySource";
 import { useDiagramStore } from "../../stores/diagramStore";
 import { useConfigStore } from "../../stores/configStore";
@@ -33,7 +34,7 @@ function panelClassName(mode) {
  *
  * Highlights the source and shows line numbers. Edits are committed after a short pause. A diagram
  * with changes made outside Reef to review shows the changed file's lines inline in its source,
- * which stays editable, each block with a button that takes it into the source.
+ * which stays editable. Each changed line can be accepted or rejected.
  * The panel can be closed, shown at a fixed width or fitted to its longest line.
  *
  * @returns {JSX.Element}
@@ -53,6 +54,16 @@ export function SourcePanel() {
     if (review.removed) return "";
     return review.incoming?.text ?? null;
   });
+  const rejectLine = useCallback(
+    (previous, next) => {
+      const review = useDiagramStore.getState().diagrams[activeTab]?.review;
+      if (review?.incoming?.text === previous) reviewIncoming(activeTab, next);
+    },
+    [activeTab],
+  );
+  const removed = useDiagramStore(
+    (state) => state.diagrams[state.activeTab]?.review?.removed,
+  );
   const setSourcePending = useDiagramStore((state) => state.setSourcePending);
   const panelRef = useRef(null);
   // Off-screen copy of the text, to measure its full width.
@@ -102,19 +113,23 @@ export function SourcePanel() {
     return <aside className={panelClassName(mode)}></aside>;
   }
 
-  // Shows the edit right away and commits it after a short pause, so quick keystrokes become one
-  // commit.
-  const applyEdit = (value) => {
+  // Group quick keystrokes, but take an accepted change right away so a later review decision
+  // cannot be overwritten by the timer.
+  const applyEdit = (value, accepted) => {
     setText(value);
     setSourcePending(activeTab, true);
 
     if (pendingRef.current) clearTimeout(pendingRef.current.timer);
-    const timer = setTimeout(() => {
+    const commit = () => {
       applySource(activeTab, value);
       setSourcePending(activeTab, false);
       pendingRef.current = null;
-    }, COMMIT_DEBOUNCE_MS);
-    pendingRef.current = { tab: activeTab, value, timer };
+    };
+    if (accepted) commit();
+    else {
+      const timer = setTimeout(commit, COMMIT_DEBOUNCE_MS);
+      pendingRef.current = { tab: activeTab, value, timer };
+    }
   };
 
   const panelStyle =
@@ -128,6 +143,7 @@ export function SourcePanel() {
         value={text}
         onChange={applyEdit}
         incoming={incoming}
+        onReject={removed ? undefined : rejectLine}
       />
       <pre className="source-measure" ref={measureRef} aria-hidden="true">
         {text}

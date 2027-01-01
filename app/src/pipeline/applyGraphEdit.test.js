@@ -115,6 +115,36 @@ describe("applyGraphEdit", () => {
     ]);
   });
 
+  it("keeps an edit when the one made right after it goes wrong", async () => {
+    const broken = async () => {
+      throw new Error("broken");
+    };
+    const refused = async () => ({ error: "nope" });
+    for (const [label, wrongParse] of [
+      ["Ace", broken],
+      ["Ada", refused],
+    ]) {
+      await Promise.allSettled([
+        applyGraphEdit(
+          TAB,
+          { kind: "setNodeLabel", node: "A", label },
+          { parse },
+        ),
+        applyGraphEdit(
+          TAB,
+          { kind: "setNodeLabel", node: "B", label: "Bravo" },
+          { parse: wrongParse },
+        ),
+      ]);
+      expect(diagram().graph.nodes.map((n) => n.label)).toEqual([
+        label,
+        "Beta",
+      ]);
+      expect(diagram().positioned.nodes).toHaveLength(2);
+    }
+    expect(diagram().error).toMatchObject({ kind: "parse", message: "nope" });
+  });
+
   it("drops edits that wait when newer text is applied", async () => {
     await Promise.all([
       applyGraphEdit(

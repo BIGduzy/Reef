@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Renderer } from "../renderer/Renderer";
 import { applyGraphEdit } from "../../pipeline/applyGraphEdit";
+import { layoutEngineFor } from "../../domain/layout";
+import { subgraphChanges } from "../../editing/rules/nodeMoves";
 import { layoutNewSteps, layoutNodeMoves } from "../../pipeline/nodeMove";
 import {
   diagramEditing,
@@ -9,6 +11,7 @@ import {
 import { C4BoundaryInspector } from "./C4BoundaryInspector";
 import { C4Inspector } from "./C4Inspector";
 import { C4RelationInspector } from "./C4RelationInspector";
+import { useConfigStore } from "../../stores/configStore";
 import { ClassInspector } from "./ClassInspector";
 import { ClassRelationInspector } from "./ClassRelationInspector";
 import { EdgeInspector } from "./EdgeInspector";
@@ -58,6 +61,9 @@ function NoInspector() {
  * @returns {JSX.Element}
  */
 export function GraphStrategy({ diagram, tabName }) {
+  const layoutEngine = useConfigStore((state) => state.layoutEngine);
+  const previewsMoves =
+    layoutEngineFor(diagram.type, layoutEngine)?.previewsMoves ?? false;
   // Editor features for this diagram type, which apply edits and show the node and edge
   // inspectors. Diagram types without inspectors get no editor features and are shown read-only.
   const editing = useMemo(() => {
@@ -69,15 +75,24 @@ export function GraphStrategy({ diagram, tabName }) {
       apply: (command) =>
         applyGraphEdit(tabName, withDefaultRelation(rules, command)),
       rules,
-      // Lays out every place a dragged node can move to.
-      layoutMoves: (graph, positioned, nodeId) =>
-        layoutNodeMoves({ type: diagram.type, graph, positioned, nodeId }),
-      // Lays out every place a new node can go.
-      layoutNewSteps: (graph, step) =>
-        layoutNewSteps({ type: diagram.type, graph, step }),
+      ...(previewsMoves
+        ? {
+            // Lays out every place a dragged node can move to.
+            layoutMoves: (graph, positioned, nodeId) =>
+              layoutNodeMoves({
+                type: diagram.type,
+                graph,
+                positioned,
+                nodeId,
+              }),
+            // Lays out every place a new node can go.
+            layoutNewSteps: (graph, step) =>
+              layoutNewSteps({ type: diagram.type, graph, step }),
+          }
+        : { subgraphChanges }),
       ...inspectors,
     };
-  }, [diagram.type, tabName]);
+  }, [diagram.type, tabName, previewsMoves]);
 
   return (
     <Renderer

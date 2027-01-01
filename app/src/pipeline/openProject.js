@@ -1,5 +1,7 @@
 import { useDiagramStore } from "../stores/diagramStore";
+import { whenEdited } from "./applyGraphEdit";
 import { applySource } from "./applySource";
+import { whenWritten } from "./diskSync";
 import { projectFiles } from "./projectFiles";
 
 /**
@@ -27,8 +29,8 @@ export async function openProject({ files = projectFiles(), parse } = {}) {
 /**
  * Opens the diagrams of another folder, which becomes the working directory
  *
- * The diagrams of the current folder are closed, along with their tabs and reviews. Every change
- * was written to its file already. Rejects with the reason when the folder can't be opened, and
+ * The diagrams of the current folder are closed, along with their tabs and reviews, once every
+ * change is written to its file. Rejects with the reason when the folder can't be opened, and
  * then the current folder stays open.
  *
  * @param {string} path Path of the folder as typed, which may start with ~ or be relative to the working directory
@@ -41,6 +43,9 @@ export async function switchProject(
   path,
   { files = projectFiles(), parse } = {},
 ) {
+  await whenEdited();
+  const { diagrams } = useDiagramStore.getState();
+  await Promise.all(Object.keys(diagrams).map(whenWritten));
   await loadProject(await files.open(path), parse);
 }
 

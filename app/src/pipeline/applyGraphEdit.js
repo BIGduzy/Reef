@@ -1,29 +1,38 @@
 import { applyEditToGraph } from "../editing/applyEditToGraph";
 import { diagramEditing } from "../editing/diagramEditing";
 import { idChanges, withCurrentIds } from "../editing/idChanges";
-import { useConfigStore } from "../stores/configStore";
 import { useDiagramStore } from "../stores/diagramStore";
 import { commitOutcome } from "./commitOutcome";
-import { defaultParse } from "./editSource";
+import { defaultParse, layoutSteps } from "./editSource";
 import { graphEdit } from "./graphEdit";
-import { startRun } from "./latestRun";
+import { startRun, unfinishedEdit } from "./latestRun";
+import { preferredEngine } from "./preferredEngine";
 import { runPipeline } from "./runPipeline";
 
-// Edits being applied per tab, as { isLatest, changes, last, waiting }. The edits of a tab share one
-// run, so an edit doesn't make the one before it get dropped.
-const edits = new Map();
+// Edits that aren't in the store yet.
+const inProgress = new Set();
+
+/**
+ * Waits until every edit made so far is in the store
+ *
+ * @returns {Promise<void>}
+ */
+export async function whenEdited() {
+  await Promise.allSettled(inProgress);
+}
 
 /**
  * Applies an edit command to a tab's diagram
  *
  * The command changes the graph of the current matched set. The edited graph is turned back into
  * source text, which keeps the comments, front matter and header of the diagram's text, and is
- * parsed and laid out like any other text.
+ * parsed and laid out like any other text. The outcome is dropped when a newer run has started for
+ * the same tab.
  *
- * Edits of the same tab are applied one after the other, so an edit made while another is still
- * being applied changes the outcome of that one. When the edit before it gave something another id,
- * the command follows it. Edits that aren't applied yet are dropped when a newer run has started for
- * the same tab, such as for typed text.
+ * A layout can take long, so an edit can come while the one before it is still being laid out. It
+ * is then made on the edited diagram, and only the newest of the two is laid out. When the edit
+ * before it gave something another id, the command follows it. When the newer edit can't be made,
+ * the one before it is laid out after all.
  *
  * While text is pending or doesn't parse, the command edits the graph of the last text that
  * parsed. Pending text isn't seen by the command and replaces this edit once it's committed.
@@ -35,61 +44,87 @@ const edits = new Map();
  * @param {(source: string) => Promise<Object>} [options.parse] Parses source text, Mermaid's parser by default
  * @returns {Promise<void>}
  */
-export async function applyGraphEdit(
-  tab,
-  command,
-  { parse = defaultParse } = {},
-) {
-  let line = edits.get(tab);
-  if (!line?.isLatest()) {
-    line = { isLatest: startRun(tab), changes: [], waiting: 0 };
-    edits.set(tab, line);
-  }
-  const before = line.last;
-  const madeAfter = line.changes.length;
-  line.waiting += 1;
-  const applied = (async () => {
-    // An edit that went wrong doesn't stop the ones after it.
-    await before?.catch(() => {});
-    if (line.isLatest()) await applyNow(tab, command, madeAfter, line, parse);
-  })();
-  line.last = applied;
+export async function applyGraphEdit(tab, command, options) {
+  const applying = applyCommandToTab(tab, command, options);
+  inProgress.add(applying);
   try {
-    await applied;
+    await applying;
   } finally {
-    line.waiting -= 1;
-    if (line.waiting === 0 && edits.get(tab) === line) edits.delete(tab);
+    inProgress.delete(applying);
   }
 }
 
-/**
- * Applies an edit command to the current matched set of a tab and commits the outcome
- *
- * @param {string} tab Tab of the diagram to edit
- * @param {Object} command Edit command to apply
- * @param {number} madeAfter Number of id changes there were when the command was made
- * @param {Object} line Edits of the tab being applied
- * @param {(source: string) => Promise<Object>} parse Parses source text
- * @returns {Promise<void>}
- */
-async function applyNow(tab, command, madeAfter, line, parse) {
-  const diagram = useDiagramStore.getState().diagrams[tab];
-  // The tab can be closed or renamed while the edit waits.
-  if (!diagram) return;
-  const { type, graph, text } = diagram;
-  const current = withCurrentIds(command, graph, line.changes.slice(madeAfter));
-  const outcome = await runPipeline(graphEdit, {
-    type,
-    graph,
-    text,
-    command: current,
-    preferredEngine: useConfigStore.getState().layoutEngine,
-    parse,
-  });
-  if (!line.isLatest()) return;
-  commitOutcome(tab, outcome);
-  if (outcome.graph !== undefined)
-    line.changes.push(
-      idChanges(graph, applyEditToGraph(graph, current), diagramEditing(type)),
+async function applyCommandToTab(tab, command, { parse = defaultParse } = {}) {
+  const unfinished = unfinishedEdit(tab);
+  const run = startRun(tab);
+  const { promise: edit, resolve: settleEdit } = Promise.withResolvers();
+  run.edit = edit;
+  const earlier = unfinished && (await unfinished);
+
+  // Leaves the diagram as the edit before this one made it (if any), which gave way to this one.
+  const keepEarlier = async (error) => {
+    settleEdit(earlier);
+    if (!earlier || !run.isLatest()) return { error };
+    const { type, graph, text } = earlier;
+    const outcome = await runPipeline(layoutSteps, {
+      source: text,
+      type,
+      graph,
+      preferredEngine: preferredEngine(tab),
+      signal: run.signal,
+    });
+    return { ...outcome, error: error ?? outcome.error };
+  };
+  const commit = (outcome) => {
+    if (!run.isLatest()) return;
+    run.edit = null;
+    commitOutcome(tab, outcome);
+  };
+
+  try {
+    const before = earlier ?? useDiagramStore.getState().diagrams[tab];
+    // The tab can be closed while the edit waits.
+    if (!before) return;
+    const { type, graph, text } = before;
+    const changes = earlier?.changes ?? [];
+    const current = withCurrentIds(command, graph, changes);
+    const outcome = await runPipeline(graphEdit, {
+      type,
+      graph,
+      text,
+      command: current,
+      preferredEngine: preferredEngine(tab),
+      signal: run.signal,
+      parse: async (source) => {
+        const parsed = await parse(source);
+        if (!parsed.error)
+          settleEdit({
+            type: parsed.type,
+            graph: parsed.graphModel,
+            text: source,
+            changes: [
+              ...changes,
+              idChanges(
+                graph,
+                applyEditToGraph(graph, current),
+                diagramEditing(type),
+              ),
+            ],
+          });
+        return parsed;
+      },
+    });
+    commit(
+      outcome.error?.kind === "parse"
+        ? await keepEarlier(outcome.error)
+        : outcome,
     );
+  } catch (error) {
+    if (earlier) commit(await keepEarlier(null));
+    throw error;
+  } finally {
+    // An edit that failed leaves the diagram as it was for the next one.
+    settleEdit(earlier);
+    run.edit = null;
+  }
 }

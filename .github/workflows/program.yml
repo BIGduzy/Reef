@@ -1,5 +1,5 @@
-# Builds the reef program on each platform and checks that it starts, serves the app and watches
-# files. Used by the release check and the release.
+# Builds the reef program on each platform and checks that it starts, serves the app, watches
+# files and lays a graph out with TALA. Used by the release check and the release.
 name: Program
 
 on:
@@ -27,15 +27,23 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
+      # TALA, which lays diagrams out, is written in Go.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tala/go.mod
+          cache-dependency-path: tala/go.sum
       - run: npm ci
       - run: npm run build:program
         env:
           REEF_VERSION: ${{ inputs.version }}
+          REEF_REQUIRE_TALA: "1"
       - run: node program/checkProgram.js
       # Uploaded even when the check fails, so the program can be tried by hand.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: program-${{ matrix.runner }}
-          path: app/out/reef-*
+          path: |
+            app/out/reef-*
+            app/out/notices-*
           if-no-files-found: error
