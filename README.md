@@ -35,6 +35,7 @@ Reef also has a diff view (see below) for changes made to the files outside the 
 - Class diagram
 - State diagram
 - Mindmap
+- C4 diagram (context, container, component, dynamic and deployment), which also suits the diagrams of an [arc42](https://arc42.org) document
 
 Any other Mermaid diagram, such as a sequence diagram, opens read only, drawn by Mermaid itself.
 
@@ -109,7 +110,7 @@ reef export docs/architecture/overview.mmd --layout tala --fragment --lavish
 
 `reef export` reads the diagram on disk and writes a standalone HTML page that works offline. Diagrams you can edit in Reef keep the editor's shapes and colors. Read-only diagram types use Mermaid, as in the editor. Reef creates the output directory if needed. Leave out `-o` to print the HTML to standard output.
 
-Flowcharts, class diagrams and state diagrams use Dagre by default. Choose `--layout dagre` or `--layout tala` to set the engine for one export. TALA requires a build that includes it. If the requested layout is unavailable, the export fails and preserves the previous file. Omit `--layout` for mindmaps and read-only diagrams.
+Flowcharts, class diagrams and state diagrams use Dagre by default. Choose `--layout dagre` or `--layout tala` to set the engine for one export. C4 diagrams only use Dagre. TALA requires a build that includes it. If the requested layout is unavailable, the export fails and preserves the previous file. Omit `--layout` for mindmaps and read-only diagrams.
 
 Use `--fragment` to include a diagram in a larger HTML artifact. Insert the entire fragment into the body of the page. The default export includes its own styles and needs no scripts or running Reef server.
 

@@ -228,3 +228,169 @@ export function EndIcon() {
     </svg>
   );
 }
+
+/**
+ * Icon of a cylinder, for a database
+ *
+ * @returns {JSX.Element}
+ */
+export function DatabaseIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0z" />
+      <path d="M4 6c0 4 16 4 16 0" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of a cylinder on its side, for a queue
+ *
+ * @returns {JSX.Element}
+ */
+export function QueueIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 5h12c4 0 4 14 0 14H6C2 19 2 5 6 5z" />
+      <path d="M18 5c-4 0-4 14 0 14" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of a globe, for an element that is external
+ *
+ * @returns {JSX.Element}
+ */
+export function ExternalIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of a drop, for colors
+ *
+ * @returns {JSX.Element}
+ */
+export function ColorIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" />
+      <path d="M12 17a3 3 0 0 0 3-3" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of an arrow up to a line, for moving a step earlier
+ *
+ * @returns {JSX.Element}
+ */
+export function EarlierIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 20V8M7 13l5-5 5 5M5 4h14" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of a box with a plus, for adding an element
+ *
+ * @returns {JSX.Element}
+ */
+export function AddElementIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M12 9v6M9 12h6" />
+    </svg>
+  );
+}
+
+/**
+ * Icon of an arrow down to a line, for moving a step later
+ *
+ * @returns {JSX.Element}
+ */
+export function LaterIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 4v12M7 11l5 5 5-5M5 20h14" />
+    </svg>
+  );
+}

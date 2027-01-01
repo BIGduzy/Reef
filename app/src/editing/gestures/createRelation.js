@@ -13,7 +13,7 @@ export const idle = { state: "idle" };
 /**
  * State machine for dragging a new relation out of a node
  *
- * The states are idle and dragging. A drag that makes a change returns to idle with the edit
+ * The states are idle, dragging and cancelled. A drag that makes a change returns to idle with the edit
  * command to apply. The events are these.
  * - `start` begins a drag from the node `nodeId`, once the pointer has moved DRAG_THRESHOLD pixels.
  * - `leaveOrigin` records that the pointer left the node the drag started from.
@@ -21,6 +21,7 @@ export const idle = { state: "idle" };
  * - `release` always comes last. Over empty canvas (`overNode` is false) it adds a new step after
  *   `source`, unless an end of an existing relation was moved (`reconnecting`) or the source has
  *   no room for another outgoing relation.
+ * - `cancel` gives up the drag. What comes after it, until the release, changes nothing.
  *
  * @param {Object} current Current state
  * @param {Object} event Event to handle
@@ -28,6 +29,8 @@ export const idle = { state: "idle" };
  * @returns {Object} Next state, with the edit command to apply (if any)
  */
 export function createRelation(current, event, graph) {
+  if (current.state === "cancelled" && event.type !== "start")
+    return event.type === "release" ? idle : current;
   switch (event.type) {
     case "start":
       return { state: "dragging", source: event.nodeId, hasLeftOrigin: false };
@@ -63,6 +66,9 @@ export function createRelation(current, event, graph) {
         ...idle,
         command: { kind: "addNodeFrom", source: event.source },
       };
+
+    case "cancel":
+      return current.state === "dragging" ? { state: "cancelled" } : current;
 
     default:
       return current;

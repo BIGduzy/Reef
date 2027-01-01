@@ -3,10 +3,13 @@ import {
   useDiagramStore,
   stripExt,
 } from "../../stores/diagramStore";
+import { applyGraphEdit } from "../../pipeline/applyGraphEdit";
 import { changeDiagramType } from "../../pipeline/changeDiagramType";
+import { C4_KINDS } from "../../domain/c4";
 import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
 import { REEF_VERSION } from "../../domain/reefVersion";
 import { layoutEngineFor, layoutEnginesFor } from "../../domain/layout";
+import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
 import { SyncStatus } from "./SyncStatus";
@@ -17,6 +20,18 @@ const DIAGRAM_TYPE_OPTIONS = DIAGRAM_TYPES.map(({ type, starter }) => ({
   label: type,
   disabled: !starter,
 })).toSorted((a, b) => a.label.localeCompare(b.label));
+
+// Kinds of C4 diagram a user can switch to.
+const C4_KIND_OPTIONS = C4_KINDS.map(({ kind, name }) => ({
+  value: kind,
+  label: name,
+}));
+
+// Directions a C4 diagram can flow in. A diagram without one flows from top to bottom.
+const C4_DIRECTION_OPTIONS = SUBGRAPH_DIRECTIONS.map(({ direction, name }) => ({
+  value: direction,
+  label: direction ? name : "Default direction",
+}));
 
 // Tells why a layout engine that runs outside the browser can't be picked.
 const NO_PROGRAM = "This Reef was built without TALA";
@@ -43,8 +58,8 @@ function layoutOptions(programs) {
 /**
  * Bar at the bottom of the app with details of the active diagram
  *
- * Shows whether the diagram is synced with disk, the layout engine, the diagram type (if it has one) and the
- * diagram name, and the version of Reef at the end. A note shows while a layout is being made outside
+ * Shows whether the diagram is synced with disk, the layout engine, the diagram type (if it has one), the kind of a
+ * C4 diagram, the diagram name, and the version of Reef at the end. A note shows while a layout is being made outside
  * the browser.
  *
  * @returns {JSX.Element}
@@ -101,6 +116,26 @@ export function StatusBar() {
             value={diagram.type}
             options={DIAGRAM_TYPE_OPTIONS}
             onChange={(type) => changeDiagramType(activeTab, type)}
+          />
+        </>
+      )}
+      {diagram.type === "C4" && diagram.graph?.c4Kind && (
+        <>
+          <span className="statusbar-sep">·</span>
+          <Dropdown
+            value={diagram.graph.c4Kind}
+            options={C4_KIND_OPTIONS}
+            onChange={(c4Kind) =>
+              applyGraphEdit(activeTab, { kind: "setC4Kind", c4Kind })
+            }
+          />
+          <span className="statusbar-sep">·</span>
+          <Dropdown
+            value={diagram.graph.direction ?? null}
+            options={C4_DIRECTION_OPTIONS}
+            onChange={(direction) =>
+              applyGraphEdit(activeTab, { kind: "setC4Direction", direction })
+            }
           />
         </>
       )}

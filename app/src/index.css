@@ -474,6 +474,15 @@ body,
   gap: 8px;
 }
 
+.canvas-notice {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+}
+
 /* Legend (Legend.jsx): one swatch + name per mermaid class used in the diagram */
 
 .legend-panel {
@@ -605,11 +614,6 @@ body,
 @keyframes inspector-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -1078,9 +1082,10 @@ body,
   z-index: 11;
 }
 
+/* Mixed with the page instead of see-through, so the line doesn't show
+   through the text. */
 .relation-edge-label-empty {
-  color: var(--ink-soft);
-  opacity: 0.6;
+  color: color-mix(in srgb, var(--ink-soft) 60%, var(--page));
   font-style: italic;
 }
 
@@ -1631,6 +1636,12 @@ body,
 }
 
 /* Review controls stay together on the canvas and in the legend. */
+/* A relation can't be clicked in a read-only diagram, so its line doesn't get
+   in the way of the buttons on a subgraph it runs over. */
+.is-read-only .react-flow__edge {
+  pointer-events: none;
+}
+
 .diff-actions {
   display: inline-flex;
   gap: 4px;
@@ -1874,6 +1885,13 @@ body,
   background: var(--surface-raised);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   font-size: 12px;
+  overflow-y: auto;
+}
+
+/* As tall as the view at most, less the margin of its panel. */
+.react-flow__panel:has(> .keyboard-shortcuts) {
+  display: flex;
+  max-height: calc(100% - 30px);
 }
 
 .keyboard-shortcuts-header {
@@ -2130,6 +2148,37 @@ body,
   color: var(--page);
 }
 
+.diagram-title-editable {
+  padding: 0 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.diagram-title-editable:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.diagram-title-empty {
+  color: color-mix(in srgb, var(--ink-soft) 60%, var(--page));
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.diagram-title-field {
+  width: 320px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  outline: 1.5px solid var(--accent);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  pointer-events: all;
+}
+
 /* Choice of diagram type for a diagram that has nothing parsed yet
    (DiagramSelector): a large picture of each diagram type Reef can edit. */
 .diagram-selector {
@@ -2138,6 +2187,7 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   justify-content: center;
   gap: 32px;
   padding: 24px;
@@ -2229,4 +2279,76 @@ body,
 .inspector-delete:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* Text fields of an inspector (InspectorTextField.jsx). */
+.inspector-text-fields {
+  align-items: flex-start;
+}
+
+.inspector-text-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.inspector-text-field input,
+.inspector-text-field textarea {
+  width: 100%;
+  min-width: 120px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  resize: none;
+}
+
+.inspector-action:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* Long text wraps instead of making the inspector wider, so the width doesn't come from the text. */
+.inspector-text-field textarea {
+  width: 0;
+  min-width: max(100%, 120px);
+  max-height: 120px;
+  field-sizing: content;
+}
+
+.inspector-hint {
+  max-width: 260px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.c4-color-picker {
+  position: relative;
+}
+
+/* Below the button, since an inspector is often at the top of the view. */
+.c4-color-picker .class-style-menu {
+  top: 100%;
+  right: 0;
+  bottom: auto;
+  left: auto;
+  z-index: 1;
+  margin: 8px 0 0;
+}
+
+.c4-color-reset {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
 }

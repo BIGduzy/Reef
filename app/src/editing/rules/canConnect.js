@@ -57,7 +57,8 @@ export function withoutEdge(graph, edgeId) {
  * Whether a relation from a source node to a target node is allowed
  *
  * Covers a new relation and moving an end of an existing one. A second relation in the same
- * direction between the same two nodes is refused, and both nodes need room for one more relation.
+ * direction between the same two nodes is refused, except in a dynamic C4 diagram, where each is a
+ * step of its own. Both nodes need room for one more relation.
  * The whole node is a drop target, so a relation from a node to itself is only allowed once the
  * pointer has left the node and come back, or when an end is moved.
  *
@@ -78,7 +79,8 @@ export function canConnect(
   const model = withoutEdge(graph, movingEdgeId);
   return (
     (source !== target || !!movingEdgeId || hasLeftOrigin) &&
-    !model.edges.some((e) => e.source === source && e.target === target) &&
+    (graph.c4Kind === "C4Dynamic" ||
+      !model.edges.some((e) => e.source === source && e.target === target)) &&
     canTakeEdge(model, source, "outgoing") &&
     canTakeEdge(model, target, "incoming")
   );

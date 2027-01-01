@@ -29,6 +29,7 @@ export function nearestEnd(points, point) {
  * - `start` goes from pressed to moving once the drag begins.
  * - `drop` over a node while moving sets the relation's new `source` and `target` when that is
  *   allowed, and keeps moving with the edit command. A refused drop changes nothing.
+ * - `cancel` gives up the drag, so a drop after it changes nothing.
  * - `end` always comes last and returns to idle.
  *
  * @param {Object} current Current state
@@ -69,7 +70,7 @@ export function reconnectRelation(current, event, graph) {
           },
         };
       }
-      if (event.type === "end") return idle;
+      if (event.type === "end" || event.type === "cancel") return idle;
       return current;
 
     default:

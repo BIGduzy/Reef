@@ -10,6 +10,8 @@
   --mindmap-root: #d5dbe0;
   --mindmap-line: #b4bec5;
   --note-stroke: #e3d08f;
+  /* Border of a C4 boundary, stronger than other lines. */
+  --boundary-line: #7d8b93;
   --line: #d8dee1;
   --accent: #2f6fed;
   --accent-soft: #e8f0fe;
@@ -36,6 +38,7 @@
     --mindmap-root: #4a555c;
     --mindmap-line: #4f5a61;
     --note-stroke: #3c474e;
+    --boundary-line: #74838c;
     --line: #2d363c;
     --accent: #6d9bff;
     --accent-soft: #1d2b44;

@@ -54,18 +54,61 @@ function ownStyle(node, classDefs) {
   return Object.keys(own).length > 0 ? own : null;
 }
 
+// Fields of an element, a relation and a boundary of a C4 diagram that are compared as they are.
+const NODE_DETAILS = [
+  "technology",
+  "description",
+  "store",
+  "external",
+  "named",
+  "namedStyle",
+];
+const EDGE_DETAILS = [
+  "technology",
+  "description",
+  "macro",
+  "named",
+  "relationStyle",
+];
+const SUBGRAPH_DETAILS = [
+  "boundary",
+  "technology",
+  "description",
+  "named",
+  "ownStyle",
+  "namedStyle",
+];
+
+/**
+ * Whether any of the fields differs between two versions of an item
+ *
+ * A field without a value is the same as one that isn't there.
+ *
+ * @param {Object} a Item before the change
+ * @param {Object} b Item after the change
+ * @param {string[]} fields Names of the fields
+ * @returns {boolean}
+ */
+function differsIn(a, b, fields) {
+  return fields.some(
+    (field) =>
+      JSON.stringify(a[field] ?? null) !== JSON.stringify(b[field] ?? null),
+  );
+}
+
 /**
  * What differs between two versions of a node, leaving out what their classes give them
  *
  * A node's color differs when its class or its own style does. A class's label differs when its
- * name or generic type does, and its members when its stereotypes, attributes or methods do.
+ * name or generic type does, and its members when its stereotypes, attributes or methods do. The
+ * details of an element of a C4 diagram differ when what it shows besides its label does.
  *
  * @param {Object} a Node before the change
  * @param {Object} b Node after the change
  * @param {Map<string, Object>} baseClasses Classes before the change by name
  * @param {Map<string, Object>} incomingClasses Classes after the change by name
  * @returns {{label: boolean, type: boolean, style: boolean, parent: boolean, members: boolean,
- * attachedTo: boolean, icon: boolean}}
+ * attachedTo: boolean, icon: boolean, details: boolean}}
  */
 function nodeParts(a, b, baseClasses, incomingClasses) {
   const members = (n) =>
@@ -81,6 +124,7 @@ function nodeParts(a, b, baseClasses, incomingClasses) {
     members: members(a) !== members(b),
     attachedTo: (a.attachedTo ?? null) !== (b.attachedTo ?? null),
     icon: (a.icon ?? null) !== (b.icon ?? null),
+    details: differsIn(a, b, NODE_DETAILS),
   };
 }
 
@@ -126,7 +170,8 @@ function edgeChanged(a, b) {
     (a.label ?? null) !== (b.label ?? null) ||
     (a.sourceRelation ?? null) !== (b.sourceRelation ?? null) ||
     (a.sourceMultiplicity ?? null) !== (b.sourceMultiplicity ?? null) ||
-    (a.targetMultiplicity ?? null) !== (b.targetMultiplicity ?? null)
+    (a.targetMultiplicity ?? null) !== (b.targetMultiplicity ?? null) ||
+    differsIn(a, b, EDGE_DETAILS)
   );
 }
 
@@ -138,7 +183,11 @@ function edgeChanged(a, b) {
  * @returns {boolean}
  */
 function subgraphChanged(a, b) {
-  return a.label !== b.label || (a.parent ?? null) !== (b.parent ?? null);
+  return (
+    a.label !== b.label ||
+    (a.parent ?? null) !== (b.parent ?? null) ||
+    differsIn(a, b, SUBGRAPH_DETAILS)
+  );
 }
 
 /**
@@ -252,6 +301,7 @@ export function diffGraphs(base, incoming) {
     graph: {
       ...(incoming.direction && { direction: incoming.direction }),
       ...(incoming.title && { title: incoming.title }),
+      ...(incoming.c4Kind && { c4Kind: incoming.c4Kind }),
       ...(incoming.layoutStyle && { layoutStyle: incoming.layoutStyle }),
       nodes: nodes.items.map((node) =>
         partsById.get(node.id)?.members

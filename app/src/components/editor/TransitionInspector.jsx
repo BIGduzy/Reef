@@ -1,11 +1,6 @@
-import { EdgeToolbar } from "@xyflow/react";
 import { TrashIcon } from "../ui/icons";
 import { NOTE_LINK } from "../../domain/classDiagram";
-
-const INSPECTOR_STYLE = {
-  // Keeps the inspector above the edge label it can overlap.
-  zIndex: 20,
-};
+import { EdgeInspectorToolbar } from "./InspectorToolbar";
 
 /**
  * Inspector for a transition of a state diagram, with a button to delete it
@@ -14,8 +9,9 @@ const INSPECTOR_STYLE = {
  *
  * @param {Object} props
  * @param {string} props.edgeId Transition to inspect
- * @param {number} props.x Horizontal position to show the inspector at, in diagram coordinates
- * @param {number} props.y Vertical position to show the inspector at, in diagram coordinates
+ * @param {number} props.x Horizontal middle of the relation's label, in diagram coordinates
+ * @param {number} props.y Vertical middle of the relation's label, in diagram coordinates
+ * @param {number} props.labelHeight Height of the relation's label
  * @param {Object} [props.edge] Transition to inspect (if any)
  * @param {boolean} props.isVisible Whether the inspector is shown
  * @param {() => void} props.onDelete Called when the user deletes the transition
@@ -25,19 +21,18 @@ export function TransitionInspector({
   edgeId,
   x,
   y,
+  labelHeight,
   edge,
   isVisible,
   onDelete,
 }) {
   return (
-    <EdgeToolbar
+    <EdgeInspectorToolbar
       edgeId={edgeId}
       x={x}
       y={y}
-      alignY="bottom"
+      labelHeight={labelHeight}
       isVisible={isVisible && edge?.relation !== NOTE_LINK}
-      style={INSPECTOR_STYLE}
-      className="edge-inspector nodrag nopan"
     >
       <button
         type="button"
@@ -48,6 +43,6 @@ export function TransitionInspector({
       >
         <TrashIcon />
       </button>
-    </EdgeToolbar>
+    </EdgeInspectorToolbar>
   );
 }

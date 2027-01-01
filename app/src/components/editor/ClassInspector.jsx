@@ -1,4 +1,3 @@
-import { NodeToolbar, Position } from "@xyflow/react";
 import { NoteIcon, TrashIcon } from "../ui/icons";
 import {
   CLASS_NODE_TYPE,
@@ -8,10 +7,7 @@ import {
   nextNoteId,
 } from "../../domain/classDiagram";
 import { StyleClassSwatches } from "./StyleClassSwatches";
-
-// Keeps the inspector above the edge label it can overlap. It has to be an inline style to
-// override the z-index NodeToolbar sets inline.
-const INSPECTOR_STYLE = { zIndex: 20 };
+import { NodeInspectorToolbar } from "./InspectorToolbar";
 
 // Label of the delete button for each node type of a class diagram.
 const DELETE_LABELS = {
@@ -81,13 +77,7 @@ export function ClassInspector({
     onEditNode(id);
   };
   return (
-    <NodeToolbar
-      nodeId={nodeId}
-      isVisible={isVisible}
-      position={Position.Top}
-      style={INSPECTOR_STYLE}
-      className="node-inspector nodrag nopan"
-    >
+    <NodeInspectorToolbar nodeId={nodeId} isVisible={isVisible}>
       <div className="node-inspector-row">
         {isClass && (
           <div className="class-inspector-stereotypes">
@@ -147,6 +137,6 @@ export function ClassInspector({
           onSetClass={onSetClass}
         />
       )}
-    </NodeToolbar>
+    </NodeInspectorToolbar>
   );
 }

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscape } from "./useEscape";
 
 /**
  * Dropdown that opens a list of options above it
  *
- * Clicking outside the dropdown closes it.
+ * Clicking outside the dropdown or pressing Escape closes it.
  *
  * @param {Object} props
  * @param {string} props.value Value of the selected option
@@ -29,6 +30,8 @@ export function Dropdown({ value, options, onChange }) {
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open]);
+
+  useEscape(() => setOpen(false), open);
 
   return (
     <div className="dropdown" ref={rootRef}>

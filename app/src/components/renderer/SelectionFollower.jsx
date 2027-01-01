@@ -1,8 +1,10 @@
 import { useReactFlow, useViewportStore } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 
-// Room kept between the selection and the edge of the view, in screen pixels.
-const MARGIN = 48;
+// Room kept between the selection and the edge of the view, in screen pixels. It is less than a fit
+// leaves, so selecting something near the edge of a fitted diagram doesn't move it from under the
+// pointer.
+const MARGIN = 16;
 
 /**
  * Pans the view to a newly selected node or relation when it isn't fully in view

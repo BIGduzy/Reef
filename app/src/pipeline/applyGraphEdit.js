@@ -1,6 +1,9 @@
+import { applyEditToGraph } from "../editing/applyEditToGraph";
+import { diagramEditing } from "../editing/diagramEditing";
+import { idChanges, withCurrentIds } from "../editing/idChanges";
 import { useDiagramStore } from "../stores/diagramStore";
 import { commitOutcome } from "./commitOutcome";
-import { defaultParse } from "./editSource";
+import { defaultParse, layoutSteps } from "./editSource";
 import { graphEdit } from "./graphEdit";
 import { startRun, unfinishedEdit } from "./latestRun";
 import { preferredEngine } from "./preferredEngine";
@@ -27,7 +30,9 @@ export async function whenEdited() {
  * the same tab.
  *
  * A layout can take long, so an edit can come while the one before it is still being laid out. It
- * is then made on the edited diagram, and only the newest of the two is laid out.
+ * is then made on the edited diagram, and only the newest of the two is laid out. When the edit
+ * before it gave something another id, the command follows it. When the newer edit can't be made,
+ * the one before it is laid out after all.
  *
  * While text is pending or doesn't parse, the command edits the graph of the last text that
  * parsed. Pending text isn't seen by the command and replaces this edit once it's committed.
@@ -50,36 +55,76 @@ export async function applyGraphEdit(tab, command, options) {
 }
 
 async function applyCommandToTab(tab, command, { parse = defaultParse } = {}) {
-  const earlier = unfinishedEdit(tab);
+  const unfinished = unfinishedEdit(tab);
   const run = startRun(tab);
   const { promise: edit, resolve: settleEdit } = Promise.withResolvers();
   run.edit = edit;
+  const earlier = unfinished && (await unfinished);
+
+  // Leaves the diagram as the edit before this one made it (if any), which gave way to this one.
+  const keepEarlier = async (error) => {
+    settleEdit(earlier);
+    if (!earlier || !run.isLatest()) return { error };
+    const { type, graph, text } = earlier;
+    const outcome = await runPipeline(layoutSteps, {
+      source: text,
+      type,
+      graph,
+      preferredEngine: preferredEngine(tab),
+      signal: run.signal,
+    });
+    return { ...outcome, error: error ?? outcome.error };
+  };
+  const commit = (outcome) => {
+    if (!run.isLatest()) return;
+    run.edit = null;
+    commitOutcome(tab, outcome);
+  };
+
   try {
-    const before =
-      (earlier && (await earlier)) ?? useDiagramStore.getState().diagrams[tab];
+    const before = earlier ?? useDiagramStore.getState().diagrams[tab];
+    // The tab can be closed while the edit waits.
+    if (!before) return;
+    const { type, graph, text } = before;
+    const changes = earlier?.changes ?? [];
+    const current = withCurrentIds(command, graph, changes);
     const outcome = await runPipeline(graphEdit, {
-      type: before.type,
-      graph: before.graph,
-      text: before.text,
-      command,
+      type,
+      graph,
+      text,
+      command: current,
       preferredEngine: preferredEngine(tab),
       signal: run.signal,
       parse: async (source) => {
         const parsed = await parse(source);
-        settleEdit(
-          parsed.error
-            ? null
-            : { type: parsed.type, graph: parsed.graphModel, text: source },
-        );
+        if (!parsed.error)
+          settleEdit({
+            type: parsed.type,
+            graph: parsed.graphModel,
+            text: source,
+            changes: [
+              ...changes,
+              idChanges(
+                graph,
+                applyEditToGraph(graph, current),
+                diagramEditing(type),
+              ),
+            ],
+          });
         return parsed;
       },
     });
-    if (!run.isLatest()) return;
-    run.edit = null;
-    commitOutcome(tab, outcome);
+    commit(
+      outcome.error?.kind === "parse"
+        ? await keepEarlier(outcome.error)
+        : outcome,
+    );
+  } catch (error) {
+    if (earlier) commit(await keepEarlier(null));
+    throw error;
   } finally {
     // An edit that failed leaves the diagram as it was for the next one.
-    settleEdit(null);
+    settleEdit(earlier);
     run.edit = null;
   }
 }

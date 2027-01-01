@@ -24,6 +24,8 @@ const DIRECTION_ARROWS = { TB: "↓", TD: "↓", BT: "↑", LR: "→", RL: "←"
  * @param {Object} props.data
  * @param {string} props.data.label Title of the subgraph
  * @param {string} [props.data.labelBefore] Title before a change (if any)
+ * @param {string[]} [props.data.lines] Lines below the title, such as a boundary's type (if any)
+ * @param {boolean} [props.data.isBoundary] Whether it is a boundary of a C4 diagram
  * @param {Object} [props.data.reviewActions] Actions to accept or reject the subgraph change (if any)
  * @param {Object} [props.data.style] Fill and stroke of the subgraph (if any)
  * @param {string|null} [props.data.direction] Direction the subgraph's content flows in (if any)
@@ -61,11 +63,16 @@ export function SubgraphBox({ id, data }) {
     "--subgraph-fill": data.style.fill,
     "--subgraph-stroke": data.style.stroke,
     color: data.style.color,
+    "--boundary-color": data.isBoundary ? data.style.color : undefined,
   };
   const arrow = DIRECTION_ARROWS[data.direction];
   return (
     <div
-      className={["subgraph-box", data.editable && "subgraph-box-editable"]
+      className={[
+        "subgraph-box",
+        data.isBoundary && "subgraph-box-boundary",
+        data.editable && "subgraph-box-editable",
+      ]
         .filter(Boolean)
         .join(" ")}
       style={style}
@@ -141,6 +148,15 @@ export function SubgraphBox({ id, data }) {
           />
         )}
       </span>
+      {data.lines?.length > 0 && (
+        <div className="subgraph-lines">
+          {data.lines.map((line, i) => (
+            <div key={i} title={line}>
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

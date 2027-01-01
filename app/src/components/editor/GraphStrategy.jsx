@@ -8,6 +8,9 @@ import {
   diagramEditing,
   withDefaultRelation,
 } from "../../editing/diagramEditing";
+import { C4BoundaryInspector } from "./C4BoundaryInspector";
+import { C4Inspector } from "./C4Inspector";
+import { C4RelationInspector } from "./C4RelationInspector";
 import { useConfigStore } from "../../stores/configStore";
 import { ClassInspector } from "./ClassInspector";
 import { ClassRelationInspector } from "./ClassRelationInspector";
@@ -30,6 +33,11 @@ const inspectorsByType = {
     EdgeInspector: TransitionInspector,
     SubgraphInspector,
   },
+  C4: {
+    NodeInspector: C4Inspector,
+    EdgeInspector: C4RelationInspector,
+    SubgraphInspector: C4BoundaryInspector,
+  },
 };
 
 /**
@@ -43,7 +51,7 @@ function NoInspector() {
 
 /**
  * Render strategy for the diagram types drawn as a graph, which are flowcharts, class diagrams,
- * mindmaps and state diagrams
+ * mindmaps, state diagrams and C4 diagrams
  *
  * Renders a diagram's positional model and the editor features
  *

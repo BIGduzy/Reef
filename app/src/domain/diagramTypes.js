@@ -27,6 +27,12 @@ export const DIAGRAM_TYPES = [
     isEditable: true,
   },
   {
+    type: "C4",
+    starter:
+      'C4Context\n    Person(user, "User")\n    System(system, "System")\n    Rel(user, system, "Uses")\n',
+    isEditable: true,
+  },
+  {
     type: "Swimlane",
     starter: null,
     isEditable: false,

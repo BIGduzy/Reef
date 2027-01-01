@@ -1,12 +1,8 @@
-import { NodeToolbar, Position } from "@xyflow/react";
 import { TrashIcon } from "../ui/icons";
 import { PICKABLE_MINDMAP_TYPES } from "../../domain/mindmap";
 import { StyleClassSwatches } from "./StyleClassSwatches";
 import { MindmapShapeOutline } from "../renderer/MindmapShape";
-
-// Keeps the inspector above the edge label it can overlap. It has to be an inline style to
-// override the z-index NodeToolbar sets inline.
-const INSPECTOR_STYLE = { zIndex: 20 };
+import { NodeInspectorToolbar } from "./InspectorToolbar";
 
 /**
  * Field for a node's icon, such as fa fa-book
@@ -30,7 +26,7 @@ function IconField({ icon, onSet }) {
         size={12}
         onKeyDown={(event) => {
           event.stopPropagation();
-          if (event.key === "Enter") event.target.blur();
+          if (event.key === "Enter" && !event.shiftKey) event.target.blur();
           if (event.key === "Escape") {
             event.target.value = icon ?? "";
             event.target.blur();
@@ -78,13 +74,7 @@ export function MindmapInspector({
 }) {
   const isRoot = node?.role === "Root";
   return (
-    <NodeToolbar
-      nodeId={nodeId}
-      isVisible={isVisible}
-      position={Position.Top}
-      style={INSPECTOR_STYLE}
-      className="node-inspector nodrag nopan"
-    >
+    <NodeInspectorToolbar nodeId={nodeId} isVisible={isVisible}>
       <div className="node-inspector-row">
         <div className="mindmap-inspector-shapes">
           {PICKABLE_MINDMAP_TYPES.map((type, index) => (
@@ -131,6 +121,6 @@ export function MindmapInspector({
         currentClassName={currentClassName}
         onSetClass={onSetClass}
       />
-    </NodeToolbar>
+    </NodeInspectorToolbar>
   );
 }

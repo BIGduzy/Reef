@@ -10,7 +10,9 @@ import { runPipeline } from "../../pipeline/runPipeline";
 import {
   DiagramTitle,
   drawnStyle,
+  relationParts,
   subgraphDepth,
+  subgraphParts,
   titleNodes,
 } from "./diagramParts";
 import { exportIcon } from "./exportIcon";
@@ -32,13 +34,32 @@ const styles = `${theme.replaceAll(":root", ".reef-diagram")}
   ${page}
 }`;
 
+// Rough width of one character of the title above a diagram.
+const TITLE_CHAR_WIDTH = 10.5;
+
+/**
+ * Box of the title above a diagram, which can be wider than the diagram it is centered on
+ *
+ * @param {Object} title Title as titleNodes gives it
+ * @returns {{x: number, y: number, width: number, height: number}}
+ */
+function titleBox({ position, measured, data }) {
+  const width = Math.max(measured.width, data.title.length * TITLE_CHAR_WIDTH);
+  return {
+    x: position.x + (measured.width - width) / 2,
+    y: position.y,
+    width,
+    height: measured.height,
+  };
+}
+
 // A route can extend beyond its nodes, for example when it loops back to the same node.
 function drawingBounds(graph, drawn, titles) {
   const { labels } = drawnSizes(graph);
   const area = unionOf([
     ...drawn.nodes,
     ...(drawn.subgraphs ?? []),
-    ...titles.map(({ position, measured }) => ({ ...position, ...measured })),
+    ...titles.map(titleBox),
     ...drawn.edges.flatMap(({ points }) =>
       points.map((point) => ({ ...point, width: 1, height: 1 })),
     ),
@@ -168,7 +189,7 @@ function Drawing({ id, graph, drawn, feedbackSource }) {
                 id={elementId("title", title.id)}
                 data-reef-kind="title"
                 data-label={title.data.title}
-                style={boxStyle({ ...title.position, ...title.measured })}
+                style={boxStyle(titleBox(title))}
               >
                 <DiagramTitle data={title.data} />
               </div>
@@ -182,7 +203,10 @@ function Drawing({ id, graph, drawn, feedbackSource }) {
                 data-label={group.label}
                 style={boxStyle(box)}
               >
-                <SubgraphBox id={group.id} data={dataFor(group)} />
+                <SubgraphBox
+                  id={group.id}
+                  data={subgraphParts(group, graph.classDefs)}
+                />
               </div>
             ))}
             <RelationMarkers prefix={prefix} />
@@ -202,7 +226,7 @@ function Drawing({ id, graph, drawn, feedbackSource }) {
                       )}
                       <RelationLine
                         id={elementId("edge", id)}
-                        data={edge}
+                        data={relationParts(edge)}
                         style={RELATIONS[edge.relation]}
                         prefix={prefix}
                         path={path}
@@ -232,8 +256,10 @@ function Drawing({ id, graph, drawn, feedbackSource }) {
             ))}
             {drawn.edges.map(({ id, points, labelPos }) => {
               const edge = edges.get(id);
+              const { text, description, textColor } = relationParts(edge);
+              const hasLabel = text.label || text.technology;
               if (
-                !edge.label &&
+                !hasLabel &&
                 !edge.sourceMultiplicity &&
                 !edge.targetMultiplicity
               )
@@ -245,16 +271,23 @@ function Drawing({ id, graph, drawn, feedbackSource }) {
                   {...edgeAttributes(edge)}
                 >
                   <Multiplicities data={{ ...edge, points }} />
-                  {edge.label && (
+                  {hasLabel && (
                     <div
                       className="relation-edge-label"
+                      title={description ?? undefined}
                       style={{
                         left: labelPos.x,
                         top: labelPos.y,
                         transform: "translate(-50%, -50%)",
+                        ...(textColor && { color: textColor }),
                       }}
                     >
-                      {edge.label}
+                      {text.label}
+                      {text.technology && (
+                        <span className="relation-edge-technology">
+                          {text.technology}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

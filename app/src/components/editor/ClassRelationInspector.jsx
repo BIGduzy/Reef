@@ -1,4 +1,3 @@
-import { EdgeToolbar } from "@xyflow/react";
 import { BothEndsIcon, FlipIcon, TrashIcon } from "../ui/icons";
 import { CLASS_RELATIONS, NOTE_LINK } from "../../domain/classDiagram";
 
@@ -6,11 +5,7 @@ import { CLASS_RELATIONS, NOTE_LINK } from "../../domain/classDiagram";
 // pick but delete.
 const TIES = new Set([NOTE_LINK, "lollipop"]);
 import { RelationPreview } from "./RelationPreview";
-
-const INSPECTOR_STYLE = {
-  // Keeps the inspector above the edge label it can overlap.
-  zIndex: 20,
-};
+import { EdgeInspectorToolbar } from "./InspectorToolbar";
 
 /**
  * Field for the multiplicity at one end of a relation, such as 1 or 0..*
@@ -35,7 +30,7 @@ function MultiplicityField({ label, value, onSet }) {
         size={4}
         onKeyDown={(event) => {
           event.stopPropagation();
-          if (event.key === "Enter") event.target.blur();
+          if (event.key === "Enter" && !event.shiftKey) event.target.blur();
           if (event.key === "Escape") {
             event.target.value = value ?? "";
             event.target.blur();
@@ -60,8 +55,9 @@ function MultiplicityField({ label, value, onSet }) {
  *
  * @param {Object} props
  * @param {string} props.edgeId Edge to inspect
- * @param {number} props.x Horizontal position to show the inspector at, in diagram coordinates
- * @param {number} props.y Vertical position to show the inspector at, in diagram coordinates
+ * @param {number} props.x Horizontal middle of the relation's label, in diagram coordinates
+ * @param {number} props.y Vertical middle of the relation's label, in diagram coordinates
+ * @param {number} props.labelHeight Height of the relation's label
  * @param {Object|null} props.edge Edge to inspect (if any)
  * @param {Object} props.graph Graph the edge is in
  * @param {boolean} props.isVisible Whether the inspector is shown
@@ -74,6 +70,7 @@ export function ClassRelationInspector({
   edgeId,
   x,
   y,
+  labelHeight,
   edge,
   graph,
   isVisible,
@@ -87,14 +84,13 @@ export function ClassRelationInspector({
   const setMultiplicity = (end) => (value) =>
     apply({ kind: "setEdgeMultiplicity", edge: edgeId, end, value });
   return (
-    <EdgeToolbar
+    <EdgeInspectorToolbar
       edgeId={edgeId}
       x={x}
       y={y}
-      alignY="bottom"
+      labelHeight={labelHeight}
       isVisible={isVisible}
-      style={INSPECTOR_STYLE}
-      className="edge-inspector class-relation-inspector nodrag nopan"
+      className="class-relation-inspector"
     >
       {!isTie && (
         <div className="edge-inspector-relations class-relation-kinds">
@@ -164,6 +160,6 @@ export function ClassRelationInspector({
       >
         <TrashIcon />
       </button>
-    </EdgeToolbar>
+    </EdgeInspectorToolbar>
   );
 }

@@ -10,7 +10,10 @@ import { CloseIcon } from "./icons";
  */
 export function KeyboardShortcuts({ onClose }) {
   return (
-    <section className="keyboard-shortcuts" aria-label="Keyboard shortcuts">
+    <section
+      className="keyboard-shortcuts nowheel"
+      aria-label="Keyboard shortcuts"
+    >
       <header className="keyboard-shortcuts-header">
         <span>Keyboard shortcuts</span>
         <button

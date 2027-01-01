@@ -85,24 +85,6 @@ function cycledClass(classDefs, current, backwards) {
   return names[(at + step + names.length) % names.length];
 }
 
-/**
- * Whether something that is being renamed isn't in the diagram yet
- *
- * A new step is renamed right away, but its field only shows once the diagram is laid out. Until
- * then a key press is meant for its name.
- *
- * @param {Object} renaming State of the inline rename gesture
- * @param {Object} graph Graph model
- * @returns {boolean}
- */
-function isWaitingForField(renaming, graph) {
-  if (renaming.state !== "renaming") return false;
-  const { kind, id } = renaming.target;
-  if (kind !== "node" && kind !== "subgraph") return false;
-  const items = kind === "node" ? graph.nodes : (graph.subgraphs ?? []);
-  return !items.some((item) => item.id === id);
-}
-
 // Directions tried in turn for the first target of a new relation.
 const FIRST_TARGET_DIRECTIONS = ["down", "right", "left", "up"];
 
@@ -185,6 +167,28 @@ function handleConnecting(event, options) {
 }
 
 /**
+ * Whether a key press is part of a name typed for a node that wasn't added
+ *
+ * While the notice that says so is shown, the letters of the name do nothing instead of working as
+ * shortcuts. Enter and Escape only take the notice away, and so does any other key, which then does
+ * what it always does.
+ *
+ * @param {KeyboardEvent} event Key press
+ * @param {Object} options Options of useKeyboardEditing
+ * @returns {boolean}
+ */
+function isTypedForNothing(event, { notice, showNotice, hideNotice }) {
+  if (!notice || event.ctrlKey || event.metaKey || event.altKey) return false;
+  const isText = event.key.length === 1 || event.key === "Backspace";
+  if (isText) showNotice(notice);
+  else if (event.key !== "Shift") hideNotice();
+  return isText || event.key === "Enter" || event.key === "Escape";
+}
+
+// Shown when N is pressed on a node that takes no more relations, such as the end of a flowchart.
+const NO_NEXT_NODE = "Nothing more can follow this node";
+
+/**
  * Keys of the graph editor, for an editable diagram
  *
  * Listens to key presses that don't go to a text field, and selects, renames, adds, retypes,
@@ -200,6 +204,9 @@ function handleConnecting(event, options) {
  * @param {(item: Object|null) => void} options.select Selects a node or relation, or nothing
  * @param {Object} options.rename Inline rename gesture
  * @param {(id: string) => void} options.addNext Adds a step after a node, then selects and renames it
+ * @param {(parent: string|null) => void} options.addAlone Adds a node without relations in a
+ * subgraph (if any), then selects and renames it
+ * @param {boolean} options.showsHelp Whether the list of shortcuts is shown
  * @param {() => void} options.toggleHelp Shows or hides the list of shortcuts
  * @param {() => void} options.fit Zooms to fit the whole diagram
  * @param {{source: string, target: string, movingEdgeId?: string}|null} options.connecting Relation whose target is
@@ -208,6 +215,9 @@ function handleConnecting(event, options) {
  * it
  * @param {(connecting: Object|null) => void} options.setConnecting Starts, moves or stops picking
  * the target of a relation
+ * @param {string|null} options.notice Message that says why a key did nothing (if shown)
+ * @param {(text: string) => void} options.showNotice Shows such a message
+ * @param {() => void} options.hideNotice Takes the message away
  * @returns {void}
  */
 export function useKeyboardEditing(options) {
@@ -220,6 +230,10 @@ export function useKeyboardEditing(options) {
     if (!isEditable) return undefined;
     const onKeyDown = (event) => {
       if (isTyping(event.target)) return;
+      if (isTypedForNothing(event, latest.current)) {
+        event.preventDefault();
+        return;
+      }
       if (latest.current.connecting) {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         handleConnecting(event, latest.current);
@@ -233,13 +247,15 @@ export function useKeyboardEditing(options) {
         select,
         rename,
         addNext,
+        addAlone,
+        showsHelp,
         toggleHelp,
         fit,
       } = latest.current;
       const key = keyAction(event, open?.kind ?? null);
       if (!key) return;
+      if (key.action === "addAlone" && !editing.rules.addsAlone) return;
       event.preventDefault();
-      if (isWaitingForField(rename.current, graph)) return;
       const node =
         open?.kind === "node" && graph.nodes.find((n) => n.id === open.id);
       const index = Number(key.key) - 1;
@@ -301,8 +317,12 @@ export function useKeyboardEditing(options) {
           const sibling = key.shift && editing.rules.sibling?.(graph, open.id);
           if (sibling) addNext(sibling.source, null, { index: sibling.index });
           else if (canAddNodeFrom(graph, open.id)) addNext(open.id);
+          else latest.current.showNotice(NO_NEXT_NODE);
           return;
         }
+        case "addAlone":
+          addAlone(open?.id ?? null);
+          return;
         case "pick": {
           // What a number picks depends on the diagram type.
           const edge =
@@ -320,6 +340,7 @@ export function useKeyboardEditing(options) {
           if (editing.rules.editsSubgraphs) latest.current.group(open.id);
           return;
         case "cycleClass":
+          if (editing.rules.hasNoClasses) return;
           if (open.kind === "subgraph") {
             const subgraph = graph.subgraphs?.find((s) => s.id === open.id);
             editing.apply({
@@ -362,7 +383,8 @@ export function useKeyboardEditing(options) {
           }
           return;
         case "deselect":
-          select(null);
+          if (showsHelp) toggleHelp();
+          else select(null);
           return;
         case "help":
           toggleHelp();

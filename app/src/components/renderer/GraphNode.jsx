@@ -1,5 +1,6 @@
 import { Handle, Position, useConnection } from "@xyflow/react";
 import { useEffect, useRef } from "react";
+import { c4Colors, C4_NODE_TYPES, isC4Element } from "../../domain/c4";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { flowchartLabel } from "../../domain/geometry/drawnGeometry";
 import {
@@ -15,6 +16,7 @@ import {
   shownLines,
 } from "../../domain/mindmap";
 import { hidesLabel, STATE_NODE_TYPES } from "../../domain/stateDiagram";
+import { C4Element, C4ShapeOutline } from "./C4Element";
 import { ChangeButtons } from "./ChangeButtons";
 import { MindmapShapeOutline, SVG_SHAPES } from "./MindmapShape";
 import { ClassBox, clickedPart, InPlaceField } from "./ClassBox";
@@ -41,6 +43,10 @@ const SHAPE_CLASSES = {
   [STATE_NODE_TYPES.Choice]: "graph-node-diamond graph-node-state-choice",
   [STATE_NODE_TYPES.Fork]: "graph-node-state-bar",
   [STATE_NODE_TYPES.Join]: "graph-node-state-bar",
+  [C4_NODE_TYPES.Person]: "graph-node-c4",
+  [C4_NODE_TYPES.System]: "graph-node-c4",
+  [C4_NODE_TYPES.Container]: "graph-node-c4",
+  [C4_NODE_TYPES.Component]: "graph-node-c4",
 };
 
 /**
@@ -64,6 +70,18 @@ function nodeStyle(style) {
     "--node-border-style": style["stroke-dasharray"] ? "dashed" : undefined,
     color: style.color,
   };
+}
+
+/**
+ * Inline style of an element of a C4 diagram, in the colors of its type where it has none of its own
+ *
+ * @param {Object} data Data of the node
+ * @returns {Object}
+ */
+function c4Style(data) {
+  const { fill, color } = c4Colors(data);
+  const own = Object.entries(data.style ?? {}).filter(([, value]) => value);
+  return nodeStyle({ fill, color, ...Object.fromEntries(own) });
 }
 
 /**
@@ -151,7 +169,8 @@ export function handleClassName(editing, type, activeType, isOrigin) {
  * where double-clicking the name renames it and double-clicking the attributes or methods edits
  * them. A note is drawn as a note, and a lollipop interface as its name only. A node that is a change in a diff can have buttons to accept
  * or reject it. A node of a mindmap is drawn in its shape, with its icon and its label's markdown. A
- * start, an end, a choice, a fork or a join of a state diagram is drawn as its mark only.
+ * start, an end, a choice, a fork or a join of a state diagram is drawn as its mark only. An element
+ * of a C4 diagram is drawn with its type, technology and description.
  *
  * @param {Object} props
  * @param {string} props.id Id of the node
@@ -180,6 +199,7 @@ export function GraphNode({ id, data, width, height, showHandles = true }) {
   const isClass = data.type === CLASS_NODE_TYPE;
   const isNote = data.type === NOTE_NODE_TYPE;
   const isIdea = isMindmapNode({ type: data.type });
+  const isElement = isC4Element({ type: data.type });
   // A start, an end, a choice, a fork and a join of a state diagram are drawn without their label.
   const isMark = hidesLabel({ type: data.type });
   const lastPart = useRef(null);
@@ -230,7 +250,7 @@ export function GraphNode({ id, data, width, height, showHandles = true }) {
       )}
       <div
         className={className}
-        style={nodeStyle(data.style)}
+        style={isElement ? c4Style(data) : nodeStyle(data.style)}
         onClick={handleNodeClick}
       >
         {showHandles && (
@@ -262,8 +282,17 @@ export function GraphNode({ id, data, width, height, showHandles = true }) {
             />
           </svg>
         )}
+        {isElement && width && height && (
+          <C4ShapeOutline
+            type={data.type}
+            store={data.store}
+            width={width}
+            height={height}
+          />
+        )}
+        {isElement && <C4Element data={data} fieldRef={inputRef} />}
         {isClass && <ClassBox data={data} fieldRef={inputRef} />}
-        {!isClass && renaming && (
+        {!isClass && !isElement && renaming && (
           <InPlaceField
             value={data.label}
             multiline={isNote || (isIdea && data.label.includes("\n"))}
@@ -282,7 +311,7 @@ export function GraphNode({ id, data, width, height, showHandles = true }) {
             glyph={data.glyph}
           />
         )}
-        {!isClass && !isIdea && !isMark && !renaming && (
+        {!isClass && !isIdea && !isElement && !isMark && !renaming && (
           <span className="graph-node-label">
             {data.type in NODE_TYPES ? flowchartLabel(data.label) : data.label}
           </span>

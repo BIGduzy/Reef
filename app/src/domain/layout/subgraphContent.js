@@ -36,3 +36,14 @@ export function isSelfContained(graphModel, inside) {
     (e) => inside.has(e.source) === inside.has(e.target),
   );
 }
+
+/**
+ * Whether a relation joins something inside a subgraph to something outside it
+ *
+ * @param {Object} graphModel Graph model
+ * @param {string} id Subgraph
+ * @returns {boolean}
+ */
+export function isBorderCrossed(graphModel, id) {
+  return !isSelfContained(graphModel, contentOf(graphModel, id));
+}

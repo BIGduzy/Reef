@@ -7,8 +7,9 @@ const latestRuns = new Map();
  * Runs that commit something else than the tab's own diagram, such as its review, go by another
  * name. A run that finishes after a newer run started for the same tab should drop its result. The
  * run's signal aborts when that happens, so work that takes long can stop. A run that applies an
- * edit sets `edit` to a promise of the edited diagram as `{ type, graph, text }`, or of null when
- * the edit can't be made, and back to null once the edit is in the store.
+ * edit sets `edit` to a promise of the edited diagram as `{ type, graph, text, changes }`, with the
+ * id changes of the edits that aren't in the store yet, and back to null once the edit is in the
+ * store. When the edit can't be made, the promise gives the diagram the edit before it made (if any).
  *
  * @param {string} tab Tab the run is for, or another name
  * @returns {{isLatest: () => boolean, signal: AbortSignal, edit: Promise<Object|null>|null}}

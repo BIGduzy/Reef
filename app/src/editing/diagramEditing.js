@@ -1,4 +1,12 @@
 import {
+  C4_NODE_TYPES,
+  C4_RELATION,
+  c4KindOf,
+  nextElementId,
+  PICKABLE_C4_TYPES,
+  relationId,
+} from "../domain/c4";
+import {
   CLASS_NODE_TYPE,
   CLASS_RELATIONS,
   NOTE_LINK,
@@ -167,6 +175,63 @@ const STATE = {
   pickForEdge: () => null,
 };
 
+/**
+ * How editing works in a C4 diagram
+ *
+ * New elements are the kind the diagram is about, such as a container in a container diagram, and
+ * are joined by a relation. Boundaries and deployment nodes are subgraphs. The number keys pick the
+ * type of an element, and whether a relation goes one way or both ways.
+ */
+const C4 = {
+  relation: C4_RELATION,
+  editsSubgraphs: true,
+  subgraphName: "boundary",
+  // Colors are set on each element and boundary, a C4 diagram has no classes.
+  hasNoClasses: true,
+  // Elements can be added on their own, and the diagram has a title that can be edited.
+  addsAlone: true,
+  editsTitle: true,
+  newNode: (nodes, graph, source) => {
+    const { kind, element } = c4KindOf(graph.c4Kind);
+    // A dynamic diagram can be about any level, so an element is followed by one of its own type.
+    const from = nodes.find((n) => n.id === source)?.type;
+    const type =
+      kind === "C4Dynamic" && from && from !== C4_NODE_TYPES.Person
+        ? from
+        : element;
+    const id = nextElementId(graph, type);
+    return {
+      id,
+      fields: {
+        label: `New ${type.toLowerCase()}`,
+        type,
+        role: null,
+        store: null,
+        external: false,
+        technology: null,
+        description: null,
+      },
+    };
+  },
+  // A relation is known by its ends, so an edit can give it another id.
+  edgeId: (graph, id) => {
+    const edge = graph.edges.find((e) => e.id === id);
+    return edge ? relationId(graph.edges, edge) : id;
+  },
+  pickForNode: (graph, id, index) => {
+    const type = PICKABLE_C4_TYPES[index];
+    return type ? { kind: "setNodeType", node: id, type } : null;
+  },
+  pickForEdge: (edge, index) => {
+    if (index !== 0 && index !== 1) return null;
+    return {
+      kind: "setEdgeSourceRelation",
+      edge: edge.id,
+      relation: index === 1 ? C4_RELATION : null,
+    };
+  },
+};
+
 // Room around an idea that still counts as dropping onto it.
 const DROP_MARGIN = 10;
 
@@ -175,6 +240,7 @@ const BY_TYPE = {
   Class: CLASS,
   Mindmap: MINDMAP,
   "State diagram": STATE,
+  C4,
 };
 
 /**
@@ -202,8 +268,36 @@ export function newNodeCommand(rules, graph, source) {
     kind: "addNodeFrom",
     source,
     relation: rules.relation,
-    ...rules.newNode(graph.nodes),
+    ...rules.newNode(graph.nodes, graph, source),
   };
+}
+
+/**
+ * Command that adds a node without relations, in a diagram type that has such nodes
+ *
+ * @param {Object} rules How editing works in the diagram type
+ * @param {Object} graph Graph the node is added to
+ * @param {string|null} parent Subgraph the node goes in (if any)
+ * @returns {{kind: "addC4Element", id: string, fields: Object, parent: string|null}}
+ */
+export function loneNodeCommand(rules, graph, parent) {
+  return {
+    kind: "addC4Element",
+    parent,
+    ...rules.newNode(graph.nodes, graph, null),
+  };
+}
+
+/**
+ * Label a node that is added after another one starts with
+ *
+ * @param {Object} rules How editing works in the diagram type
+ * @param {Object} graph Graph the node is added to
+ * @param {string} source Node the new node comes after
+ * @returns {string}
+ */
+export function newNodeLabel(rules, graph, source) {
+  return rules.newNode(graph.nodes, graph, source).fields?.label ?? "New step";
 }
 
 /**

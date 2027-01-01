@@ -36,6 +36,7 @@ function MemberLines({ members, diff, isMethod }) {
  * Text field that edits a value in place
  *
  * Enter commits a single-line field, Ctrl+Enter or Cmd+Enter a multi-line one, and Escape cancels.
+ * Shift+Enter does nothing in a single-line field, which has no lines to add.
  * Leaving the field commits it. Clicks on it don't reach the canvas.
  *
  * @param {Object} props
@@ -65,6 +66,7 @@ export function InPlaceField({
   return (
     <Field
       ref={ref}
+      data-in-place-field
       className={`${className} nodrag nopan nowheel`}
       defaultValue={value}
       autoFocus
@@ -79,7 +81,7 @@ export function InPlaceField({
         if (event.key === "Escape") onCancel();
         const commits = multiline
           ? event.key === "Enter" && (event.ctrlKey || event.metaKey)
-          : event.key === "Enter";
+          : event.key === "Enter" && !event.shiftKey;
         if (commits) event.target.blur();
       }}
       onBlur={(event) => onCommit(event.target.value)}

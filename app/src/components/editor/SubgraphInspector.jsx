@@ -1,11 +1,8 @@
-import { NodeToolbar, Position } from "@xyflow/react";
+import { isBorderCrossed } from "../../domain/layout";
 import { GroupIcon, TrashIcon, UngroupIcon } from "../ui/icons";
 import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { StyleClassSwatches } from "./StyleClassSwatches";
-
-// Keeps the inspector above the edge label it can overlap. It has to be an inline style to
-// override the z-index NodeToolbar sets inline.
-const INSPECTOR_STYLE = { zIndex: 20 };
+import { NodeInspectorToolbar } from "./InspectorToolbar";
 
 // Arrow of each direction a subgraph's content can flow in, or none to follow the diagram's.
 const ARROWS = { TB: "↓", LR: "→", BT: "↑", RL: "←" };
@@ -15,36 +12,40 @@ const ARROWS = { TB: "↓", LR: "→", BT: "↑", RL: "←" };
  *
  * Shows the directions its content can flow in with the current one highlighted, a button that
  * puts it in a new subgraph, one that ungroups it and keeps its content, and one that deletes it
- * with everything in it. Below them are
+ * with everything in it. A direction that has no effect, because a relation crosses the border of the
+ * subgraph, comes with a line that says so. Below them are what else the diagram type can set on it (if anything) and
  * the classes (if any) to style it with.
  *
  * @param {Object} props
  * @param {string} [props.subgraphId] Subgraph to inspect (if any)
+ * @param {string[]} [props.toolbarIds] Ids the subgraph can have while an edit that changes its id
+ * is being applied
  * @param {Object|null} props.subgraph Subgraph to inspect (if any)
+ * @param {Object} props.graph Graph the subgraph is in
  * @param {Object[]} props.classDefs Classes defined in the diagram
  * @param {(command: Object) => void} props.apply Applies an edit command to the diagram
  * @param {() => void} props.onGroup Called when the user puts the subgraph in a new subgraph
  * @param {() => void} props.onRemoved Called when the subgraph is ungrouped or deleted
  * @param {string} [props.name] What the diagram type calls a subgraph, such as composite state
+ * @param {JSX.Element} [props.children] What else the diagram type can set on it (if anything)
  * @returns {JSX.Element}
  */
 export function SubgraphInspector({
   subgraphId,
+  toolbarIds = subgraphId,
   subgraph,
+  graph,
   name = "subgraph",
   classDefs,
   apply,
   onGroup,
   onRemoved,
+  children,
 }) {
+  const ignoresDirection =
+    !!subgraph?.direction && isBorderCrossed(graph, subgraph.id);
   return (
-    <NodeToolbar
-      nodeId={subgraphId}
-      isVisible={!!subgraph}
-      position={Position.Top}
-      style={INSPECTOR_STYLE}
-      className="node-inspector nodrag nopan"
-    >
+    <NodeInspectorToolbar nodeId={toolbarIds} isVisible={!!subgraph}>
       <div className="node-inspector-row">
         <div className="subgraph-inspector-directions">
           {SUBGRAPH_DIRECTIONS.map(({ direction, name }, index) => (
@@ -102,6 +103,12 @@ export function SubgraphInspector({
           <TrashIcon />
         </button>
       </div>
+      {ignoresDirection && (
+        <p className="inspector-hint">
+          Follows the diagram’s direction, because a relation crosses its border
+        </p>
+      )}
+      {children}
       <StyleClassSwatches
         classDefs={classDefs}
         currentClassName={subgraph?.className ?? null}
@@ -109,6 +116,6 @@ export function SubgraphInspector({
           apply({ kind: "setSubgraphClass", subgraph: subgraphId, className })
         }
       />
-    </NodeToolbar>
+    </NodeInspectorToolbar>
   );
 }

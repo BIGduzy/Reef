@@ -1,6 +1,7 @@
 import { BaseEdge, EdgeLabelRenderer, useReactFlow } from "@xyflow/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { RELATIONS } from "./relationStyles";
+import { relationText } from "../../domain/geometry/drawnGeometry";
 import { routePath } from "../../domain/geometry/routePath";
 import { ChangeButtons } from "./ChangeButtons";
 import { useDoubleClick } from "./useDoubleClick";
@@ -169,30 +170,57 @@ export function Multiplicities({ data }) {
  * @returns {JSX.Element}
  */
 export function RelationLine({ id, path, data, style, prefix = "" }) {
-  const { marker } = style;
-  const baseClassName = lineClassName(style);
-  const className = [baseClassName, data.selected && "relation-edge-selected"]
+  const className = [
+    lineClassName(style),
+    data.selected && "relation-edge-selected",
+  ]
     .filter(Boolean)
     .join(" ");
-  const markerEnd = marker
-    ? `url(#${prefix}${markerId(marker, markerTone(data))})`
-    : undefined;
+  // A relation with a color of its own has its own marker in that color.
+  const ownMarkerId = `${prefix}relation-marker-${useId().replace(/\W/g, "")}`;
+  const lineColor = ownLineColor(data);
+  const markerUrl = (name) =>
+    `url(#${lineColor ? `${ownMarkerId}-${name}` : prefix + markerId(name, markerTone(data))})`;
+  const { marker } = style;
   // A relation with a marker at both ends draws its source relation's marker at its start.
   const startMarker = RELATIONS[data.sourceRelation]?.marker;
-  const markerStart = startMarker
-    ? `url(#${prefix}${markerId(startMarker, markerTone(data))})`
-    : undefined;
   return (
-    <BaseEdge
-      id={id}
-      path={path}
-      className={className}
-      markerEnd={markerEnd}
-      markerStart={markerStart}
-      style={branchStyle(data)}
-      interactionWidth={data.editing || prefix ? 0 : undefined}
-    />
+    <>
+      {lineColor && (
+        <defs>
+          {[...new Set([marker, startMarker].filter(Boolean))].map((name) => (
+            <RelationMarker
+              key={name}
+              shape={MARKERS.find((m) => m.name === name)}
+              id={`${ownMarkerId}-${name}`}
+              style={{ fill: lineColor }}
+            />
+          ))}
+        </defs>
+      )}
+      <BaseEdge
+        id={id}
+        path={path}
+        className={className}
+        markerEnd={marker ? markerUrl(marker) : undefined}
+        markerStart={startMarker ? markerUrl(startMarker) : undefined}
+        style={lineColor ? { stroke: lineColor } : branchStyle(data)}
+        interactionWidth={data.editing || prefix ? 0 : undefined}
+      />
+    </>
   );
+}
+
+/**
+ * Color a relation has of its own (if any)
+ *
+ * A selected or changed relation keeps the color that shows it.
+ *
+ * @param {Object} data Data of the edge
+ * @returns {string|null}
+ */
+function ownLineColor(data) {
+  return data.selected || data.mark ? null : (data.lineColor ?? null);
 }
 
 /**
@@ -253,6 +281,12 @@ function relationEdge(style) {
     const labelBefore = data.before ? (data.before.label ?? "") : undefined;
     const hasNewLabel =
       labelBefore !== undefined && labelBefore !== (data.label ?? "");
+    const { label: shownLabel, technology } = data.text;
+    const technologyBefore =
+      data.before && relationText(data.before).technology;
+    const hasNewTechnology = !!data.before && technologyBefore !== technology;
+    const showsLabel =
+      shownLabel || technology || hasNewLabel || hasNewTechnology;
 
     return (
       <>
@@ -299,7 +333,8 @@ function relationEdge(style) {
               onFocus={(event) => event.target.select()}
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => {
-                if (event.key === "Enter") event.target.blur();
+                if (event.key === "Enter" && !event.shiftKey)
+                  event.target.blur();
                 if (event.key === "Escape") data.cancelRename();
               }}
               onBlur={(event) => {
@@ -308,12 +343,12 @@ function relationEdge(style) {
             />
           </EdgeLabelRenderer>
         ) : (
-          (data.label || takesLabel || hasNewLabel || data.reviewActions) && (
+          (showsLabel || takesLabel || data.reviewActions) && (
             <EdgeLabelRenderer>
               <div
                 className={[
                   "relation-edge-label",
-                  !data.label && takesLabel && "relation-edge-label-empty",
+                  !showsLabel && takesLabel && "relation-edge-label-empty",
                   data.entering && "relation-edge-label-entering",
                   data.mark && `relation-edge-label-diff-${data.mark}`,
                 ]
@@ -323,7 +358,9 @@ function relationEdge(style) {
                   ...labelStyle,
                   pointerEvents:
                     takesLabel || data.reviewActions ? "all" : "none",
+                  ...(data.textColor && { color: data.textColor }),
                 }}
+                title={data.description ?? undefined}
                 onClick={handleLabelClick}
               >
                 {hasNewLabel && labelBefore && (
@@ -331,7 +368,15 @@ function relationEdge(style) {
                     {labelBefore}
                   </span>
                 )}
-                {data.label || (takesLabel ? "+ Label" : "")}
+                {shownLabel || (takesLabel && !technology ? "+ Label" : "")}
+                {hasNewTechnology && technologyBefore && (
+                  <span className="relation-edge-technology relation-edge-label-before">
+                    {technologyBefore}
+                  </span>
+                )}
+                {technology && (
+                  <span className="relation-edge-technology">{technology}</span>
+                )}
                 {data.reviewActions && (
                   <ChangeButtons actions={data.reviewActions} />
                 )}
@@ -403,6 +448,42 @@ const MARKERS = [
 ];
 
 /**
+ * SVG definition of a relation marker
+ *
+ * @param {Object} props
+ * @param {Object} props.shape Marker shape
+ * @param {string} props.id Id of the marker
+ * @param {string} [props.tone] Colour of the marker, the relation colour without it
+ * @param {Object} [props.style] Style of the marker's path (if any)
+ * @returns {JSX.Element}
+ */
+function RelationMarker({ shape, id, tone, style }) {
+  const { width, height, refX, refY, look, d } = shape;
+  return (
+    <marker
+      id={id}
+      viewBox={`0 0 ${width} ${height}`}
+      refX={refX}
+      refY={refY}
+      markerWidth={width}
+      markerHeight={height}
+      markerUnits="userSpaceOnUse"
+      orient="auto-start-reverse"
+    >
+      <path
+        className={
+          tone
+            ? `relation-marker-${look} relation-marker-${tone}`
+            : `relation-marker-${look}`
+        }
+        style={style}
+        d={d}
+      />
+    </marker>
+  );
+}
+
+/**
  * Id of the SVG marker for a marker shape
  *
  * An SVG marker can't take its colour from the line using it, so each shape has a marker in the
@@ -430,28 +511,14 @@ export function RelationMarkers({ prefix = "" } = {}) {
   return (
     <svg className="relation-markers" aria-hidden="true">
       <defs>
-        {MARKERS.flatMap(({ name, width, height, refX, refY, look, d }) =>
+        {MARKERS.flatMap((shape) =>
           (prefix ? [undefined] : MARKER_TONES).map((tone) => (
-            <marker
-              key={markerId(name, tone)}
-              id={prefix + markerId(name, tone)}
-              viewBox={`0 0 ${width} ${height}`}
-              refX={refX}
-              refY={refY}
-              markerWidth={width}
-              markerHeight={height}
-              markerUnits="userSpaceOnUse"
-              orient="auto-start-reverse"
-            >
-              <path
-                className={
-                  tone
-                    ? `relation-marker-${look} relation-marker-${tone}`
-                    : `relation-marker-${look}`
-                }
-                d={d}
-              />
-            </marker>
+            <RelationMarker
+              key={markerId(shape.name, tone)}
+              shape={shape}
+              id={prefix + markerId(shape.name, tone)}
+              tone={tone}
+            />
           )),
         )}
       </defs>

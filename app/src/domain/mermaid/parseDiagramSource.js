@@ -1,6 +1,7 @@
 import { flowchartNodeRole } from "../flowchart/nodeTypes";
 import { nodeTypeOfShape } from "./mermaidShapes";
 import { decodeEntities, frontMatterTitle } from "./entities";
+import { extractC4Model } from "./parseC4";
 import { extractClassModel } from "./parseClassDiagram";
 import { extractMindmapModel } from "./parseMindmap";
 import { extractStateModel } from "./parseStateDiagram";
@@ -12,6 +13,7 @@ const TYPE_LABELS = {
   classDiagram: "Class",
   mindmap: "Mindmap",
   stateDiagram: "State diagram",
+  c4: "C4",
   sequence: "Sequence",
   pie: "Pie",
 };
@@ -152,6 +154,7 @@ const graphExtractors = {
   classDiagram: extractClassModel,
   mindmap: extractMindmapModel,
   stateDiagram: extractStateModel,
+  c4: extractC4Model,
 };
 
 /**
@@ -177,7 +180,8 @@ function cleanErrorMessage(message) {
 /**
  * Parses Mermaid source text into its diagram type and graph model
  *
- * Only flowcharts, class diagrams, mindmaps and state diagrams get a graph model, other diagram types are still validated.
+ * Only flowcharts, class diagrams, mindmaps, state diagrams and C4 diagrams get a graph model, other
+ * diagram types are still validated. A title in the text itself goes before one in the front matter.
  * Source that fails to parse gets an error and no diagram type or graph model. Source without text
  * parses as a diagram without a diagram type.
  *
@@ -215,7 +219,7 @@ export async function parseDiagramSource(source, mermaid) {
   const title = frontMatterTitle(source);
   return {
     type,
-    graphModel: title ? { ...graphModel, title } : graphModel,
+    graphModel: title ? { title, ...graphModel } : graphModel,
     error: null,
   };
 }

@@ -48,6 +48,50 @@ it("draws mindmap ideas with their icons and branches", async () => {
   ).toBe("9");
 });
 
+it("draws a C4 diagram with its elements, boundaries, technologies and colors", async () => {
+  const page = await exported(`C4Container
+  title Shop
+  Person(user, "User", "Buys things")
+  System_Boundary(shop, "Shop") {
+    ContainerDb(db, "Orders", "Postgres")
+  }
+  Rel(user, db, "Reads", "SQL", "Once a day")
+  Rel(db, shop, "Backs")
+  UpdateRelStyle(user, db, $textColor="red", $lineColor="blue")`);
+  expect(page.querySelector(".diagram-title").textContent).toBe("Shop");
+  expect(page.querySelector(".subgraph-box-boundary")).toBeTruthy();
+  expect(page.querySelector(".subgraph-lines").textContent).toContain("System");
+  const user = page.querySelector('[data-node-id="user"]');
+  expect(user.textContent).toContain("Buys things");
+  expect(user.querySelector(".c4-shape circle")).toBeTruthy();
+  expect(page.querySelector(".relation-edge-technology").textContent).toBe(
+    "[SQL]",
+  );
+  const label = page.querySelector(".relation-edge-label");
+  expect(label.title).toBe("Once a day");
+  expect(label.style.color).toBe("red");
+  const line = page.querySelector('[data-source="user"] .relation-edge');
+  expect(line.style.stroke).toBe("blue");
+  const marker = line.getAttribute("marker-end").slice("url(#".length, -1);
+  expect(marker).toMatch(/^reef-test-/);
+  expect(page.getElementById(marker).querySelector("path").style.fill).toBe(
+    "blue",
+  );
+});
+
+it("makes room for a title that is wider than the diagram", async () => {
+  const title = "A title that is a lot wider than the only step below it";
+  const page = await exported(
+    `---\ntitle: ${title}\n---\nflowchart TD\n A[Step]`,
+  );
+  const width = (selector) =>
+    parseFloat(page.querySelector(selector).style.width);
+  expect(width('[data-reef-kind="title"]')).toBeGreaterThan(title.length * 9);
+  expect(width(".reef-drawing")).toBeGreaterThan(
+    width('[data-reef-kind="title"]'),
+  );
+});
+
 it("uses the editor's SVG fallback for read-only diagrams", async () => {
   const page = await exported("sequenceDiagram\n Alice->>Bob: Hello");
   expect(page.querySelector("svg").textContent).toContain("Hello");

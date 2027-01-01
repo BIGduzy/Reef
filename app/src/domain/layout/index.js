@@ -2,6 +2,8 @@ import { DagreAdapter } from "./DagreAdapter";
 import { MindmapLayout } from "./MindmapLayout";
 import { TalaAdapter } from "./TalaAdapter";
 
+export { isBorderCrossed } from "./subgraphContent";
+
 /**
  * Name of the layout engine used until the user picks another one
  */
@@ -18,6 +20,7 @@ const layoutEngines = {
   Class: { dagre: DagreAdapter, tala: TalaAdapter },
   Mindmap: { mindmap: MindmapLayout },
   "State diagram": { dagre: DagreAdapter, tala: TalaAdapter },
+  C4: { dagre: DagreAdapter },
 };
 
 /**

@@ -57,6 +57,7 @@
   background: var(--page);
   color: var(--ink-soft);
   font-size: 11px;
+  text-align: center;
   white-space: pre;
 }
 
@@ -74,13 +75,20 @@
   );
 }
 
+/* A C4 boundary stands out more, since it often is the only thing around its
+   elements. */
+.subgraph-box-boundary {
+  border-width: 2px;
+  border-color: var(--subgraph-stroke, var(--boundary-line));
+}
+
 .subgraph-title {
   position: absolute;
   top: 6px;
   left: 12px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--boundary-color, var(--ink-soft));
   white-space: pre;
 }
 
@@ -394,4 +402,74 @@
    (set on the line) or a neutral one. */
 .react-flow__edge-branch .react-flow__edge-path.relation-edge {
   stroke: var(--mindmap-line);
+}
+
+/* Elements of a C4 diagram (C4Element.jsx), an SVG outline behind the text,
+   in its own colors or those of its type, set on the node. Line heights
+   and the room around the text are those of C4_BOX in drawnGeometry.js. */
+.graph-node-c4 {
+  position: relative;
+  padding: 0 16px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c4-shape {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.c4-shape > * {
+  fill: var(--node-fill);
+  stroke: var(--node-stroke, color-mix(in srgb, var(--node-fill) 80%, black));
+  stroke-width: 1.5px;
+}
+
+.c4-shape > .c4-shape-line {
+  fill: none;
+}
+
+.c4-element {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  white-space: pre;
+}
+
+.c4-element .graph-node-label {
+  font-weight: 600;
+}
+
+.c4-element-type,
+.c4-element-description {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.c4-element-type {
+  opacity: 0.85;
+}
+
+/* Type and description of a C4 boundary, below its title. */
+.subgraph-lines {
+  position: absolute;
+  top: 26px;
+  left: 12px;
+  right: 12px;
+  color: var(--boundary-color, var(--ink-soft));
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Technology of a C4 relation, below its label. */
+.relation-edge-technology {
+  display: block;
+  font-style: italic;
+  text-align: center;
 }

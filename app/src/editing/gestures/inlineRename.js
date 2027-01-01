@@ -27,6 +27,8 @@ function renameCommand(target, value) {
         edge: target.id,
         label: value.trim() || null,
       };
+    case "title":
+      return { kind: "setC4Title", title: value };
     case "subgraph":
       return { kind: "setSubgraphLabel", subgraph: target.id, label: value };
     case "class": {
@@ -45,8 +47,9 @@ function renameCommand(target, value) {
  * Edits a node's label, a class's attributes or methods (one member per line), a relation's label
  * or a class name. The states are idle and renaming. The
  * events are these.
- * - `open` starts renaming a `target`, which has a `kind` of "node", "members", "edge", "subgraph"
- *   or "class" and an `id`, and for members the `part`, attributes or methods.
+ * - `open` starts renaming a `target`, which has a `kind` of "node", "members", "edge", "subgraph",
+ *   "class" or "title" and an `id`, and for members the `part`, attributes or methods. The title is
+ *   that of the diagram.
  * - `commit` ends renaming with the typed `value`. A node label is set as typed. A relation label
  *   is trimmed, and empty text removes it. A class name is trimmed and only renamed when it isn't
  *   empty and has changed. Does nothing when nothing is being renamed.
@@ -76,7 +79,7 @@ export function inlineRename(current, event) {
  * Whether a node, relation or class is being renamed
  *
  * @param {Object} current Current state
- * @param {string} kind Kind of the target, "node", "edge" or "class"
+ * @param {string} kind Kind of the target, "node", "edge", "class" or "title"
  * @param {string} id Id of the target
  * @returns {boolean}
  */

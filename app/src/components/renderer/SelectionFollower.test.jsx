@@ -33,6 +33,16 @@ describe("SelectionFollower", () => {
     });
   });
 
+  it("stays put for a node as near the edge as a fit can leave it", () => {
+    render(
+      <SelectionFollower
+        box={{ x: 32, y: 528, width: 120, height: 40 }}
+        selectionKey="node:A"
+      />,
+    );
+    expect(setCenter).not.toHaveBeenCalled();
+  });
+
   it("follows a new node once its box is there, and only once", () => {
     const view = render(
       <SelectionFollower box={null} selectionKey="node:New" />,
