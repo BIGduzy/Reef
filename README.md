@@ -34,6 +34,7 @@ Reef also has a diff view (see below) for changes made to the files outside the 
 - Class diagram
 - State diagram
 - Mindmap
+- C4 diagram (context, container, component, dynamic and deployment), which also suits the diagrams of an [arc42](https://arc42.org) document
 
 Any other Mermaid diagram, such as a sequence diagram, opens read only, drawn by Mermaid itself.
 

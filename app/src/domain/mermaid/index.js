@@ -1,4 +1,5 @@
 import { parseDiagramSource } from "./parseDiagramSource";
+import { serializeC4 } from "./serializeC4";
 import { serializeClassDiagram } from "./serializeClassDiagram";
 import { serializeFlowchart } from "./serializeFlowchart";
 import { serializeMindmap } from "./serializeMindmap";
@@ -11,13 +12,14 @@ const SERIALIZERS = {
   Class: serializeClassDiagram,
   Mindmap: serializeMindmap,
   "State diagram": serializeStateDiagram,
+  C4: serializeC4,
 };
 
 /**
  * Parses Mermaid source text
  *
- * Validates the source and reads its diagram type and, for flowcharts, class diagrams, mindmaps and state diagrams, its
- * graph model.
+ * Validates the source and reads its diagram type and, for flowcharts, class diagrams, mindmaps,
+ * state diagrams and C4 diagrams, its graph model.
  *
  * @param {string} source Mermaid source text
  * @param {Object} mermaid Loaded Mermaid instance

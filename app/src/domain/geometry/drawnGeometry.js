@@ -4,6 +4,12 @@ import {
   NOTE_NODE_TYPE,
 } from "../classDiagram";
 import {
+  C4_NODE_TYPES,
+  elementTypeText,
+  isC4Element,
+  shownC4Text,
+} from "../c4";
+import {
   isMindmapNode,
   MINDMAP_NODE_TYPES,
   shownLength,
@@ -12,6 +18,7 @@ import {
 import { NODE_TYPES } from "../flowchart/nodeTypes";
 import { STATE_NODE_TYPES } from "../stateDiagram";
 import { sampleRoute } from "./routePath";
+import { wrapped } from "./wrapped";
 
 const MIN_NODE_WIDTH = 160;
 const NODE_HEIGHT = 56;
@@ -21,7 +28,6 @@ const CHAR_WIDTH = 8;
 const NODE_CHROME = 32;
 const FLOWCHART_TEXT_WIDTH = 200;
 const WRAP_AT = Math.floor(FLOWCHART_TEXT_WIDTH / CHAR_WIDTH);
-const characters = new Intl.Segmenter();
 
 // A diamond only fits a label in the rectangle inscribed at its center, about half its width and
 // height, so it needs a bigger box than a rectangle. Its height scales with its width so every
@@ -80,6 +86,27 @@ function mindmapSize(node) {
   return { width: side, height: side };
 }
 
+// An element of a C4 diagram has its label, its type with its technology, and its description below
+// each other. The type and description are drawn in a smaller font. A person has a head above the
+// text, a database has the end of its cylinder there, and a queue has its ends on the sides.
+export const C4_BOX = {
+  minWidth: 180,
+  sidePadding: 16,
+  verticalPadding: 14,
+  labelCharacters: 24,
+  labelLineHeight: 20,
+  smallCharacters: 32,
+  smallCharWidth: 6.6,
+  smallLineHeight: 16,
+  descriptionGap: 8,
+  headHeight: 36,
+  capHeight: 14,
+  capWidth: 16,
+};
+
+// Characters on a line of a C4 relation's label.
+const C4_RELATION_WRAP_AT = 32;
+
 // A note has its text, with room for the folded corner.
 const NOTE = { minWidth: 120, padding: 24 };
 
@@ -108,34 +135,80 @@ function labelLines(label) {
 /**
  * Label shown in a flowchart node, wrapped for both sizing and drawing
  *
- * Keep the author's line breaks. Break at a space when possible, and split a long
- * identifier only between whole characters. Editing and serialization use the original.
+ * Editing and serialization use the original.
  *
  * @param {string} label Label of the node
  * @returns {string}
  */
 export function flowchartLabel(label) {
-  if (label.length <= WRAP_AT) return label;
-  const lines = [];
-  for (const line of label.split("\n")) {
-    if (line.length <= WRAP_AT) {
-      lines.push(line);
-      continue;
-    }
-    let current = "";
-    for (const { segment } of characters.segment(line)) {
-      if (current && current.length + segment.length > WRAP_AT) {
-        const space =
-          segment === " " ? current.length : current.lastIndexOf(" ");
-        lines.push(space > 0 ? current.slice(0, space) : current);
-        current = space > 0 ? current.slice(space + 1) : "";
-        if (segment === " ") continue;
-      }
-      current += segment;
-    }
-    lines.push(current);
-  }
-  return lines.join("\n");
+  return wrapped(label, WRAP_AT);
+}
+
+/**
+ * Text shown in an element of a C4 diagram, wrapped for both sizing and drawing
+ *
+ * @param {Object} node Element of a C4 diagram
+ * @returns {{label: string, type: string, description: string|null}}
+ */
+export function c4ElementText(node) {
+  return {
+    label: wrapped(shownC4Text(node.label), C4_BOX.labelCharacters),
+    type: wrapped(elementTypeText(node), C4_BOX.smallCharacters),
+    description: node.description
+      ? wrapped(shownC4Text(node.description), C4_BOX.smallCharacters)
+      : null,
+  };
+}
+
+/**
+ * Text shown on a relation, wrapped for both sizing and drawing
+ *
+ * A relation of a C4 diagram shows its step (if any) before its label and its technology (if any)
+ * below it. Other relations show their label as it is.
+ *
+ * @param {Object} edge Edge of a graph model
+ * @returns {{label: string|null, technology: string|null}}
+ */
+export function relationText(edge) {
+  const label = edge.label ?? null;
+  if (edge.step === undefined) return { label, technology: null };
+  const step = edge.step === null ? "" : `${edge.step}: `;
+  const text = `${step}${shownC4Text(label ?? "")}`.trim();
+  return {
+    label: wrapped(text, C4_RELATION_WRAP_AT) || null,
+    technology: edge.technology
+      ? wrapped(`[${shownC4Text(edge.technology)}]`, C4_RELATION_WRAP_AT)
+      : null,
+  };
+}
+
+/**
+ * Size of an element of a C4 diagram, from its wrapped text and the room its shape needs
+ *
+ * @param {Object} node Element of a C4 diagram
+ * @returns {{width: number, height: number}}
+ */
+function c4Size(node) {
+  const text = c4ElementText(node);
+  const label = labelLines(text.label);
+  const small = [text.type, text.description].filter(Boolean).map(labelLines);
+  const longest = Math.max(
+    label.longest * CHAR_WIDTH,
+    ...small.map((lines) => lines.longest * C4_BOX.smallCharWidth),
+  );
+  return {
+    width:
+      Math.max(C4_BOX.minWidth, longest + 2 * C4_BOX.sidePadding) +
+      (node.store === "queue" ? 2 * C4_BOX.capWidth : 0),
+    height:
+      2 * C4_BOX.verticalPadding +
+      label.count * C4_BOX.labelLineHeight +
+      small.reduce((sum, { count }) => sum + count, 0) *
+        C4_BOX.smallLineHeight +
+      (text.description ? C4_BOX.descriptionGap : 0) +
+      (node.type === C4_NODE_TYPES.Person ? C4_BOX.headHeight : 0) +
+      (node.store === "db" ? 2 * C4_BOX.capHeight : 0),
+  };
 }
 
 /**
@@ -231,6 +304,7 @@ function nodeSize(node, graphModel) {
   if (node.type in STATE_NODE_TYPES) return stateSize(node, graphModel);
   if (node.type === CLASS_NODE_TYPE) return classSize(node);
   if (isMindmapNode(node)) return mindmapSize(node);
+  if (isC4Element(node)) return c4Size(node);
   // A lollipop interface is only its name, next to the circle at the end of its relation.
   if (node.type === INTERFACE_NODE_TYPE)
     return { width: node.label.length * CHAR_WIDTH + 16, height: 24 };
@@ -272,6 +346,17 @@ function labelSize(label) {
 }
 
 /**
+ * Height of the text on a relation, or of the placeholder for it when there is none
+ *
+ * @param {Object} edge Edge of a graph model
+ * @returns {number}
+ */
+export function relationTextHeight(edge) {
+  const { label, technology } = relationText(edge);
+  return labelSize([label, technology].filter(Boolean).join("\n")).height;
+}
+
+/**
  * Sizes a layout engine lays out
  *
  * @param {Object} graphModel Graph model to size
@@ -285,8 +370,12 @@ export function drawnSizes(graphModel) {
     ),
     labels: new Map(
       graphModel.edges
-        .filter((edge) => edge.label)
-        .map((edge) => [edge.id, labelSize(edge.label)]),
+        .map((edge) => {
+          const { label, technology } = relationText(edge);
+          return [edge.id, [label, technology].filter(Boolean).join("\n")];
+        })
+        .filter(([, text]) => text)
+        .map(([id, text]) => [id, labelSize(text)]),
     ),
   };
 }

@@ -213,9 +213,7 @@ export function takeChange(current, incoming, change) {
       return {
         ...current,
         edges: current.edges.map((e) =>
-          e === existing
-            ? { ...e, relation: edge.relation, label: edge.label }
-            : e,
+          e === existing ? { ...edge, id: e.id } : e,
         ),
       };
     }

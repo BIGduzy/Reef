@@ -1,4 +1,10 @@
-import { Background, Panel, ReactFlow, useConnection } from "@xyflow/react";
+import {
+  Background,
+  Panel,
+  ReactFlow,
+  useConnection,
+  useReactFlowStoreApi,
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -21,7 +27,13 @@ import { dropLanding } from "../../domain/geometry/navigation";
 import { NODE_TYPES } from "../../domain/flowchart";
 import { isStartOrEnd, STATE_NODE_TYPES } from "../../domain/stateDiagram";
 import { MIN_ZOOM } from "./viewport";
-import { drawnRoutes, drawnSizes } from "../../domain/geometry/drawnGeometry";
+import { boundaryLines } from "../../domain/c4";
+import {
+  drawnRoutes,
+  drawnSizes,
+  relationText,
+  relationTextHeight,
+} from "../../domain/geometry/drawnGeometry";
 import { useLayoutTransition } from "./useLayoutTransition";
 import { Legend } from "../ui/Legend";
 import { ConnectionPreview } from "./ConnectionPreview";
@@ -30,15 +42,26 @@ import { GraphNode, NodeBefore } from "./GraphNode";
 import { SubgraphBox } from "./SubgraphBox";
 import { RelationMarkers, relationEdgeTypes } from "./RelationEdges";
 import { useCreateRelation } from "./useCreateRelation";
+import { InPlaceField } from "./ClassBox";
+import { useDoubleClick } from "./useDoubleClick";
+import { useTypeAhead } from "./useTypeAhead";
 import { useInlineRename } from "./useInlineRename";
+import { useNotice } from "./useNotice";
 import { useKeyboardEditing } from "./useKeyboardEditing";
 import { SelectionFollower } from "./SelectionFollower";
 import { RelationPicker } from "./RelationPicker";
 import { MoveLanding, NodeMover } from "./NodeMover";
 import { KeyboardShortcuts } from "../ui/KeyboardShortcuts";
 import { Button } from "../ui/Button";
+import { useEscape } from "../ui/useEscape";
+import { AddElementIcon } from "../ui/icons";
 import { applyEditToGraph } from "../../editing/applyEditToGraph";
-import { newNodeCommand } from "../../editing/diagramEditing";
+import { idChanges } from "../../editing/idChanges";
+import {
+  loneNodeCommand,
+  newNodeCommand,
+  newNodeLabel,
+} from "../../editing/diagramEditing";
 import { nextSubgraphId } from "../../editing/subgraphEdits";
 import { useReconnectRelation } from "./useReconnectRelation";
 import { CameraFollower, useSharedCamera } from "./viewportSync";
@@ -53,16 +76,51 @@ const nodeTypes = {
 // Height of the title above a diagram, and the room between it and the diagram.
 const TITLE_HEIGHT = 28;
 const TITLE_GAP = 16;
+const TITLE_ID = "diagram-title";
 
 /**
  * Title of a diagram, drawn above it
  *
+ * Double-clicking the title edits it when it can be. A diagram without a title has a placeholder
+ * then, which a click edits.
+ *
  * @param {Object} props
- * @param {Object} props.data Title of the diagram
+ * @param {string} props.id Id of the title
+ * @param {Object} props.data
+ * @param {string|null} props.data.title Title of the diagram (if any)
+ * @param {string|null} props.data.ownTitle Title in the diagram itself (if any), which is what is
+ * edited. The one in the front matter is shown without it.
+ * @param {boolean} props.data.editable Whether the title can be edited
+ * @param {boolean} props.data.renaming Whether the title is being edited
+ * @param {() => void} props.data.startRename Starts editing the title
+ * @param {(value: string) => void} props.data.commitRename Sets the edited title
+ * @param {() => void} props.data.cancelRename Stops editing the title without a change
  * @returns {JSX.Element}
  */
-function DiagramTitle({ data }) {
-  return <div className="diagram-title">{data.title}</div>;
+function DiagramTitle({ id, data }) {
+  const onDoubleClick = useDoubleClick(id, data.startRename);
+  if (data.renaming)
+    return (
+      <div className="diagram-title">
+        <InPlaceField
+          value={data.ownTitle ?? ""}
+          className="diagram-title-field"
+          onCommit={data.commitRename}
+          onCancel={data.cancelRename}
+        />
+      </div>
+    );
+  if (!data.editable) return <div className="diagram-title">{data.title}</div>;
+  return (
+    <div className="diagram-title">
+      <span
+        className={`diagram-title-editable nopan${data.title ? "" : " diagram-title-empty"}`}
+        onClick={data.title ? onDoubleClick : data.startRename}
+      >
+        {data.title || "+ Title"}
+      </span>
+    </div>
+  );
 }
 
 /**
@@ -70,21 +128,36 @@ function DiagramTitle({ data }) {
  *
  * @param {Object} graph Diagram's graph model
  * @param {Object} drawnModel Drawn model with node and subgraph boxes
+ * @param {Object} [editing] Editor features (if any)
+ * @param {Object} rename Inline rename gesture
  * @returns {Object[]}
  */
-function titleNodes(graph, drawnModel) {
+function titleNodes(graph, drawnModel, editing, rename) {
+  const editable = !!editing?.rules?.editsTitle;
   const boxes = [...drawnModel.nodes, ...(drawnModel.subgraphs ?? [])];
-  if (!graph.title || boxes.length === 0) return [];
+  if ((!graph.title && !editable) || boxes.length === 0) return [];
   const left = Math.min(...boxes.map((b) => b.x));
   const right = Math.max(...boxes.map((b) => b.x + b.width));
   const top = Math.min(...boxes.map((b) => b.y));
   const width = right - left;
   return [
     {
-      id: "diagram-title",
+      id: TITLE_ID,
       type: "diagramTitle",
       position: { x: left, y: top - TITLE_HEIGHT - TITLE_GAP },
-      data: { title: graph.title },
+      data: {
+        title: graph.title ?? null,
+        ownTitle: graph.textTitle ?? null,
+        editable,
+        renaming: isRenaming(rename.current, "title", TITLE_ID),
+        startRename: () =>
+          rename.send({
+            type: "open",
+            target: { kind: "title", id: TITLE_ID },
+          }),
+        commitRename: (value) => rename.send({ type: "commit", value }),
+        cancelRename: () => rename.send({ type: "cancel" }),
+      },
       selectable: false,
       draggable: false,
       connectable: false,
@@ -94,6 +167,20 @@ function titleNodes(graph, drawnModel) {
     },
   ];
 }
+
+// Largest part of the title row of a subgraph that is kept in view while the title is edited.
+const SUBGRAPH_TITLE_SIZE = { width: 180, height: 28 };
+
+/**
+ * Size of the part of a subgraph that is kept in view while its title is edited
+ *
+ * @param {{width: number}} box Box of the subgraph
+ * @returns {{width: number, height: number}}
+ */
+const titleSize = ({ width }) => ({
+  width: Math.min(width, SUBGRAPH_TITLE_SIZE.width),
+  height: SUBGRAPH_TITLE_SIZE.height,
+});
 
 // How far the base version of a changed node sits up and to the left of the node, so its outline
 // stays visible next to the node's own.
@@ -115,6 +202,24 @@ function OriginLeaveWatcher({ onLeave }) {
   useEffect(() => {
     if (hasLeft) onLeave();
   }, [hasLeft, onLeave]);
+  return null;
+}
+
+/**
+ * Cancels the relation being dragged when Escape is pressed
+ *
+ * @param {Object} props
+ * @param {() => void} props.onCancel Called when the drag is cancelled
+ * @returns {null}
+ */
+function DragCanceller({ onCancel }) {
+  const { optionsStore } = useReactFlowStoreApi();
+  const isDragging = useConnection((connection) => connection.inProgress);
+  useEscape(() => {
+    // React Flow still reports the release, and a drop when it is over a node.
+    onCancel();
+    optionsStore.getState().cancelConnection();
+  }, isDragging);
   return null;
 }
 
@@ -306,6 +411,8 @@ function subgraphNodes(
           accept: acceptFor(changes, "subgraph", subgraph.id),
           style: drawnStyle(subgraph, graph.classDefs),
           direction: subgraph.direction ?? null,
+          lines: boundaryLines(subgraph),
+          isBoundary: !!subgraph.boundary,
           // A removed subgraph in a diff can't be edited.
           editable:
             canEdit && changes?.marks.subgraphs.get(subgraph.id) !== "removed",
@@ -420,6 +527,10 @@ function toFlow(
         memberDiff: n.memberDiff,
         hidesEmptyMembers: n.hidesEmptyMembers,
         icon: n.icon ?? null,
+        technology: n.technology ?? null,
+        description: n.description ?? null,
+        store: n.store ?? null,
+        external: !!n.external,
         editingPart: editingPartOf(rename.current, n.id),
         startEditMembers: (part) =>
           rename.send({
@@ -466,6 +577,10 @@ function toFlow(
         points: route.points,
         curve: drawnModel.edgeCurve,
         label: e.label,
+        text: relationText(e),
+        description: e.description ?? null,
+        lineColor: e.relationStyle?.lineColor ?? null,
+        textColor: e.relationStyle?.textColor ?? null,
         relation: e.relation,
         sourceRelation: e.sourceRelation ?? null,
         stroke: e.stroke ?? null,
@@ -493,7 +608,7 @@ function toFlow(
 
   return {
     nodes: [
-      ...titleNodes(graph, drawnModel),
+      ...titleNodes(graph, drawnModel, editing, rename),
       ...subgraphNodes(graph, drawnModel, changes, {
         editing,
         open,
@@ -505,6 +620,22 @@ function toFlow(
     ],
     edges,
   };
+}
+
+/**
+ * Selection by the id a graph has the selected item under, the id it gets or the one it had
+ *
+ * @param {Object} graph Graph model
+ * @param {Object|null} selection Selected node, edge or subgraph (if any)
+ * @returns {Object|null}
+ */
+function selectionIn(graph, selection) {
+  if (!selection?.was) return selection;
+  const items = { node: "nodes", edge: "edges", subgraph: "subgraphs" };
+  const has = (id) => graph[items[selection.kind]]?.some((i) => i.id === id);
+  return !has(selection.id) && has(selection.was)
+    ? { ...selection, id: selection.was }
+    : selection;
 }
 
 /**
@@ -537,7 +668,9 @@ function toFlow(
  * @returns {JSX.Element}
  */
 export function GraphView({ graph, positioned, editing, changes }) {
-  const [open, setOpen] = useState(null); // Selected node, edge or subgraph as { kind, id }, or null.
+  // Selected node, edge or subgraph as { kind, id }, or null. An item that gets another id also has
+  // the id it had before, as was, and the first id it was selected with, as key.
+  const [selection, setOpen] = useState(null);
   // Camera, shared with the other views of a review (if any).
   const camera = useSharedCamera();
   // React Flow instance of this view, which Space fits to the diagram.
@@ -547,17 +680,29 @@ export function GraphView({ graph, positioned, editing, changes }) {
     () => withoutRemoved(graph, changes),
     [graph, changes],
   );
-  // An edit can give the selected node another id, such as renaming a class or a plain idea of a
-  // mindmap, which is named by its text. The selection follows the node to its new id.
+  // Selection by the id the graph has it under. While an edit that gives it another id is still being
+  // applied, that is the id it had.
+  const open = useMemo(
+    () => selectionIn(editedGraph, selection),
+    [editedGraph, selection],
+  );
+  // An edit can give the selection another id, such as renaming a class or a plain idea of a mindmap,
+  // which is named by its text, or swapping the ends of a relation that is known by them. The
+  // selection follows it to its new id.
   const applyAndFollow = useCallback(
     (command) => {
       editing.apply(command);
-      if (open?.kind !== "node") return;
+      if (!open) return;
       const after = applyEditToGraph(editedGraph, command);
-      if (after.nodes.some((n) => n.id === open.id)) return;
-      const at = editedGraph.nodes.findIndex((n) => n.id === open.id);
-      if (after.nodes.length === editedGraph.nodes.length && after.nodes[at])
-        setOpen({ kind: "node", id: after.nodes[at].id });
+      const changed = idChanges(editedGraph, after, editing.rules);
+      const id = changed[open.kind].get(open.id);
+      if (id)
+        setOpen({
+          kind: open.kind,
+          id,
+          was: open.id,
+          key: open.key ?? open.id,
+        });
     },
     [editing, open, editedGraph],
   );
@@ -595,6 +740,16 @@ export function GraphView({ graph, positioned, editing, changes }) {
     },
     [editedGraph, positioned, editing, rename],
   );
+  // A node without relations, in a subgraph or at the top, is selected and renamed right away too.
+  const addAlone = useCallback(
+    (parent) => {
+      const command = loneNodeCommand(editing.rules, editedGraph, parent);
+      editing.apply(command);
+      setOpen({ kind: "node", id: command.id });
+      rename.send({ type: "open", target: { kind: "node", id: command.id } });
+    },
+    [editedGraph, editing, rename],
+  );
   // Where the relation being drawn was released, in diagram coordinates.
   const dropPoint = useRef(null);
   const applyCreated = useCallback(
@@ -606,6 +761,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
   );
   const create = useCreateRelation(editedGraph, editing && applyCreated);
   const [showsShortcuts, setShowsShortcuts] = useState(false);
+  // Why the last key did nothing (if it didn't), shown for a while.
+  const { notice, showNotice, hideNotice } = useNotice();
+  useEffect(() => hideNotice(), [selection, hideNotice]);
   // New relation whose target is picked with the keyboard (if any), as { source, target }.
   const [connecting, setConnecting] = useState(null);
   // Picking stops when the selection moves away from the relation's source.
@@ -649,11 +807,33 @@ export function GraphView({ graph, positioned, editing, changes }) {
     select: setOpen,
     rename,
     addNext,
+    addAlone,
+    showsHelp: showsShortcuts,
     toggleHelp: () => setShowsShortcuts((shows) => !shows),
     fit: () => camera.fit(flowInstance.current),
     connecting,
     setConnecting,
+    notice,
+    showNotice,
+    hideNotice,
   });
+
+  // What is typed before a new item is drawn goes into its field once it is there. Selecting
+  // something else stops the wait for one that never comes.
+  const renamed =
+    rename.current.state === "renaming" ? rename.current.target : null;
+  useTypeAhead({
+    isRenaming:
+      (renamed?.kind === "node" || renamed?.kind === "subgraph") &&
+      open?.id === renamed.id,
+    cancel: () => rename.send({ type: "cancel" }),
+  });
+  const renamesSubgraph = renamed?.kind === "subgraph";
+  // The title isn't part of the selection, so it is committed when something else is clicked.
+  const commitTitle = () => {
+    if (isRenaming(rename.current, "title", TITLE_ID))
+      document.activeElement?.blur();
+  };
 
   const { nodes, edges } = useMemo(
     () =>
@@ -745,13 +925,20 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const openBox = useMemo(() => {
     if (open?.kind === "node")
       return drawnModel.nodes.find((n) => n.id === open.id) ?? null;
+    // A subgraph can be larger than the view, so the view only follows the title being edited.
+    if (open?.kind === "subgraph") {
+      const box = renamesSubgraph
+        ? drawnModel.subgraphs?.find((s) => s.id === open.id)
+        : null;
+      return box ? { ...box, ...titleSize(box) } : null;
+    }
     const route =
       open?.kind === "edge" && drawnModel.edges.find((e) => e.id === open.id);
     if (!route) return null;
     const point =
       route.labelPos ?? route.points[Math.floor(route.points.length / 2)];
     return { x: point.x, y: point.y, width: 0, height: 0 };
-  }, [open, drawnModel]);
+  }, [open, drawnModel, renamesSubgraph]);
 
   const isValidConnection = useCallback(
     (connection) =>
@@ -772,6 +959,10 @@ export function GraphView({ graph, positioned, editing, changes }) {
     () => create.send({ type: "leaveOrigin" }),
     [create],
   );
+  const onCancelDrag = useCallback(() => {
+    create.send({ type: "cancel" });
+    reconnect.send({ type: "cancel" });
+  }, [create, reconnect]);
   const onConnect = useCallback(
     (connection) =>
       create.send({
@@ -804,6 +995,27 @@ export function GraphView({ graph, positioned, editing, changes }) {
     },
     [editing, create, reconnect.gesture],
   );
+
+  // The line keeps its component while the graph changes, so it isn't mounted again during a drag.
+  const labelAfter = useRef(null);
+  labelAfter.current = (source) =>
+    newNodeLabel(editing.rules, editedGraph, source);
+  const PreviewLine = useCallback(
+    (props) => (
+      <ConnectionPreview
+        {...props}
+        newLabelAfter={(source) => labelAfter.current(source)}
+      />
+    ),
+    [],
+  );
+  // Ids and key of the selected node or subgraph, for its inspector while an edit that changes its
+  // id is being applied.
+  const toolbarIds = useMemo(
+    () => [selection?.id, selection?.was].filter(Boolean),
+    [selection],
+  );
+  const itemKey = selection?.key ?? selection?.id;
 
   return (
     <ReactFlow
@@ -838,15 +1050,20 @@ export function GraphView({ graph, positioned, editing, changes }) {
       onConnectStart={onConnectStart}
       onConnect={onConnect}
       onConnectEnd={onConnectEnd}
-      connectionLineComponent={ConnectionPreview}
+      connectionLineComponent={PreviewLine}
       className={movingEdgeId ? "is-reconnecting" : undefined}
-      onNodeClick={(_, node) =>
-        editing && setOpen({ kind: "node", id: node.id })
-      }
+      onNodeClick={(_, node) => {
+        if (!editing || node.id === TITLE_ID) return;
+        commitTitle();
+        setOpen({ kind: "node", id: node.id });
+      }}
       onEdgeClick={(_, edge) =>
         editing && setOpen({ kind: "edge", id: edge.id })
       }
-      onPaneClick={() => setOpen(null)}
+      onPaneClick={() => {
+        commitTitle();
+        setOpen(null);
+      }}
       proOptions={{ hideAttribution: true }}
     >
       <RelationMarkers />
@@ -856,7 +1073,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
         selectionKey={
           picking
             ? `connect:${connecting.target}`
-            : open && `${open.kind}:${open.id}`
+            : open && `${open.kind}:${itemKey}`
         }
       />
       {picking && <RelationPicker {...picking} />}
@@ -868,18 +1085,33 @@ export function GraphView({ graph, positioned, editing, changes }) {
       />
       {movePreview?.landing && <MoveLanding box={movePreview.landing} />}
       <OriginLeaveWatcher onLeave={onLeaveOrigin} />
+      <DragCanceller onCancel={onCancelDrag} />
       <Background gap={22} />
       {editing && showsShortcuts && (
         <Panel position="top-right">
           <KeyboardShortcuts onClose={() => setShowsShortcuts(false)} />
         </Panel>
       )}
+      {notice && (
+        <Panel position="top-center" className="canvas-notice" role="status">
+          {notice}
+        </Panel>
+      )}
       <Panel position="bottom-left" className="canvas-controls">
-        <Legend
-          classDefs={changes ? (graph.classDefs ?? []) : classDefs}
-          onEdit={editing?.apply}
-          changes={changes}
-        />
+        {!editing?.rules.hasNoClasses && (
+          <Legend
+            classDefs={changes ? (graph.classDefs ?? []) : classDefs}
+            onEdit={editing?.apply}
+            changes={changes}
+          />
+        )}
+        {editing?.rules.addsAlone && (
+          <Button
+            icon={<AddElementIcon />}
+            title="Add element (N)"
+            action={() => addAlone(open?.kind === "subgraph" ? open.id : null)}
+          />
+        )}
         <FitViewControl />
         {editing && (
           <Button
@@ -892,6 +1124,8 @@ export function GraphView({ graph, positioned, editing, changes }) {
       {editing && (
         <editing.NodeInspector
           nodeId={open?.kind === "node" ? open.id : undefined}
+          toolbarIds={toolbarIds}
+          itemKey={itemKey}
           onGroup={() => group(open.id)}
           isVisible={!!openNode}
           node={openNode}
@@ -923,7 +1157,8 @@ export function GraphView({ graph, positioned, editing, changes }) {
         <editing.EdgeInspector
           edgeId={open?.kind === "edge" ? open.id : undefined}
           x={openEdgeAnchor?.x}
-          y={openEdgeAnchor && openEdgeAnchor.y - 14}
+          y={openEdgeAnchor?.y}
+          labelHeight={openEdge ? relationTextHeight(openEdge) + 10 : 0}
           relation={openEdge?.relation}
           edge={openEdge}
           graph={editedGraph}
@@ -942,6 +1177,9 @@ export function GraphView({ graph, positioned, editing, changes }) {
       {editing?.SubgraphInspector && (
         <editing.SubgraphInspector
           subgraphId={open?.kind === "subgraph" ? open.id : undefined}
+          toolbarIds={toolbarIds}
+          itemKey={itemKey}
+          graph={editedGraph}
           subgraph={
             open?.kind === "subgraph"
               ? ((editedGraph.subgraphs ?? []).find((s) => s.id === open.id) ??

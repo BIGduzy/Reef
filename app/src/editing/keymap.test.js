@@ -33,6 +33,12 @@ describe("keyAction", () => {
     expect(keyAction(press("ArrowUp"), null).action).toBe("move");
   });
 
+  it("adds after a node, and on its own with nothing or a subgraph selected", () => {
+    expect(keyAction(press("n"), "node").action).toBe("addNext");
+    expect(keyAction(press("n"), "subgraph").action).toBe("addAlone");
+    expect(keyAction(press("n"), null).action).toBe("addAlone");
+  });
+
   it("leaves keys with Ctrl, Cmd or Alt to the browser", () => {
     expect(keyAction(press("c", { ctrlKey: true }), "node")).toBe(null);
     expect(keyAction(press("Delete", { metaKey: true }), "node")).toBe(null);

@@ -1,6 +1,8 @@
 import { DagreAdapter } from "./DagreAdapter";
 import { MindmapLayout } from "./MindmapLayout";
 
+export { isBorderCrossed } from "./subgraphContent";
+
 // Layout engines by diagram type and engine name. Every engine lays out a graph model with the
 // same layout(graphModel, sizes) method. A diagram type with one engine of its own is always laid
 // out with it.
@@ -9,6 +11,7 @@ const layoutEngines = {
   Class: { dagre: DagreAdapter },
   Mindmap: { mindmap: MindmapLayout },
   "State diagram": { dagre: DagreAdapter },
+  C4: { dagre: DagreAdapter },
 };
 
 /**

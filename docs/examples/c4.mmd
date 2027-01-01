@@ -1,0 +1,15 @@
+C4Container
+    title Containers of Reef
+
+    Person(user, "User", "Edits diagrams by hand or as text")
+    Person(agent, "Agent", "Changes diagram files")
+    ContainerDb(files, "Diagram files", "Mermaid", "The source of truth of every diagram")
+    System_Boundary(reef, "Reef") {
+        Container(editor, "Editor", "React", "Draws the diagrams and turns every edit into text")
+        Container(server, "Local server", "Node.js, Express", "Watches the working directory")
+    }
+
+    Rel(user, editor, "Edits diagrams", "Browser")
+    BiRel(editor, server, "Loads and saves diagrams", "HTTP")
+    BiRel(server, files, "Reads, writes and watches")
+    Rel(agent, files, "Changes")

@@ -39,7 +39,7 @@ A new `.mmd` file appears in Reef without a review, and the user can open it fro
 
 ## Diagrams Reef can edit
 
-Reef edits flowcharts (with subgraphs), class diagrams, state diagrams (with composite states) and mindmaps. It shows other Mermaid diagram types read only, so the user reviews your changes to those but edits them as text.
+Reef edits flowcharts (with subgraphs), class diagrams, state diagrams (with composite states), mindmaps and C4 diagrams (`C4Context`, `C4Container`, `C4Component`, `C4Dynamic` and `C4Deployment`, not `c4-beta`). It shows other Mermaid diagram types read only, so the user reviews your changes to those but edits them as text.
 
 ## Running Reef
 

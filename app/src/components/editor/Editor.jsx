@@ -14,6 +14,7 @@ const editorRegistry = {
   Class: GraphStrategy,
   Mindmap: GraphStrategy,
   "State diagram": GraphStrategy,
+  C4: GraphStrategy,
 };
 
 /**

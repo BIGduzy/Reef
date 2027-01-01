@@ -1,5 +1,6 @@
 import { HighlightStyle, StreamLanguage } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
+import { C4_KINDS, C4_STATEMENTS } from "../../domain/c4";
 
 // Words that start a Mermaid statement or name a diagram type.
 const KEYWORDS = new Set([
@@ -36,6 +37,8 @@ const KEYWORDS = new Set([
   "mindmap",
   "gitGraph",
   "title",
+  ...C4_KINDS.map(({ kind }) => kind),
+  ...C4_STATEMENTS,
 ]);
 
 // Directions a flowchart can flow in.

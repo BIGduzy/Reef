@@ -1,5 +1,5 @@
 // Keys of the graph editor. Each binding works on the selection it names, a node, a node or a
-// subgraph (an item), any selection, or with or without one. Keys pressed with Ctrl, Cmd or Alt are left to the browser.
+// subgraph (an item), any selection, nothing or a subgraph (surroundings), or with or without one. Keys pressed with Ctrl, Cmd or Alt are left to the browser.
 export const KEYMAP = [
   {
     keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
@@ -22,7 +22,15 @@ export const KEYMAP = [
     action: "addNext",
     on: "node",
     description:
-      "Add a node after the selected node, a step, a class or an idea, and rename it. In a mindmap, Shift+N adds the idea next to it",
+      "Add a node after the selected node, a step, a class, an idea or an element, and rename it. In a mindmap, Shift+N adds the idea next to it",
+  },
+  {
+    keys: ["n", "N"],
+    label: "N",
+    action: "addAlone",
+    on: "surroundings",
+    description:
+      "In a C4 diagram with nothing or a boundary selected, add an element there and rename it",
   },
   {
     keys: ["r", "R"],
@@ -38,7 +46,7 @@ export const KEYMAP = [
     action: "pick",
     on: "selection",
     description:
-      "Pick what the inspector offers, in its order. Flowchart node: Process, Decision, Terminator. Subgraph: its direction. Class: no stereotype, then the stereotypes. Idea: its shape. Relation: its kinds",
+      "Pick what the inspector offers, in its order. Flowchart node: Process, Decision, Terminator. Subgraph: its direction. Class: no stereotype, then the stereotypes. Idea: its shape. C4 element: Person, System, Container, Component. Relation: its kinds",
   },
   {
     keys: ["c", "C"],
@@ -54,7 +62,7 @@ export const KEYMAP = [
     action: "group",
     on: "item",
     description:
-      "Put the selected node or subgraph in a new subgraph and rename it (flowcharts)",
+      "Put the selected node or subgraph in a new subgraph, composite state or boundary and rename it",
   },
   {
     keys: ["Delete"],
@@ -76,7 +84,8 @@ export const KEYMAP = [
     label: "Escape",
     action: "deselect",
     on: "any",
-    description: "Cancel renaming, or deselect",
+    description:
+      "Cancel renaming or drawing a relation, close a menu, or deselect",
   },
   {
     // A pointer gesture, listed with the keys so it can be found. No key starts it.
@@ -96,20 +105,27 @@ export const KEYMAP = [
   },
 ];
 
+// Whether a binding works for each kind of selection it can be on.
+const WORKS_ON = {
+  any: () => true,
+  selection: (selection) => !!selection,
+  node: (selection) => selection === "node",
+  item: (selection) => selection === "node" || selection === "subgraph",
+  surroundings: (selection) => !selection || selection === "subgraph",
+};
+
 /**
  * Action of a key press in the graph editor (if any)
  *
  * @param {{key: string, shiftKey: boolean, ctrlKey: boolean, metaKey: boolean, altKey: boolean}} event Key press
- * @param {"node"|"edge"|null} selection Kind of the selected item, or null when nothing is selected
+ * @param {"node"|"edge"|"subgraph"|null} selection Kind of the selected item, or null when nothing is selected
  * @returns {{action: string, key: string, shift: boolean}|null}
  */
 export function keyAction(event, selection) {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  const binding = KEYMAP.find((b) => b.keys.includes(event.key));
+  const binding = KEYMAP.find(
+    (b) => b.keys.includes(event.key) && WORKS_ON[b.on](selection),
+  );
   if (!binding) return null;
-  if (binding.on === "selection" && !selection) return null;
-  if (binding.on === "node" && selection !== "node") return null;
-  if (binding.on === "item" && selection !== "node" && selection !== "subgraph")
-    return null;
   return { action: binding.action, key: event.key, shift: event.shiftKey };
 }

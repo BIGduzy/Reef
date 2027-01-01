@@ -2,8 +2,8 @@ import { getBezierPath, Position } from "@xyflow/react";
 import { RELATION_GAP } from "../../domain/geometry/drawnGeometry";
 import { markerId } from "./RelationEdges";
 
-// Size and label of the node that dropping a relation on empty canvas creates.
-const NEW_NODE = { width: 160, height: 56, label: "New step" };
+// Size of the node that dropping a relation on empty canvas creates.
+const NEW_NODE = { width: 160, height: 56 };
 
 const OPPOSITE = {
   [Position.Top]: Position.Bottom,
@@ -89,6 +89,8 @@ function loopPath(node) {
  * @param {number} props.toX Horizontal position of the pointer
  * @param {number} props.toY Vertical position of the pointer
  * @param {string} props.connectionStatus Whether React Flow sees the connection as valid
+ * @param {(source: string) => string} [props.newLabelAfter] Label the node that is created after
+ * another one gets
  * @returns {JSX.Element}
  */
 export function ConnectionPreview({
@@ -99,6 +101,7 @@ export function ConnectionPreview({
   toX,
   toY,
   connectionStatus,
+  newLabelAfter = () => "New step",
 }) {
   const outcome = dropOutcome(fromNode, toNode, connectionStatus);
   const toPosition = OPPOSITE[fromPosition] ?? Position.Top;
@@ -117,6 +120,7 @@ export function ConnectionPreview({
     targetY: end.y,
     targetPosition: endPosition,
   });
+  const newLabel = outcome === "new" ? newLabelAfter(fromNode.id) : null;
   const path = outcome === "loop" ? loopPath(fromNode) : bezier;
   const showsArrow =
     outcome === "connect" || outcome === "new" || outcome === "loop";
@@ -142,7 +146,7 @@ export function ConnectionPreview({
             rx={10}
           />
           <text x={to.x} y={to.y + NEW_NODE.height / 2}>
-            {NEW_NODE.label}
+            {newLabel}
           </text>
         </g>
       )}

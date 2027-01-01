@@ -1,7 +1,7 @@
-import { NodeToolbar, Position } from "@xyflow/react";
 import { GroupIcon, TrashIcon } from "../ui/icons";
 import { NODE_TYPES, PICKABLE_NODE_TYPES } from "../../domain/flowchart";
 import { StyleClassSwatches } from "./StyleClassSwatches";
+import { NodeInspectorToolbar } from "./InspectorToolbar";
 
 // Shape class for each node type, so each button is drawn in the shape of the type it picks.
 const NODE_TYPE_SHAPE_CLASSES = {
@@ -9,10 +9,6 @@ const NODE_TYPE_SHAPE_CLASSES = {
   [NODE_TYPES.Decision]: "node-type-diamond",
   [NODE_TYPES.Terminator]: "node-type-stadium",
 };
-
-// Keeps the inspector above the edge label it can overlap. It has to be an inline style to
-// override the z-index NodeToolbar sets inline.
-const INSPECTOR_STYLE = { zIndex: 20 };
 
 /**
  * Inspector for a node in a flowchart
@@ -45,13 +41,7 @@ export function NodeInspector({
   onDelete,
 }) {
   return (
-    <NodeToolbar
-      nodeId={nodeId}
-      isVisible={isVisible}
-      position={Position.Top}
-      style={INSPECTOR_STYLE}
-      className="node-inspector nodrag nopan"
-    >
+    <NodeInspectorToolbar nodeId={nodeId} isVisible={isVisible}>
       <div className="node-inspector-row">
         <div className="node-inspector-types">
           {PICKABLE_NODE_TYPES.map((type, index) => (
@@ -97,6 +87,6 @@ export function NodeInspector({
         currentClassName={currentClassName}
         onSetClass={onSetClass}
       />
-    </NodeToolbar>
+    </NodeInspectorToolbar>
   );
 }

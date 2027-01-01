@@ -22,4 +22,7 @@ export const RELATIONS = {
   branch: {},
   // State diagram transition.
   transition: { marker: "arrow" }, //       -->
+  // C4 diagram relations.
+  c4Relation: { marker: "arrow" }, //       Rel
+  c4BackRelation: {}, //                    Rel_Back
 };

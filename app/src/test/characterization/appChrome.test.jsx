@@ -263,7 +263,7 @@ describe("tabs", () => {
       qa(".diagram-selector-type").map(
         (b) => b.querySelector(".diagram-selector-name").textContent,
       ),
-    ).toEqual(["Flowchart", "Class", "Mindmap", "State diagram"]);
+    ).toEqual(["Flowchart", "Class", "Mindmap", "State diagram", "C4"]);
 
     commitInput(q(".tab-rename-input"), "");
     fireEvent.click(q(".tab-new"));
@@ -399,6 +399,28 @@ describe("status bar and app bar", () => {
     expect(qa(".react-flow__node")).toHaveLength(15);
   });
 
+  it("a C4 diagram also shows its kind, and picking another one rewrites its header", async () => {
+    await addDiagram("c4.mmd", 'C4Context\n    System(a, "A")\n');
+    useDiagramStore.setState({ activeTab: "c4.mmd" });
+    app = renderApp();
+    const kind = qa(".statusbar .dropdown")[2];
+    fireEvent.click(kind.querySelector(".dropdown-trigger"));
+    const options = [...kind.querySelectorAll(".dropdown-option")];
+    expect(options.map((o) => o.textContent)).toEqual([
+      "Context",
+      "Container",
+      "Component",
+      "Dynamic",
+      "Deployment",
+    ]);
+    fireEvent.click(options[4]);
+    await waitFor(() =>
+      expect(readDiagram("c4.mmd").source).toBe(
+        'C4Deployment\n    System(a, "A")\n',
+      ),
+    );
+  });
+
   it("picking a diagram type sets it without touching the source; the next parse sets it back", async () => {
     await addDiagram("typed.mmd", "flowchart TD\n    A --> B\n");
     useDiagramStore.setState({ activeTab: "typed.mmd" });
@@ -409,6 +431,7 @@ describe("status bar and app bar", () => {
       (o) => [o.textContent, o.disabled],
     );
     expect(options).toEqual([
+      ["C4", false],
       ["Class", false],
       ["Flowchart", false],
       ["Mindmap", false],

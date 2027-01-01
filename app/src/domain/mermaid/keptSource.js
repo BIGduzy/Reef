@@ -4,6 +4,7 @@ export const HEADERS = {
   Class: /^\s*classDiagram(-v2)?\b/,
   Mindmap: /^\s*mindmap\b/,
   "State diagram": /^\s*stateDiagram(-v2)?\b/,
+  C4: /^\s*C4(Context|Container|Component|Dynamic|Deployment)\b/,
 };
 
 // Words that start a statement which doesn't declare a node itself.
@@ -115,9 +116,15 @@ export function statementKey(line) {
  *
  * @param {string} source Source text of a diagram
  * @param {RegExp} [header] Start of the diagram's header line, a flowchart's by default
+ * @param {(line: string) => string|null} [keyOf] Key of what a line declares, as statementKey gives
+ * it by default
  * @returns {{before: string[], header: string|null, comments: {lines: string[], key: string}[], after: string[]}}
  */
-export function keptSource(source, header = HEADERS.Flowchart) {
+export function keptSource(
+  source,
+  header = HEADERS.Flowchart,
+  keyOf = statementKey,
+) {
   const lines = source.split("\n");
   if (lines.at(-1) === "") lines.pop();
   const kept = { before: [], header: null, comments: [], after: [] };
@@ -142,7 +149,7 @@ export function keptSource(source, header = HEADERS.Flowchart) {
       continue;
     }
     if (line.trim() === "" || pending.length === 0) continue;
-    const key = statementKey(line);
+    const key = keyOf(line);
     if (key === null) continue;
     kept.comments.push({ lines: pending, key });
     pending = [];
@@ -177,20 +184,31 @@ function withFrontMatter(before, frontMatter) {
  * gone, or that came after the last statement, at the end. Sections are split by a blank line.
  *
  * @param {{text: string, key: string|null}[][]} sections Lines to write, each with the key of what
- * it declares, as statementKey gives it
+ * it declares, as keyOf gives it
  * @param {Object} options
  * @param {string} [options.previousSource] Text the diagram had before (if any)
  * @param {RegExp} options.header Start of the diagram's header line
  * @param {string} options.defaultHeader Header to write when the previous text has none
  * @param {string[]} [options.frontMatter] Lines of the front matter to write in place of the
  * previous text's front matter (if any), without the lines of dashes around it
+ * @param {(line: string) => string|null} [options.keyOf] Key of what a line declares, as
+ * statementKey gives it by default
+ * @param {(header: string) => string} [options.rewriteHeader] Header to write for the one the
+ * previous text has, that same one by default
  * @returns {string}
  */
 export function writeWithKept(
   sections,
-  { previousSource = "", header, defaultHeader, frontMatter },
+  {
+    previousSource = "",
+    header,
+    defaultHeader,
+    frontMatter,
+    keyOf = statementKey,
+    rewriteHeader = (written) => written,
+  },
 ) {
-  const kept = keptSource(previousSource, header);
+  const kept = keptSource(previousSource, header, keyOf);
   if (frontMatter) kept.before = withFrontMatter(kept.before, frontMatter);
   const commentsByKey = new Map();
   for (const { lines, key } of kept.comments) {
@@ -209,7 +227,7 @@ export function writeWithKept(
   const end = [...[...commentsByKey.values()].flat(), ...kept.after];
   return [
     ...kept.before,
-    kept.header ?? defaultHeader,
+    kept.header === null ? defaultHeader : rewriteHeader(kept.header),
     body + end.map((line) => `${line}\n`).join(""),
   ].join("\n");
 }

@@ -58,6 +58,31 @@ describe("createRelation", () => {
     ).toEqual({ kind: "addEdge", source: "P", target: "P" });
   });
 
+  it("changes nothing after it is cancelled, and the next drag works again", () => {
+    const cancelled = run([
+      { type: "start", nodeId: "P" },
+      { type: "leaveOrigin" },
+      { type: "cancel" },
+      { type: "drop", source: "P", target: "Q" },
+    ]);
+    expect(cancelled.command).toBeUndefined();
+    const released = createRelation(
+      cancelled,
+      { type: "release", source: "P", overNode: false },
+      graph,
+    );
+    expect(released).toEqual(createIdle);
+    const next = createRelation(
+      cancelled,
+      { type: "start", nodeId: "P" },
+      graph,
+    );
+    expect(
+      createRelation(next, { type: "drop", source: "P", target: "Q" }, graph)
+        .command,
+    ).toEqual({ kind: "addEdge", source: "P", target: "Q" });
+  });
+
   it("a release over empty canvas adds a new step when the source has room; not while reconnecting", () => {
     const start = run([{ type: "start", nodeId: "P" }]);
     expect(
@@ -122,6 +147,21 @@ describe("reconnectRelation", () => {
     expect(reconnectRelation(dropped, { type: "end" }, graph)).toEqual(
       reconnectIdle,
     );
+  });
+
+  it("a drop after it is cancelled changes nothing", () => {
+    const cancelled = reconnectRelation(
+      { state: "moving", edge: "e1" },
+      { type: "cancel" },
+      graph,
+    );
+    expect(
+      reconnectRelation(
+        cancelled,
+        { type: "drop", source: "S", target: "Q" },
+        graph,
+      ),
+    ).toEqual(reconnectIdle);
   });
 
   it("a refused drop changes nothing", () => {

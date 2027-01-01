@@ -10,6 +10,8 @@
   --mindmap-root: #d5dbe0;
   --mindmap-line: #b4bec5;
   --note-stroke: #e3d08f;
+  /* Border of a C4 boundary, stronger than other lines. */
+  --boundary-line: #7d8b93;
   --line: #d8dee1;
   --accent: #2f6fed;
   --accent-soft: #e8f0fe;
@@ -36,6 +38,7 @@
     --mindmap-root: #4a555c;
     --mindmap-line: #4f5a61;
     --note-stroke: #3c474e;
+    --boundary-line: #74838c;
     --line: #2d363c;
     --accent: #6d9bff;
     --accent-soft: #1d2b44;
@@ -543,6 +546,7 @@ body,
   background: var(--page);
   color: var(--ink-soft);
   font-size: 11px;
+  text-align: center;
   white-space: pre;
 }
 
@@ -578,6 +582,15 @@ body,
   display: flex;
   align-items: flex-end;
   gap: 8px;
+}
+
+.canvas-notice {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
 }
 
 /* Legend (Legend.jsx): one swatch + name per mermaid class used in the diagram */
@@ -711,11 +724,6 @@ body,
 @keyframes inspector-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -918,13 +926,20 @@ body,
   );
 }
 
+/* A C4 boundary stands out more, since it often is the only thing around its
+   elements. */
+.subgraph-box-boundary {
+  border-width: 2px;
+  border-color: var(--subgraph-stroke, var(--boundary-line));
+}
+
 .subgraph-title {
   position: absolute;
   top: 6px;
   left: 12px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--boundary-color, var(--ink-soft));
   white-space: pre;
 }
 
@@ -1274,9 +1289,10 @@ body,
   z-index: 11;
 }
 
+/* Mixed with the page instead of see-through, so the line doesn't show
+   through the text. */
 .relation-edge-label-empty {
-  color: var(--ink-soft);
-  opacity: 0.6;
+  color: color-mix(in srgb, var(--ink-soft) 60%, var(--page));
   font-style: italic;
 }
 
@@ -2022,6 +2038,13 @@ body,
   background: var(--surface-raised);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   font-size: 12px;
+  overflow-y: auto;
+}
+
+/* As tall as the view at most, less the margin of its panel. */
+.react-flow__panel:has(> .keyboard-shortcuts) {
+  display: flex;
+  max-height: calc(100% - 30px);
 }
 
 .keyboard-shortcuts-header {
@@ -2437,6 +2460,37 @@ body,
   white-space: nowrap;
 }
 
+.diagram-title-editable {
+  padding: 0 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.diagram-title-editable:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.diagram-title-empty {
+  color: color-mix(in srgb, var(--ink-soft) 60%, var(--page));
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.diagram-title-field {
+  width: 320px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  outline: 1.5px solid var(--accent);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  pointer-events: all;
+}
+
 /* Choice of diagram type for a diagram that has nothing parsed yet
    (DiagramSelector): a large picture of each diagram type Reef can edit. */
 .diagram-selector {
@@ -2445,6 +2499,7 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   justify-content: center;
   gap: 32px;
   padding: 24px;
@@ -2622,4 +2677,146 @@ body,
 .inspector-delete:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* Elements of a C4 diagram (C4Element.jsx), an SVG outline behind the text,
+   in its own colors or those of its type, set on the node. Line heights
+   and the room around the text are those of C4_BOX in drawnGeometry.js. */
+.graph-node-c4 {
+  position: relative;
+  padding: 0 16px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c4-shape {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.c4-shape > * {
+  fill: var(--node-fill);
+  stroke: var(--node-stroke, color-mix(in srgb, var(--node-fill) 80%, black));
+  stroke-width: 1.5px;
+}
+
+.c4-shape > .c4-shape-line {
+  fill: none;
+}
+
+.c4-element {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  white-space: pre;
+}
+
+.c4-element .graph-node-label {
+  font-weight: 600;
+}
+
+.c4-element-type,
+.c4-element-description {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.c4-element-type {
+  opacity: 0.85;
+}
+
+/* Type and description of a C4 boundary, below its title. */
+.subgraph-lines {
+  position: absolute;
+  top: 26px;
+  left: 12px;
+  right: 12px;
+  color: var(--boundary-color, var(--ink-soft));
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Technology of a C4 relation, below its label. */
+.relation-edge-technology {
+  display: block;
+  font-style: italic;
+  text-align: center;
+}
+
+/* Text fields of an inspector (InspectorTextField.jsx). */
+.inspector-text-fields {
+  align-items: flex-start;
+}
+
+.inspector-text-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.inspector-text-field input,
+.inspector-text-field textarea {
+  width: 100%;
+  min-width: 120px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  resize: none;
+}
+
+.inspector-action:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* Long text wraps instead of making the inspector wider, so the width doesn't come from the text. */
+.inspector-text-field textarea {
+  width: 0;
+  min-width: max(100%, 120px);
+  max-height: 120px;
+  field-sizing: content;
+}
+
+.inspector-hint {
+  max-width: 260px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.c4-color-picker {
+  position: relative;
+}
+
+/* Below the button, since an inspector is often at the top of the view. */
+.c4-color-picker .class-style-menu {
+  top: 100%;
+  right: 0;
+  bottom: auto;
+  left: auto;
+  z-index: 1;
+  margin: 8px 0 0;
+}
+
+.c4-color-reset {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
 }

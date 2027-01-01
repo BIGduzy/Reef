@@ -540,6 +540,20 @@ describe("keyboard", () => {
       fireEvent.keyDown(document.body, { key, ...extra });
     });
 
+  it("N on a node nothing can follow says so, and the name typed after it does nothing", () => {
+    const before = readDiagram(TAB).source;
+    const start = graph().nodes.find((n) => n.role === "Start");
+    fireEvent.click(nodeEl(start.id));
+    press("n");
+    expect(q(".canvas-notice")).not.toBe(null);
+    for (const key of ["D", "c", "2", "Backspace", "n"]) press(key);
+    expect(q(".canvas-notice")).not.toBe(null);
+    press("Enter");
+    expect(q(".canvas-notice")).toBe(null);
+    expect(q(".graph-node-label-input")).toBe(null);
+    expect(readDiagram(TAB).source).toBe(before);
+  });
+
   it("an arrow key selects the first node, then the nearest node in that direction", async () => {
     press("ArrowDown");
     expect(nodeEl("Start").className).toContain("graph-node-wrapper-selected");

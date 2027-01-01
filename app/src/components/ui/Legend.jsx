@@ -1,79 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { nextClassName } from "../../editing/applyEditToGraph";
 import { isRenaming } from "../../editing/gestures/inlineRename";
 import { AcceptChangeButton } from "../renderer/AcceptChangeButton";
 import { useInlineRename } from "../renderer/useInlineRename";
 import { CloseIcon } from "./icons";
-
-const COMMIT_DEBOUNCE_MS = 300;
-
-/**
- * Menu with fill and text color pickers for a class
- *
- * Changes are committed after a short pause, because a native color input fires onChange
- * continuously while the user drags inside the picker. Clicking outside the menu closes it.
- *
- * @param {Object} props
- * @param {Object} props.style Current style of the class
- * @param {(style: Object) => void} props.onChangeStyle Called with the new style of the class
- * @param {() => void} props.onClose Called when the user clicks outside the menu
- * @returns {JSX.Element}
- */
-function ClassStyleMenu({ style, onChangeStyle, onClose }) {
-  const menuRef = useRef(null);
-  const commitTimerRef = useRef(null);
-  const [localStyle, setLocalStyle] = useState(style);
-
-  useEffect(() => {
-    setLocalStyle(style);
-  }, [style]);
-
-  useEffect(() => {
-    const onDocumentClick = (event) => {
-      if (!menuRef.current?.contains(event.target)) onClose();
-    };
-    document.addEventListener("mousedown", onDocumentClick);
-    return () => document.removeEventListener("mousedown", onDocumentClick);
-  }, [onClose]);
-
-  const applyChange = (nextStyle) => {
-    setLocalStyle(nextStyle);
-    clearTimeout(commitTimerRef.current);
-    commitTimerRef.current = setTimeout(
-      () => onChangeStyle(nextStyle),
-      COMMIT_DEBOUNCE_MS,
-    );
-  };
-
-  return (
-    <div
-      ref={menuRef}
-      className="class-style-menu"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <label>
-        Fill
-        <input
-          type="color"
-          value={localStyle.fill ?? "#ffffff"}
-          onChange={(event) =>
-            applyChange({ ...localStyle, fill: event.target.value })
-          }
-        />
-      </label>
-      <label>
-        Text
-        <input
-          type="color"
-          value={localStyle.color ?? "#000000"}
-          onChange={(event) =>
-            applyChange({ ...localStyle, color: event.target.value })
-          }
-        />
-      </label>
-    </div>
-  );
-}
+import { StyleMenu } from "./StyleMenu";
 
 /**
  * Row of the legend with a class's swatch, name and delete button
@@ -159,7 +90,7 @@ function LegendRow({
         </button>
       )}
       {styleMenuOpen && (
-        <ClassStyleMenu
+        <StyleMenu
           style={classDef.style}
           onChangeStyle={(style) =>
             onEdit({
