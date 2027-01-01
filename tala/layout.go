@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/d2lang/d2/d2ast"
@@ -10,6 +11,7 @@ import (
 	"github.com/d2lang/d2/d2layouts/d2talalayout"
 	"github.com/d2lang/d2/d2target"
 	"github.com/d2lang/d2/lib/geo"
+	"github.com/d2lang/d2/lib/label"
 )
 
 // Size is the width and height of a box or a label.
@@ -27,12 +29,15 @@ type Node struct {
 	Size
 }
 
-// Group is a box around the nodes and groups in it. Its size is only used when nothing is in it.
+// Group is a box around the nodes and groups in it, with a title at its top. Its size is only used
+// when nothing is in it.
 type Group struct {
 	ID     string `json:"id"`
 	Parent string `json:"parent"`
 	// Direction is the direction the group's content flows in (if it has its own).
 	Direction string `json:"direction"`
+	// Title is the size of the title, which nothing in the group or passing through it covers.
+	Title Size `json:"title"`
 	Size
 }
 
@@ -124,6 +129,15 @@ func (b *builder) group(id string) (*d2graph.Object, error) {
 	}
 	object := b.add(id, around, d2target.ShapeRectangle, group.Size)
 	object.Direction.Value = group.Direction
+	if group.Title.Width > 0 {
+		object.Label.Value = "title"
+		object.LabelDimensions = d2target.TextDimensions{
+			Width:  int(math.Ceil(group.Title.Width)),
+			Height: int(math.Ceil(group.Title.Height)),
+		}
+		position := label.InsideTopLeft.String()
+		object.LabelPosition = &position
+	}
 	return object, nil
 }
 

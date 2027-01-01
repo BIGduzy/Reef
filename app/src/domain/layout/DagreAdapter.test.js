@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { nodeBehaviorFor } from "../flowchart";
 import { drawnSizes } from "../geometry/drawnGeometry";
 import { DagreAdapter } from "./DagreAdapter";
+import { layOut } from "./layoutGraph";
 
 const graphNode = (id, label, type, role) => ({
   id,
@@ -42,14 +43,18 @@ const GRAPH = {
 };
 
 describe("node type (Start/Process/Decision/End) reaching the layout engine", () => {
-  it("hands every role-carrying node to DagreAdapter and positions it", () => {
+  it("hands every role-carrying node to DagreAdapter and positions it", async () => {
     const graphModel = GRAPH;
     const roleById = Object.fromEntries(
       graphModel.nodes.map((n) => [n.id, n.role]),
     );
 
     // Checks that the layout positions every node of the graph model it's given.
-    const positioned = DagreAdapter.layout(graphModel, drawnSizes(graphModel));
+    const positioned = await layOut(
+      DagreAdapter,
+      graphModel,
+      drawnSizes(graphModel),
+    );
     const positionedIds = positioned.nodes.map((n) => n.id).sort();
     expect(positionedIds).toEqual(Object.keys(roleById).sort());
 
@@ -90,7 +95,7 @@ describe("node type (Start/Process/Decision/End) reaching the layout engine", ()
 });
 
 describe("a relation from a node to itself", () => {
-  it("leaves through the node's bottom, passes its right side and enters through its top", () => {
+  it("leaves through the node's bottom, passes its right side and enters through its top", async () => {
     const graphModel = {
       nodes: [
         graphNode("A", "Alpha", "Process", "Process"),
@@ -99,7 +104,11 @@ describe("a relation from a node to itself", () => {
       edges: [edge("A", "A", "again"), edge("A", "B")],
       classDefs: [],
     };
-    const positioned = DagreAdapter.layout(graphModel, drawnSizes(graphModel));
+    const positioned = await layOut(
+      DagreAdapter,
+      graphModel,
+      drawnSizes(graphModel),
+    );
     const node = positioned.nodes.find((n) => n.id === "A");
     const loop = positioned.edges.find(
       (e) =>
@@ -138,8 +147,9 @@ describe("subgraphs", () => {
     inner.x + inner.width <= outer.x + outer.width &&
     inner.y + inner.height <= outer.y + outer.height;
 
-  it("draws a box around each subgraph's nodes and nested subgraphs, with room for its title", () => {
-    const positioned = DagreAdapter.layout(
+  it("draws a box around each subgraph's nodes and nested subgraphs, with room for its title", async () => {
+    const positioned = await layOut(
+      DagreAdapter,
       subgraphGraph,
       drawnSizes(subgraphGraph),
     );
@@ -154,8 +164,9 @@ describe("subgraphs", () => {
     expect(box("empty").width).toBeGreaterThan(0);
   });
 
-  it("routes a relation to a subgraph straight between the box centers", () => {
-    const positioned = DagreAdapter.layout(
+  it("routes a relation to a subgraph straight between the box centers", async () => {
+    const positioned = await layOut(
+      DagreAdapter,
       subgraphGraph,
       drawnSizes(subgraphGraph),
     );
@@ -167,7 +178,7 @@ describe("subgraphs", () => {
     expect(empty.y).toBeGreaterThan(c.y + c.height);
   });
 
-  it("ranks a group even when an outside node also connects to a member", () => {
+  it("ranks a group even when an outside node also connects to a member", async () => {
     const graph = {
       ...subgraphGraph,
       nodes: [...subgraphGraph.nodes, graphNode("start", "Start", "Process")],
@@ -178,7 +189,7 @@ describe("subgraphs", () => {
         edge("outer", "c"),
       ],
     };
-    const positioned = DagreAdapter.layout(graph, drawnSizes(graph));
+    const positioned = await layOut(DagreAdapter, graph, drawnSizes(graph));
     const outer = positioned.subgraphs.find((s) => s.id === "outer");
     const start = positioned.nodes.find((n) => n.id === "start");
     const c = positioned.nodes.find((n) => n.id === "c");
@@ -189,7 +200,7 @@ describe("subgraphs", () => {
     );
   });
 
-  it("orders two groups linked both by their boxes and by individual members", () => {
+  it("orders two groups linked both by their boxes and by individual members", async () => {
     const graph = {
       nodes: ["a", "b", "c", "d"].map((id, i) => ({
         ...graphNode(id, id, "Process"),
@@ -199,7 +210,7 @@ describe("subgraphs", () => {
       edges: [edge("left", "right"), edge("a", "c")],
       direction: "LR",
     };
-    const positioned = DagreAdapter.layout(graph, drawnSizes(graph));
+    const positioned = await layOut(DagreAdapter, graph, drawnSizes(graph));
     const [left, right] = positioned.subgraphs;
     expect(right.x).toBeGreaterThan(left.x + left.width);
     expect(positioned.nodes).toHaveLength(4);
@@ -209,14 +220,18 @@ describe("subgraphs", () => {
 
 describe("class relations", () => {
   const cls = (id) => ({ id, label: id, type: "Class", role: null });
-  const positionsOf = (edges, direction) => {
+  const positionsOf = async (edges, direction) => {
     const graphModel = {
       nodes: [cls("A"), cls("B")],
       edges,
       subgraphs: [],
       direction,
     };
-    const positioned = DagreAdapter.layout(graphModel, drawnSizes(graphModel));
+    const positioned = await layOut(
+      DagreAdapter,
+      graphModel,
+      drawnSizes(graphModel),
+    );
     return Object.fromEntries(positioned.nodes.map((n) => [n.id, n]));
   };
   const inheritance = (markerFirst) => ({
@@ -228,17 +243,17 @@ describe("class relations", () => {
     markerFirst,
   });
 
-  it("rank from the class their text writes first, like Mermaid", () => {
+  it("rank from the class their text writes first, like Mermaid", async () => {
     // A <|-- B
-    const targetFirst = positionsOf([inheritance(true)]);
+    const targetFirst = await positionsOf([inheritance(true)]);
     expect(targetFirst.A.y).toBeLessThan(targetFirst.B.y);
     // B --|> A
-    const sourceFirst = positionsOf([inheritance(false)]);
+    const sourceFirst = await positionsOf([inheritance(false)]);
     expect(sourceFirst.B.y).toBeLessThan(sourceFirst.A.y);
   });
 
-  it("put the first written class on the right when the diagram flows right to left", () => {
-    const positions = positionsOf([inheritance(false)], "RL");
+  it("put the first written class on the right when the diagram flows right to left", async () => {
+    const positions = await positionsOf([inheritance(false)], "RL");
     expect(positions.B.x).toBeGreaterThan(positions.A.x);
   });
 });
@@ -280,8 +295,12 @@ describe("subgraphs with a direction of their own", () => {
     edges: [arrow("a", "b"), arrow("b", "c"), ...edges],
     classDefs: [],
   });
-  const laidOut = (graphModel) => {
-    const positioned = DagreAdapter.layout(graphModel, drawnSizes(graphModel));
+  const laidOut = async (graphModel) => {
+    const positioned = await layOut(
+      DagreAdapter,
+      graphModel,
+      drawnSizes(graphModel),
+    );
     return {
       positioned,
       box: (id) =>
@@ -290,8 +309,8 @@ describe("subgraphs with a direction of their own", () => {
     };
   };
 
-  it("flow that way when nothing crosses into them, and their box holds their content", () => {
-    const { box } = laidOut(model([arrow("start", "row")]));
+  it("flow that way when nothing crosses into them, and their box holds their content", async () => {
+    const { box } = await laidOut(model([arrow("start", "row")]));
     expect(box("a").x).toBeLessThan(box("b").x);
     expect(box("b").x).toBeLessThan(box("c").x);
     expect(Math.abs(box("a").y - box("c").y)).toBeLessThan(1);
@@ -308,15 +327,15 @@ describe("subgraphs with a direction of their own", () => {
     expect(box("row").y).toBeGreaterThan(box("start").y);
   });
 
-  it("follow the diagram when a relation crosses into them, like Mermaid", () => {
-    const { box } = laidOut(model([arrow("start", "a")]));
+  it("follow the diagram when a relation crosses into them, like Mermaid", async () => {
+    const { box } = await laidOut(model([arrow("start", "a")]));
     expect(box("a").y).toBeLessThan(box("b").y);
     expect(box("b").y).toBeLessThan(box("c").y);
   });
 });
 
 describe("relations between the same two nodes", () => {
-  it("stacks their labels where they share a route, so no label covers another", () => {
+  it("stacks their labels where they share a route, so no label covers another", async () => {
     const node = (id) => ({ id, label: id, type: "Process", parent: null });
     const edge = (id, label) => ({
       id,
@@ -334,7 +353,7 @@ describe("relations between the same two nodes", () => {
       ],
     };
     const sizes = drawnSizes(graphModel);
-    const positioned = DagreAdapter.layout(graphModel, sizes);
+    const positioned = await layOut(DagreAdapter, graphModel, sizes);
     const [first, second, third] = positioned.edges;
     expect(third.labelPos).toBe(null);
     expect(first.labelPos.x).toBe(second.labelPos.x);

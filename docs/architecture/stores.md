@@ -16,7 +16,7 @@ What does each store hold, and which component reads or writes what?
 | `diagramStore` | `diagrams[tab].review` | Review of a change made outside Reef (if any): `incoming` (the changed file's `text`, and its matched set or `error`), `removed` (the file was deleted) and `diff` (`lines`, and `graph`, `positioned`, `marks` and `before` when both sides have a graph). The diagram's own fields stay the version in Reef |
 | `diagramStore` | `editingTab` | Tab whose name is being edited |
 | `diagramStore` | `projectPath`, `isEditingPath` | Working directory, and whether its path is being edited |
-| `configStore` | `layoutEngine` | Preferred layout engine |
+| `configStore` | `layoutEngines` | Names of the preferred layout engines: `plain` for most diagrams, and `styled` for a graph that names its own as `layoutStyle`, such as a mindmap, or null to follow the graph |
 | `configStore` | `layoutPrograms` | Layout engines outside the browser that can be used, such as `tala` |
 | `configStore` | `sourcePanelMode` | `closed`, `fixed` or `fit` |
 
@@ -29,7 +29,7 @@ What does each store hold, and which component reads or writes what?
 | `TabBar` | `tabs`, `activeTab`, `editingTab`, tabs not synced with disk, tabs with a review | `setActiveTab`, `startRename`, `closeTab`, `reorderTabs`; calls `createDiagram` and `renameDiagram` |
 | `SourcePanel` | `activeTab`, the latest source of the active diagram, the changed file's text under review, `sourcePanelMode` | `setSourcePending`, `cycleSourcePanelMode`; calls `applySource` |
 | `ErrorBanner` | `diagrams[activeTab].error` | – |
-| `StatusBar` | `activeTab`, `diagrams[activeTab]`, `layoutEngine`, `layoutPrograms`, `runningLayouts` | `setLayoutEngine`; calls `changeDiagramType` with the picked type |
+| `StatusBar` | `activeTab`, `diagrams[activeTab]`, `layoutEngines`, `layoutPrograms`, `runningLayouts` | `setLayoutEngines`; calls `changeDiagramType` with the picked type |
 | `AppBar` | `projectPath`, `isEditingPath` | `startEditPath`, `setProjectPath` |
 
 Only pipeline entry functions call `commitDiagram` (which sets `status` to `ready`) and

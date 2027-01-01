@@ -3,7 +3,7 @@ import mermaid from "mermaid";
 import { renderToStaticMarkup } from "react-dom/server";
 import { drawnRoutes, drawnSizes } from "../../domain/geometry/drawnGeometry";
 import { routePath } from "../../domain/geometry/routePath";
-import { DEFAULT_ENGINE } from "../../domain/layout";
+import { DEFAULT_ENGINES } from "../../domain/layout";
 import { parse } from "../../domain/mermaid";
 import { editSource } from "../../pipeline/editSource";
 import { runPipeline } from "../../pipeline/runPipeline";
@@ -319,7 +319,9 @@ export async function renderDiagram(
   if (!source.trim()) throw new Error("The diagram is empty");
   const { graph, positioned, error } = await runPipeline(editSource, {
     source,
-    preferredEngine: layout ?? DEFAULT_ENGINE,
+    preferredEngines: layout
+      ? { plain: layout, styled: layout }
+      : DEFAULT_ENGINES,
     strictLayout: !!layout,
     runProgram,
     parse: (text) => parse(text, mermaid),

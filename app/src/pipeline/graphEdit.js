@@ -1,5 +1,5 @@
-// The context starts with type, graph, the diagram's text, command, preferredEngine, parse and
-// signal.
+// The context starts with type, graph, the diagram's text, command, preferredEngines, parse
+// and signal.
 // applyCommand replaces graph with the edited graph.
 // serializeGraph replaces type, graph and text with source, keeping the text's comments.
 // The editSource steps then parse and lay out that source.
@@ -18,7 +18,7 @@ function applyCommand(ctx) {
 function serializeGraph(ctx) {
   return {
     source: serialize(ctx.type, ctx.graph, ctx.text),
-    preferredEngine: ctx.preferredEngine,
+    preferredEngines: ctx.preferredEngines,
     parse: ctx.parse,
     signal: ctx.signal,
   };

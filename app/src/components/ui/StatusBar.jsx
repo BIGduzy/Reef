@@ -8,7 +8,11 @@ import { changeDiagramType } from "../../pipeline/changeDiagramType";
 import { C4_KINDS } from "../../domain/c4";
 import { DIAGRAM_TYPES } from "../../domain/diagramTypes";
 import { REEF_VERSION } from "../../domain/reefVersion";
-import { layoutEngineFor, layoutEnginesFor } from "../../domain/layout";
+import {
+  engineNameFor,
+  layoutEnginesOf,
+  withPickedEngine,
+} from "../../domain/layout";
 import { SUBGRAPH_DIRECTIONS } from "../../editing/subgraphEdits";
 import { useConfigStore } from "../../stores/configStore";
 import { Dropdown } from "./Dropdown";
@@ -39,20 +43,20 @@ const NO_PROGRAM = "This Reef was built without TALA";
 /**
  * Layout engines a user can switch to
  *
+ * @param {Object|null} graph Graph model (if any) to lay out
  * @param {string[]} programs Names of the engines outside the browser that can be used
  * @returns {{value: string, label: string, disabled?: boolean, title?: string}[]}
  */
-function layoutOptions(programs) {
-  const hasTala = programs.includes("tala");
-  return [
-    { value: "dagre", label: "Dagre" },
-    {
-      value: "tala",
-      label: "TALA",
-      disabled: !hasTala,
-      title: hasTala ? undefined : NO_PROGRAM,
-    },
-  ];
+function layoutOptions(graph, programs) {
+  return layoutEnginesOf(graph).map(({ name, label }) => {
+    const isMissing = name === "tala" && !programs.includes(name);
+    return {
+      value: name,
+      label,
+      disabled: isMissing,
+      title: isMissing ? NO_PROGRAM : undefined,
+    };
+  });
 }
 
 /**
@@ -67,8 +71,8 @@ function layoutOptions(programs) {
 export function StatusBar() {
   const activeTab = useDiagramStore((state) => state.activeTab);
   const diagram = useDiagramStore((state) => state.diagrams[state.activeTab]);
-  const layoutEngine = useConfigStore((state) => state.layoutEngine);
-  const setLayoutEngine = useConfigStore((state) => state.setLayoutEngine);
+  const layoutEngines = useConfigStore((state) => state.layoutEngines);
+  const setLayoutEngines = useConfigStore((state) => state.setLayoutEngines);
   const layoutPrograms = useConfigStore((state) => state.layoutPrograms);
   const isLayingOut = useDiagramStore((state) => state.runningLayouts > 0);
 
@@ -80,12 +84,6 @@ export function StatusBar() {
     return <footer className="statusbar">{version}</footer>;
   }
 
-  const engines = layoutEnginesFor(diagram.type);
-  const ownLayout =
-    engines && !(layoutEngine in engines)
-      ? `${layoutEngineFor(diagram.type, layoutEngine).label} layout`
-      : null;
-
   return (
     <footer className="statusbar">
       <SyncStatus
@@ -93,16 +91,13 @@ export function StatusBar() {
         isUnderReview={!!diagram.review}
       />
       <span className="statusbar-sep">·</span>
-      {/* A diagram type with a layout of its own, such as a mindmap's tree, has nothing to pick. */}
-      {ownLayout ? (
-        <span>{ownLayout}</span>
-      ) : (
-        <Dropdown
-          value={layoutEngine}
-          options={layoutOptions(layoutPrograms)}
-          onChange={setLayoutEngine}
-        />
-      )}
+      <Dropdown
+        value={engineNameFor(diagram.graph, layoutEngines)}
+        options={layoutOptions(diagram.graph, layoutPrograms)}
+        onChange={(name) =>
+          setLayoutEngines(withPickedEngine(layoutEngines, diagram.graph, name))
+        }
+      />
       {isLayingOut && (
         <span className="statusbar-layout" role="status">
           Laying out…

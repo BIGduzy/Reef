@@ -21,7 +21,7 @@ sequenceDiagram
     end
 
     User->>StatusBar: picks a layout engine
-    StatusBar->>configStore: preferred engine
+    StatusBar->>configStore: preferred engines
     configStore-->>layoutSync: the diagram that is shown was laid out with another engine
     layoutSync->>applySource: its latest text
     Note over applySource: editSource pipeline, see flows/editSource.mmd
@@ -34,6 +34,8 @@ sequenceDiagram
 %% The other diagrams are laid out again when they are opened, by the same check. Text that doesn't
 %% parse fails again, so its error and the previous diagram stay. A layout that fails isn't tried again
 %% until the diagram changes.
+%% A mindmap has Radial and Tidy tree in the menu too. What is picked for a mindmap goes for all
+%% mindmaps and leaves the other diagrams as they are.
 %% TALA is disabled in the menu when Reef was built without it (`findLayoutPrograms()` asks the server
 %% at startup).
 %% Entry point: `startLayoutSync()` in `app/src/pipeline/layoutSync.js`, started from `app/src/main.jsx`.

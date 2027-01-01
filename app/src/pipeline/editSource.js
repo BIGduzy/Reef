@@ -1,16 +1,22 @@
-// The context starts with source, preferredEngine, parse, the diagram type (if any) to lay the text
+// The context starts with source, preferredEngines, parse, the diagram type (if any) to lay the text
 // out as, and the signal (if any) that gives the run up. With strictLayout the preferred engine
 // is required. An optional runProgram runs an external engine directly.
 // parseSource adds type and graph, and stops with a parse error.
-// findLayoutEngine adds engine. It stops without positions for a diagram type that isn't laid
-// out, and stops with a layout error when the graph can't be laid out.
+// findLayoutEngine adds engine. It stops without positions for a diagram type that Reef has no graph
+// of, and stops with a layout error when the graph can't be laid out.
 // layOutGraph returns source, type, graph and positioned, and stops with a layout error. When only
-// the preferred engine fails and fallback is allowed, the default engine supplies positions.
-import { loadMermaid, parse as parseMermaid } from "../domain/mermaid";
+// the preferred engine fails and fallback is allowed, the default engine of the graph supplies
+// positions.
 import {
-  DEFAULT_ENGINE,
+  canSerialize,
+  loadMermaid,
+  parse as parseMermaid,
+} from "../domain/mermaid";
+import {
+  DEFAULT_ENGINES,
+  engineNameFor,
   layoutEngineFor,
-  layoutEnginesFor,
+  layOut,
 } from "../domain/layout";
 import { drawnSizes } from "../domain/geometry/drawnGeometry";
 import { runLayoutProgram } from "./layoutPrograms";
@@ -43,7 +49,7 @@ async function parseSource(ctx) {
     source: ctx.source,
     type: ctx.type ?? parsed.type,
     graph: parsed.graphModel,
-    preferredEngine: ctx.preferredEngine,
+    preferredEngines: ctx.preferredEngines,
     strictLayout: ctx.strictLayout,
     runProgram: ctx.runProgram,
     signal: ctx.signal,
@@ -51,24 +57,20 @@ async function parseSource(ctx) {
 }
 
 function findLayoutEngine(ctx) {
-  const engines = layoutEnginesFor(ctx.type);
-  if (!engines && !ctx.strictLayout)
+  // Any graph can be laid out, so only a diagram type without one isn't.
+  const hasGraph = canSerialize(ctx.type);
+  if (!hasGraph && !ctx.strictLayout)
     return stop({
       source: ctx.source,
       type: ctx.type,
       graph: ctx.graph,
       positioned: null,
     });
-  const engine = ctx.strictLayout
-    ? engines?.[ctx.preferredEngine]
-    : layoutEngineFor(ctx.type, ctx.preferredEngine);
-  if (!engine)
-    return stop(
-      layoutError(
-        ctx,
-        `No ${ctx.preferredEngine} layout for ${ctx.type} diagrams`,
-      ),
-    );
+  const engine = layoutEngineFor(ctx.graph, ctx.preferredEngines);
+  if (!hasGraph || !engine) {
+    const name = engineNameFor(ctx.graph, ctx.preferredEngines);
+    return stop(layoutError(ctx, `No ${name} layout for ${ctx.type} diagrams`));
+  }
   if (!ctx.graph)
     return stop(layoutError(ctx, `This text isn't a ${ctx.type} diagram`));
   return {
@@ -90,7 +92,7 @@ async function layOutGraph(ctx) {
     type: ctx.type,
     graph: ctx.graph,
     positioned: {
-      ...(await by.layout(ctx.graph, drawnSizes(ctx.graph), {
+      ...(await layOut(by, ctx.graph, drawnSizes(ctx.graph), {
         run: (graph) => runProgram(by.name, graph, { signal: ctx.signal }),
       })),
       engine: engine.name,
@@ -103,7 +105,7 @@ async function layOutGraph(ctx) {
     // Nothing waits for the result of a run that was given up.
     if (ctx.strictLayout || ctx.signal?.aborted)
       return stop(layoutError(ctx, reason));
-    const fallback = layoutEngineFor(ctx.type, DEFAULT_ENGINE);
+    const fallback = layoutEngineFor(ctx.graph, DEFAULT_ENGINES);
     if (fallback === engine) return stop(layoutError(ctx, reason));
     // The diagram is still shown, and the change that is laid out isn't lost.
     const message = `${engine.label} can't lay this diagram out, so ${fallback.label} did. ${reason}`;

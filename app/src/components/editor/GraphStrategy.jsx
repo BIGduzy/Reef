@@ -61,9 +61,9 @@ function NoInspector() {
  * @returns {JSX.Element}
  */
 export function GraphStrategy({ diagram, tabName }) {
-  const layoutEngine = useConfigStore((state) => state.layoutEngine);
+  const layoutEngines = useConfigStore((state) => state.layoutEngines);
   const previewsMoves =
-    layoutEngineFor(diagram.type, layoutEngine)?.previewsMoves ?? false;
+    layoutEngineFor(diagram.graph, layoutEngines)?.previewsMoves ?? false;
   // Editor features for this diagram type, which apply edits and show the node and edge
   // inspectors. Diagram types without inspectors get no editor features and are shown read-only.
   const editing = useMemo(() => {

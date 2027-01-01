@@ -124,6 +124,11 @@ export const C4_STATEMENTS = [
   "UpdateLayoutConfig",
 ];
 
+// Elements and boundaries without relations next to each other in a row, unless the diagram says
+// otherwise, as in Mermaid.
+export const SHAPES_IN_ROW = 4;
+export const BOUNDARIES_IN_ROW = 2;
+
 // Relations of a C4 diagram. A relation has its arrow at the end it points to, and one written with
 // Rel_Back only at its start. A relation in both directions has an arrow at each end.
 export const C4_RELATION = "c4Relation";

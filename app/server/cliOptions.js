@@ -5,13 +5,14 @@ import { parseArgs } from "node:util";
 export const DEFAULT_PORT = 4321;
 
 export const USAGE = `Usage: reef [dir] [options]
-       reef export <diagram.mmd> [--layout dagre|tala] [--fragment] [--lavish] [-o <file.html>]
+       reef export <diagram.mmd> [--layout <name>] [--fragment] [--lavish] [-o <file.html>]
 
 Opens the Mermaid diagrams in dir, or in the current folder, in the browser.
 Export writes HTML for Lavish to standard output without starting the editor.
 
 Export options
-  --layout dagre|tala       Lay out a flowchart, class or state diagram (default dagre)
+  --layout <name>           Lay the diagram out with dagre (default) or tala, or a mindmap with
+                            radial (its default), tidy-tree, dagre or tala
   --lavish                  Include diagram feedback controls and the relative source path
   --fragment                Write just the diagram to put inside an HTML page
   -o, --output <file.html>  Write to a file instead of standard output
@@ -22,6 +23,9 @@ Options
   -v, --version    Show the version of Reef
   -h, --help       Show this help
 `;
+
+// Names of the layout engines an export can ask for.
+const LAYOUTS = ["dagre", "tala", "radial", "tidy-tree"];
 
 const EDITOR_OPTIONS = {
   port: { type: "string" },
@@ -80,11 +84,8 @@ export function cliOptions(args, { cwd, env = {} }) {
       throw new Error("Expected one .mmd file to export");
     if (values.output !== undefined && !/\.html?$/i.test(values.output))
       throw new Error("Expected an HTML output file");
-    if (
-      values.layout !== undefined &&
-      !["dagre", "tala"].includes(values.layout)
-    )
-      throw new Error("Expected --layout dagre or --layout tala");
+    if (values.layout !== undefined && !LAYOUTS.includes(values.layout))
+      throw new Error(`Expected --layout to be one of ${LAYOUTS.join(", ")}`);
     return {
       layout: values.layout,
       lavish: values.lavish,

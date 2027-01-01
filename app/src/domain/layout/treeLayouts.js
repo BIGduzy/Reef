@@ -1,4 +1,4 @@
-import { mindmapTree } from "../mindmap";
+import { BRANCH, mindmapTree } from "../mindmap";
 
 // Room between a node and its children, and between the branches of one node.
 const GAP_X = 56;
@@ -265,77 +265,105 @@ function separateBranches(tree, sizeOf, centers, directions) {
   }
 }
 
-// Layout of a mindmap. By default it is radial, see placeRadially, with each branch a straight
-// line from the middle of an idea to the middle of its child. As a tidy tree the root is on the
-// left and every branch goes right, each node's children beside it and stacked around its middle,
-// with each branch a curve from side to side.
-export const MindmapLayout = {
-  name: "mindmap",
-  label: "Mindmap",
-  previewsMoves: true,
+/**
+ * Positioned model of a tree, from where an arrangement puts the middle of each node
+ *
+ * @param {Object} graph Graph to lay out, see layOut
+ * @param {(tree: Object, sizeOf: Function, centers: Map) => void} arrange Sets the center of each
+ * node in the tree
+ * @param {(parent: Object, child: Object) => {x: number, y: number}[]} routeOf Route of a branch
+ * between two boxes
+ * @param {string} edgeCurve How the routes are drawn
+ * @returns {Object}
+ */
+function layOutTree(graph, arrange, routeOf, edgeCurve) {
+  // Every relation of a graph that is laid out this way is a branch.
+  const tree = mindmapTree({
+    nodes: graph.nodes,
+    edges: graph.edges.map((edge) => ({ ...edge, relation: BRANCH })),
+  });
+  const sizeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const centers = new Map();
+  if (tree.root) arrange(tree, (id) => sizeById.get(id), centers);
 
-  layout(graphModel, sizes) {
-    const tree = mindmapTree(graphModel);
-    const sizeOf = (id) => sizes.nodes.get(id);
-    const centers = new Map();
-    const isTidy = graphModel.layoutStyle === "tidy-tree";
-    if (tree.root && isTidy) {
-      const { place } = branchLayout(tree, sizeOf);
-      const rootCenter = { x: 0, y: 0 };
-      centers.set(tree.root, rootCenter);
-      place(
-        tree.childrenOf(tree.root),
-        rootCenter,
-        sizeOf(tree.root).width,
-        1,
-        centers,
-      );
-    } else if (tree.root) {
-      placeRadially(tree, sizeOf, centers);
-    }
-
-    // Every node that isn't in the tree (if any) waits below it.
-    for (const node of graphModel.nodes) {
-      if (!centers.has(node.id)) centers.set(node.id, { x: 0, y: 0 });
-    }
-    const boxes = graphModel.nodes.map((node) => {
-      const { width, height } = sizeOf(node.id);
-      const center = centers.get(node.id);
-      return {
-        id: node.id,
-        x: center.x - width / 2,
-        y: center.y - height / 2,
-        width,
-        height,
-      };
-    });
-    const left = Math.min(...boxes.map((b) => b.x), 0);
-    const top = Math.min(...boxes.map((b) => b.y), 0);
-    const nodes = boxes.map((b) => ({
-      ...b,
-      x: b.x - left + MARGIN,
-      y: b.y - top + MARGIN,
-    }));
-    const boxById = new Map(nodes.map((b) => [b.id, b]));
-    const centerOf = (box) => ({
-      x: box.x + box.width / 2,
-      y: box.y + box.height / 2,
-    });
+  // Every node that isn't in the tree (if any) waits below it.
+  const boxes = graph.nodes.map(({ id, width, height }) => {
+    const center = centers.get(id) ?? { x: 0, y: 0 };
     return {
-      nodes,
-      subgraphs: [],
-      edges: graphModel.edges.map((edge) => {
-        const parent = boxById.get(edge.source);
-        const child = boxById.get(edge.target);
-        return {
-          id: edge.id,
-          points: isTidy
-            ? branchRoute(parent, child)
-            : [centerOf(parent), centerOf(child)],
-          labelPos: null,
-        };
-      }),
-      edgeCurve: isTidy ? "basis" : "linear",
+      id,
+      x: center.x - width / 2,
+      y: center.y - height / 2,
+      width,
+      height,
     };
-  },
+  });
+  const left = Math.min(...boxes.map((b) => b.x), 0);
+  const top = Math.min(...boxes.map((b) => b.y), 0);
+  const nodes = boxes.map((b) => ({
+    ...b,
+    x: b.x - left + MARGIN,
+    y: b.y - top + MARGIN,
+  }));
+  const boxById = new Map(nodes.map((b) => [b.id, b]));
+  return {
+    nodes,
+    subgraphs: [],
+    edges: graph.edges.map((edge) => ({
+      id: edge.id,
+      points: routeOf(boxById.get(edge.source), boxById.get(edge.target)),
+      labelPos: null,
+    })),
+    edgeCurve,
+  };
+}
+
+/**
+ * Middle of a box
+ *
+ * @param {{x: number, y: number, width: number, height: number}} box Box, anchored at its top-left
+ * corner
+ * @returns {{x: number, y: number}}
+ */
+function centerOf(box) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+// Lays a tree out with its root in the middle, see placeRadially, and each branch a straight line
+// from the middle of a node to the middle of its child.
+export const RadialLayout = {
+  name: "radial",
+  label: "Radial",
+  previewsMoves: true,
+  layout: (graph) =>
+    layOutTree(
+      graph,
+      placeRadially,
+      (parent, child) => [centerOf(parent), centerOf(child)],
+      "linear",
+    ),
+};
+
+// Lays a tree out with its root on the left and every branch going right, each node's children
+// beside it and stacked around its middle, with each branch a curve from side to side.
+export const TidyTreeLayout = {
+  name: "tidy-tree",
+  label: "Tidy tree",
+  previewsMoves: true,
+  layout: (graph) =>
+    layOutTree(
+      graph,
+      (tree, sizeOf, centers) => {
+        const center = { x: 0, y: 0 };
+        centers.set(tree.root, center);
+        branchLayout(tree, sizeOf).place(
+          tree.childrenOf(tree.root),
+          center,
+          sizeOf(tree.root).width,
+          1,
+          centers,
+        );
+      },
+      branchRoute,
+      "basis",
+    ),
 };

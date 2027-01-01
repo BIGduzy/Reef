@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { DagreAdapter } from "../domain/layout/DagreAdapter";
-import { MindmapLayout } from "../domain/layout/MindmapLayout";
+import { DEFAULT_ENGINES, layoutEngineFor, layOut } from "../domain/layout";
 import { dropLanding } from "../domain/geometry/navigation";
 import { drawnSizes } from "../domain/geometry/drawnGeometry";
 import { diagramEditing } from "../editing/diagramEditing";
@@ -27,7 +26,11 @@ describe("layoutNodeMoves", () => {
       subgraphs: [{ id: "box", label: "Box", parent: null }],
       classDefs: [],
     };
-    const positioned = DagreAdapter.layout(graph, drawnSizes(graph));
+    const positioned = await layOut(
+      layoutEngineFor(graph, DEFAULT_ENGINES),
+      graph,
+      drawnSizes(graph),
+    );
     const layouts = await layoutNodeMoves({
       type: "Flowchart",
       graph,
@@ -74,10 +77,15 @@ describe("dragging a branch of a mindmap", () => {
     ],
     subgraphs: [],
     classDefs: [],
+    layoutStyle: "radial",
   };
 
   it("lands the branch where it is dropped, among every place it can go", async () => {
-    const positioned = MindmapLayout.layout(graph, drawnSizes(graph));
+    const positioned = await layOut(
+      layoutEngineFor(graph, DEFAULT_ENGINES),
+      graph,
+      drawnSizes(graph),
+    );
     const layouts = await layoutNodeMoves({
       type: "Mindmap",
       graph,
@@ -100,7 +108,11 @@ describe("dragging a branch of a mindmap", () => {
   });
 
   it("lands the branch under the idea it is dropped onto, wherever that layout puts it", async () => {
-    const positioned = MindmapLayout.layout(graph, drawnSizes(graph));
+    const positioned = await layOut(
+      layoutEngineFor(graph, DEFAULT_ENGINES),
+      graph,
+      drawnSizes(graph),
+    );
     const layouts = await layoutNodeMoves({
       type: "Mindmap",
       graph,

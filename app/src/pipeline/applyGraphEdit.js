@@ -6,7 +6,7 @@ import { commitOutcome } from "./commitOutcome";
 import { defaultParse, layoutSteps } from "./editSource";
 import { graphEdit } from "./graphEdit";
 import { startRun, unfinishedEdit } from "./latestRun";
-import { preferredEngine } from "./preferredEngine";
+import { preferredEngines } from "./preferredEngines";
 import { runPipeline } from "./runPipeline";
 
 // Edits that aren't in the store yet.
@@ -70,7 +70,7 @@ async function applyCommandToTab(tab, command, { parse = defaultParse } = {}) {
       source: text,
       type,
       graph,
-      preferredEngine: preferredEngine(tab),
+      preferredEngines: preferredEngines(tab),
       signal: run.signal,
     });
     return { ...outcome, error: error ?? outcome.error };
@@ -93,7 +93,7 @@ async function applyCommandToTab(tab, command, { parse = defaultParse } = {}) {
       graph,
       text,
       command: current,
-      preferredEngine: preferredEngine(tab),
+      preferredEngines: preferredEngines(tab),
       signal: run.signal,
       parse: async (source) => {
         const parsed = await parse(source);

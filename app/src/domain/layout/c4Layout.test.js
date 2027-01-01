@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { drawnRoutes, drawnSizes } from "../geometry/drawnGeometry";
 import { sampleRoute } from "../geometry/routePath";
 import { DagreAdapter } from "./DagreAdapter";
+import { layOut } from "./layoutGraph";
 
 /**
  * Deployment diagram with nested nodes, whose content and relations come from a seed
@@ -39,16 +40,25 @@ function deployment(seed, direction) {
     technology: "HTTPS",
     step: null,
   }));
-  return { c4Kind: "C4Deployment", direction, nodes, subgraphs, edges };
+  return {
+    direction,
+    shapesInRow: 4,
+    boundariesInRow: 2,
+    keepsRelationsClear: true,
+    nodes,
+    subgraphs,
+    edges,
+  };
 }
 
 describe("boundaries of a C4 diagram", () => {
   it.each(["TB", "LR"])(
     "never overlap what isn't in them, flowing %s",
-    (direction) => {
+    async (direction) => {
       for (let seed = 1; seed <= 60; seed++) {
         const graph = deployment(seed * 7919, direction);
-        const { nodes, subgraphs } = DagreAdapter.layout(
+        const { nodes, subgraphs } = await layOut(
+          DagreAdapter,
           graph,
           drawnSizes(graph),
         );
@@ -74,7 +84,7 @@ describe("boundaries of a C4 diagram", () => {
     },
   );
 
-  it("have room for their type and description below the title", () => {
+  it("have room for their type and description below the title", async () => {
     const graph = deployment(1, "TB");
     const only = {
       ...graph,
@@ -84,7 +94,11 @@ describe("boundaries of a C4 diagram", () => {
       nodes: [{ ...graph.nodes[0], parent: "s0" }],
       edges: [],
     };
-    const { nodes, subgraphs } = DagreAdapter.layout(only, drawnSizes(only));
+    const { nodes, subgraphs } = await layOut(
+      DagreAdapter,
+      only,
+      drawnSizes(only),
+    );
     expect(nodes[0].y - subgraphs[0].y).toBe(28 + 2 * 16 + 20);
   });
 });
@@ -105,14 +119,14 @@ const overlap = (a, b) =>
 describe("relations of a C4 diagram", () => {
   it.each(["TB", "LR"])(
     "go around the elements they don't end at, flowing %s",
-    (direction) => {
+    async (direction) => {
       const hits = [];
       let routes = 0;
       for (let seed = 1; seed <= 60; seed++) {
         const graph = deployment(seed * 104729, direction);
         const drawn = drawnRoutes(
           graph,
-          DagreAdapter.layout(graph, drawnSizes(graph)),
+          await layOut(DagreAdapter, graph, drawnSizes(graph)),
         );
         for (const [i, { source, target }] of graph.edges.entries()) {
           if (source === target) continue;
@@ -132,7 +146,7 @@ describe("relations of a C4 diagram", () => {
     },
   );
 
-  it("go around the elements between them and a boundary", () => {
+  it("go around the elements between them and a boundary", async () => {
     const graph = {
       ...deployment(1, "TB"),
       subgraphs: [
@@ -159,7 +173,7 @@ describe("relations of a C4 diagram", () => {
     };
     const drawn = drawnRoutes(
       graph,
-      DagreAdapter.layout(graph, drawnSizes(graph)),
+      await layOut(DagreAdapter, graph, drawnSizes(graph)),
     );
     const b = drawn.nodes[1];
     const route = drawn.edges[2];
@@ -176,7 +190,7 @@ describe("relations of a C4 diagram", () => {
     expect(drawn.nodes.some((n) => overlap(n, label))).toBe(false);
   });
 
-  it("are inside the boundary both ends are in, with their label", () => {
+  it("are inside the boundary both ends are in, with their label", async () => {
     const graph = {
       ...deployment(1, "TB"),
       subgraphs: [{ id: "s", label: "S", parent: null, boundary: "Boundary" }],
@@ -199,7 +213,7 @@ describe("relations of a C4 diagram", () => {
       ],
     };
     const sizes = drawnSizes(graph);
-    const { subgraphs, edges } = DagreAdapter.layout(graph, sizes);
+    const { subgraphs, edges } = await layOut(DagreAdapter, graph, sizes);
     const { width } = sizes.labels.get("e");
     expect(edges[0].labelPos.x - width / 2).toBeGreaterThan(subgraphs[0].x);
     expect(edges[0].labelPos.x + width / 2).toBeLessThan(
@@ -211,14 +225,17 @@ describe("relations of a C4 diagram", () => {
 describe("labels of relations", () => {
   it.each(["TB", "LR"])(
     "cover no elements or titles, and hardly ever another relation, flowing %s",
-    (direction) => {
+    async (direction) => {
       const covering = [];
       let labels = 0;
       let onLines = 0;
       for (let seed = 1; seed <= 60; seed++) {
         const graph = deployment(seed * 104729, direction);
         const sizes = drawnSizes(graph);
-        const drawn = drawnRoutes(graph, DagreAdapter.layout(graph, sizes));
+        const drawn = drawnRoutes(
+          graph,
+          await layOut(DagreAdapter, graph, sizes),
+        );
         const titles = drawn.subgraphs.map(({ x, y }) => ({
           x: x + 12,
           y: y + 6,
@@ -255,7 +272,7 @@ describe("labels of relations", () => {
 
 it.each(["TB", "LR", "RL"])(
   "keeps a relation of an element to itself inside its boundary, flowing %s",
-  (direction) => {
+  async (direction) => {
     const graph = {
       ...deployment(1, direction),
       subgraphs: [{ id: "s", label: "S", parent: null, boundary: "Boundary" }],
@@ -272,7 +289,8 @@ it.each(["TB", "LR", "RL"])(
       ],
     };
     const sizes = drawnSizes(graph);
-    const { nodes, subgraphs, edges, edgeCurve } = DagreAdapter.layout(
+    const { nodes, subgraphs, edges, edgeCurve } = await layOut(
+      DagreAdapter,
       graph,
       sizes,
     );
@@ -294,8 +312,8 @@ it.each(["TB", "LR", "RL"])(
   },
 );
 
-it("puts boundaries without relations below the rest when the diagram would get very wide", () => {
-  const isStacked = (chain, count) => {
+it("puts boundaries without relations below the rest when the diagram would get very wide", async () => {
+  const isStacked = async (chain, count) => {
     const ids = Array.from({ length: chain }, (_, i) => `a${i}`);
     const graph = {
       ...deployment(1, "TB"),
@@ -321,15 +339,19 @@ it("puts boundaries without relations below the rest when the diagram would get 
         step: null,
       })),
     };
-    const { nodes, subgraphs } = DagreAdapter.layout(graph, drawnSizes(graph));
+    const { nodes, subgraphs } = await layOut(
+      DagreAdapter,
+      graph,
+      drawnSizes(graph),
+    );
     const last = nodes[chain - 1];
     return subgraphs.every((s) => s.y > last.y + last.height);
   };
-  expect(isStacked(5, 2)).toBe(false);
-  expect(isStacked(2, 8)).toBe(true);
+  expect(await isStacked(5, 2)).toBe(false);
+  expect(await isStacked(2, 8)).toBe(true);
 });
 
-it("puts elements without relations in rows of four, or as many as the diagram sets", () => {
+it("puts elements without relations in rows of four, or as many as the diagram sets", async () => {
   const graph = {
     ...deployment(1, "TB"),
     subgraphs: [],
@@ -341,10 +363,10 @@ it("puts elements without relations in rows of four, or as many as the diagram s
       parent: null,
     })),
   };
-  const rows = (model) => {
-    const { nodes } = DagreAdapter.layout(model, drawnSizes(model));
+  const rows = async (model) => {
+    const { nodes } = await layOut(DagreAdapter, model, drawnSizes(model));
     return [...Map.groupBy(nodes, (n) => n.y).values()].map((r) => r.length);
   };
-  expect(rows(graph)).toEqual([4, 4, 2]);
-  expect(rows({ ...graph, shapesInRow: 5 })).toEqual([5, 5]);
+  expect(await rows(graph)).toEqual([4, 4, 2]);
+  expect(await rows({ ...graph, shapesInRow: 5 })).toEqual([5, 5]);
 });

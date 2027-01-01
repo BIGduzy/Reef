@@ -394,7 +394,7 @@ describe("status bar and app bar", () => {
       ["TALA", true],
     ]);
     fireEvent.click([...dropdown.querySelectorAll(".dropdown-option")][0]);
-    expect(useConfigStore.getState().layoutEngine).toBe("dagre");
+    expect(useConfigStore.getState().layoutEngines.plain).toBe("dagre");
     await settle(50);
     expect(qa(".react-flow__node")).toHaveLength(15);
   });

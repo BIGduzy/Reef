@@ -1,26 +1,9 @@
-import { NODE_TYPES } from "../flowchart/nodeTypes";
-import { STATE_NODE_TYPES } from "../stateDiagram";
-import { contentOf, isSelfContained } from "./subgraphContent";
+// TALA's name of each direction a graph can flow in.
+const DIRECTIONS = { TB: "down", BT: "up", LR: "right", RL: "left" };
 
-// TALA's name of each direction a diagram can flow in. A diagram without one flows top down.
-const DIRECTIONS = {
-  TB: "down",
-  TD: "down",
-  BT: "up",
-  LR: "right",
-  RL: "left",
-};
-
-// Outline that lines end on, for the node types that aren't drawn as a box.
-const SHAPES = {
-  [NODE_TYPES.Decision]: "diamond",
-  [STATE_NODE_TYPES.Choice]: "diamond",
-  [STATE_NODE_TYPES.Start]: "circle",
-  [STATE_NODE_TYPES.End]: "circle",
-};
-
-// Size of a subgraph without nodes or subgraphs in it.
+// Size of a subgraph without nodes or subgraphs in it, and the room in it below its title.
 const EMPTY_SUBGRAPH_SIZE = { width: 160, height: 56 };
+const EMPTY_SUBGRAPH_ROOM = 28;
 
 // Labels are sized with room to spare. TALA places a label next to its line, where that room would
 // show as a gap, so it gets about the width a label is drawn with.
@@ -38,57 +21,43 @@ function drawnLabel(size) {
 }
 
 /**
- * Direction a subgraph's content flows in, when it has one of its own that it can follow
+ * Graph as TALA takes it, see Request in tala/layout.go
  *
- * @param {Object} graphModel Graph model
- * @param {Object} subgraph Subgraph of the graph model
- * @returns {string|undefined}
- */
-function ownDirection(graphModel, subgraph) {
-  if (!subgraph.direction) return undefined;
-  return isSelfContained(graphModel, contentOf(graphModel, subgraph.id))
-    ? DIRECTIONS[subgraph.direction]
-    : undefined;
-}
-
-/**
- * Graph model as TALA lays it out, see Request in tala/layout.go
- *
- * A relation whose text names its target first flows from its target to its source.
- *
- * @param {Object} graphModel Graph model
- * @param {Object} sizes Sizes to lay out
+ * @param {Object} graph Graph to lay out, see layOut
  * @returns {Object}
  */
-function talaGraph(graphModel, sizes) {
+function talaGraph(graph) {
   return {
-    direction: DIRECTIONS[graphModel.direction] ?? "down",
-    nodes: graphModel.nodes.map((node) => ({
-      id: node.id,
-      parent: node.parent ?? undefined,
-      shape: SHAPES[node.type],
-      ...sizes.nodes.get(node.id),
+    direction: DIRECTIONS[graph.direction],
+    nodes: graph.nodes.map(({ parent, ...node }) => ({
+      ...node,
+      parent: parent ?? undefined,
     })),
-    groups: (graphModel.subgraphs ?? []).map((subgraph) => ({
-      id: subgraph.id,
-      parent: subgraph.parent ?? undefined,
-      direction: ownDirection(graphModel, subgraph),
-      ...EMPTY_SUBGRAPH_SIZE,
+    groups: graph.subgraphs.map(({ id, parent, direction, title }) => ({
+      id,
+      parent: parent ?? undefined,
+      direction: DIRECTIONS[direction],
+      title,
+      width: EMPTY_SUBGRAPH_SIZE.width,
+      height: Math.max(
+        EMPTY_SUBGRAPH_SIZE.height,
+        title.height + EMPTY_SUBGRAPH_ROOM,
+      ),
     })),
-    edges: graphModel.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.markerFirst ? edge.target : edge.source,
-      target: edge.markerFirst ? edge.source : edge.target,
-      label: drawnLabel(sizes.labels.get(edge.id)),
+    edges: graph.edges.map((edge) => ({
+      ...edge,
+      label: drawnLabel(edge.label),
     })),
   };
 }
 
 /**
- * Layout engine that lays out a graph model with TALA
+ * Layout engine that lays out a graph with TALA
  *
  * TALA runs as a program outside the browser. It takes longer than dagre, places nodes more
- * compactly and draws relations as lines with right angles.
+ * compactly and draws relations as lines with right angles. It keeps relations and labels clear of
+ * everything else by itself and packs what has no relations, so it doesn't follow the number of
+ * items in a row a graph asks for.
  */
 export const TalaAdapter = {
   name: "tala",
@@ -97,32 +66,18 @@ export const TalaAdapter = {
   previewsMoves: false,
 
   /**
-   * Lays out a graph model
+   * Lays out a graph
    *
-   * Nodes and subgraphs are anchored at their top-left corner. Each route starts and ends on the
-   * outline of its nodes. Like in Mermaid, a subgraph flows in a direction of its own when no
-   * relation crosses into its content from outside it.
+   * Each route starts and ends on the outline of its nodes.
    *
-   * @param {Object} graphModel Graph model to lay out
-   * @param {Object} sizes Sizes to lay out
-   * @param {Map<string, Object>} sizes.nodes Size of each node's box, by node id
-   * @param {Map<string, Object>} sizes.labels Size of each relation label, by relation id
+   * @param {Object} graph Graph to lay out, see layOut
    * @param {Object} programs
    * @param {(graph: Object) => Promise<Object>} programs.run Runs TALA on a graph and returns it
    * laid out, see tala/layout.go for both
    * @returns {Promise<Object>} Positioned model
    */
-  async layout(graphModel, sizes, { run }) {
-    const laidOut = await run(talaGraph(graphModel, sizes));
-    return {
-      nodes: laidOut.nodes,
-      subgraphs: laidOut.groups,
-      edges: laidOut.edges.map((route, i) =>
-        graphModel.edges[i].markerFirst
-          ? { ...route, points: route.points.toReversed() }
-          : route,
-      ),
-      edgeCurve: "orthogonal",
-    };
+  async layout(graph, { run }) {
+    const { nodes, groups, edges } = await run(talaGraph(graph));
+    return { nodes, subgraphs: groups, edges, edgeCurve: "orthogonal" };
   },
 };

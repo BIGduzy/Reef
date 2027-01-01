@@ -16,14 +16,14 @@ import { runPipeline } from "./runPipeline";
  * @returns {Promise<{command: Object, graph: Object, positioned: Object}[]>}
  */
 export async function layoutCommands({ type, graph, commands }) {
-  const preferredEngine = useConfigStore.getState().layoutEngine;
+  const preferredEngines = useConfigStore.getState().layoutEngines;
   const laidOut = await Promise.all(
     commands.map(async (command) => {
       const edited = applyEditToGraph(graph, command);
       const outcome = await runPipeline(layoutSteps, {
         type,
         graph: edited,
-        preferredEngine,
+        preferredEngines,
       });
       return outcome.positioned
         ? { command, graph: edited, positioned: outcome.positioned }

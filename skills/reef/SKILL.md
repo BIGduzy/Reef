@@ -45,7 +45,7 @@ Reef edits flowcharts (with subgraphs), class diagrams, state diagrams (with com
 
 Run `reef export docs/flow.mmd --fragment --lavish` from the project root. Insert the entire fragment inline in the body of the artifact, including its style and script. Keep it outside any `.mermaid` container so Lavish preserves the Reef drawing. The export includes the diagram path relative to the working directory, or only the filename for a file outside it. Omit `--lavish` for script-free HTML with ordinary annotations.
 
-For a flowchart, class diagram or state diagram, use the requested engine with `--layout dagre` or `--layout tala`. For example, `reef export docs/flow.mmd --layout tala --fragment --lavish` uses TALA for compact placement and right-angled lines. Dagre is the default. Keep the same engine when refreshing the artifact. The fragment records it in `data-layout`. If TALA is unavailable, report that to the user and keep the previous artifact. Omit `--layout` for mindmaps and read-only diagrams.
+For any diagram that can be edited in Reef, use the requested engine with `--layout dagre` or `--layout tala`. For example, `reef export docs/flow.mmd --layout tala --fragment --lavish` uses TALA for compact placement and right-angled lines. Dagre is the default, except for mindmaps. They are radial, or the tidy tree their text asks for, and also take `--layout radial` and `--layout tidy-tree`. Keep the same engine when refreshing the artifact. The fragment records it in `data-layout`. If TALA is unavailable, report that to the user and keep the previous artifact. Omit `--layout` for read-only diagrams.
 
 For a page with just one diagram, run `reef export docs/flow.mmd --lavish -o flow.html`. Without `-o`, Reef prints the HTML.
 

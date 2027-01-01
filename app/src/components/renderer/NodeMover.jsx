@@ -32,7 +32,7 @@ function grownBox(box, margin) {
  * the diagram type drops onto, such as an idea of a mindmap, which is marked and stays the target
  * while the pointer follows it where the shown layout puts it. Among the layouts that put the node
  * there, the diagram shows the one in which it lands nearest, and where nothing can take the node
- * it stays where it is. Without layouts of the moves, the subgraph under the pointer is outlined
+ * it stays where it is. Without layouts of the moves, the box under the pointer is outlined
  * and nothing else changes. Dropping applies that move, and Escape cancels. A plain drag still draws
  * a relation. Goes inside the view's React Flow.
  *
@@ -70,7 +70,8 @@ export function NodeMover({ editing, graph, positioned, onPreview }) {
       const float = { x: point.x - drag.grab.x, y: point.y - drag.grab.y };
       if (drag.changes) {
         const parent = innermostBoxAt(drag.boxes, point);
-        drag.change = drag.changes.find((c) => c.parent === parent) ?? null;
+        // Of the places in what it goes into, the node gets the last one.
+        drag.change = drag.changes.findLast((c) => c.parent === parent) ?? null;
         latest.current.onPreview({
           nodeId: drag.id,
           float,

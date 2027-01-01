@@ -75,6 +75,38 @@ func TestPutsNodesInTheirGroups(t *testing.T) {
 	}
 }
 
+func TestKeepsTitlesOfGroupsClear(t *testing.T) {
+	title := Size{Width: 220, Height: 92}
+	laid := lay(t, Request{
+		Direction: "down",
+		Nodes: []Node{
+			{ID: "a", Size: size},
+			{ID: "b", Parent: "inner", Size: size},
+		},
+		Groups: []Group{
+			{ID: "outer", Title: title, Size: size},
+			{ID: "inner", Parent: "outer", Title: title, Size: size},
+		},
+		Edges: []Edge{{ID: "into", Source: "a", Target: "b"}},
+	})
+	outer, inner := laid.Groups[0], laid.Groups[1]
+	if inner.Y-outer.Y < title.Height || laid.Nodes[1].Y-inner.Y < title.Height {
+		t.Errorf("there is no room for the titles: %+v", laid)
+	}
+	if inner.Width < title.Width {
+		t.Errorf("the group is narrower than its title: %+v", inner)
+	}
+	for _, group := range laid.Groups {
+		for i, to := range laid.Edges[0].Points[1:] {
+			from := laid.Edges[0].Points[i]
+			if min(from.X, to.X) < group.X+title.Width && max(from.X, to.X) > group.X &&
+				min(from.Y, to.Y) < group.Y+title.Height && max(from.Y, to.Y) > group.Y {
+				t.Errorf("the line runs through the title of %s: %+v", group.ID, laid)
+			}
+		}
+	}
+}
+
 func TestTellsIdsApartAndPlacesLabels(t *testing.T) {
 	laid := lay(t, Request{
 		Direction: "down",

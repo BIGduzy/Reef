@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_ENGINES } from "../domain/layout";
 import { useConfigStore } from "../stores/configStore";
 import { useDiagramStore } from "../stores/diagramStore";
 import { heldTala } from "../test/standInTala";
@@ -31,13 +32,16 @@ const engineOf = (tab) => diagram(tab).positioned.engine;
 const setLabel = (id, label) =>
   applyGraphEdit("a.mmd", { kind: "setNodeLabel", node: id, label }, { parse });
 
+const pick = (plain) =>
+  useConfigStore.getState().setLayoutEngines({ ...DEFAULT_ENGINES, plain });
+
 let tala;
 let stopSync;
 
 beforeEach(async () => {
   tala = heldTala();
   setLayoutPrograms(tala.programs);
-  useConfigStore.setState({ layoutEngine: "dagre" });
+  useConfigStore.setState({ layoutEngines: DEFAULT_ENGINES });
   useDiagramStore.getState().setProject("/work", [
     { path: "a.mmd", source: TEXT },
     {
@@ -54,12 +58,12 @@ beforeEach(async () => {
 afterEach(() => {
   stopSync();
   setLayoutPrograms(serverPrograms);
-  useConfigStore.setState({ layoutEngine: "dagre" });
+  useConfigStore.setState({ layoutEngines: DEFAULT_ENGINES });
 });
 
 describe("picking another layout engine", () => {
   it("lays out the diagram that is shown, and another one when it is opened", async () => {
-    useConfigStore.getState().setLayoutEngine("tala");
+    pick("tala");
     await vi.waitFor(() => expect(tala.runs).toHaveLength(1));
     // The old layout stays until the new one is there.
     expect(engineOf("a.mmd")).toBe("dagre");
@@ -75,9 +79,9 @@ describe("picking another layout engine", () => {
   });
 
   it("stops the layout that runs when the first engine is picked again", async () => {
-    useConfigStore.getState().setLayoutEngine("tala");
+    pick("tala");
     await vi.waitFor(() => expect(tala.runs).toHaveLength(1));
-    useConfigStore.getState().setLayoutEngine("dagre");
+    pick("dagre");
     await applySource("a.mmd", TEXT, { parse });
     expect(tala.runs[0].signal.aborted).toBe(true);
     expect(engineOf("a.mmd")).toBe("dagre");
@@ -86,7 +90,7 @@ describe("picking another layout engine", () => {
   it("keeps the error and the last diagram of text that doesn't parse", async () => {
     await applySource("a.mmd", "oops", { parse });
     const { graph } = diagram();
-    useConfigStore.getState().setLayoutEngine("tala");
+    pick("tala");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(diagram()).toMatchObject({
       graph,
@@ -97,7 +101,7 @@ describe("picking another layout engine", () => {
   });
 
   it("falls back to Dagre with the reason when TALA fails, and doesn't keep trying", async () => {
-    useConfigStore.getState().setLayoutEngine("tala");
+    pick("tala");
     await vi.waitFor(() => expect(tala.runs).toHaveLength(1));
     tala.runs[0].fail("It broke.");
     await vi.waitFor(() => expect(diagram().error).toBeTruthy());
@@ -111,9 +115,56 @@ describe("picking another layout engine", () => {
   });
 });
 
+describe("a diagram that names its own layout engine", () => {
+  // Stands in for Mermaid's parser with a mindmap of two ideas.
+  const parseMindmap = async () => ({
+    type: "Mindmap",
+    graphModel: {
+      nodes: ["root", "idea"].map((id) => ({ id, label: id, type: "Plain" })),
+      edges: [{ id: "B", source: "root", target: "idea", relation: "branch" }],
+      layoutStyle: "radial",
+    },
+    error: null,
+  });
+  const pickStyled = (styled) =>
+    useConfigStore.getState().setLayoutEngines({ plain: "dagre", styled });
+
+  beforeEach(async () => {
+    stopSync();
+    await applySource("a.mmd", "mindmap", { parse: parseMindmap });
+    stopSync = startLayoutSync({ parse: parseMindmap });
+  });
+
+  it("keeps it when another engine is picked for the other diagrams", async () => {
+    expect(engineOf("a.mmd")).toBe("radial");
+    pick("tala");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(engineOf("a.mmd")).toBe("radial");
+    expect(tala.runs).toHaveLength(0);
+  });
+
+  it("is laid out with the engine that is picked for it", async () => {
+    for (const name of ["tidy-tree", "dagre", "radial"]) {
+      pickStyled(name);
+      await vi.waitFor(() => expect(engineOf("a.mmd")).toBe(name));
+    }
+  });
+
+  it("falls back to its own engine when TALA fails", async () => {
+    pickStyled("tala");
+    await vi.waitFor(() => expect(tala.runs).toHaveLength(1));
+    tala.runs[0].fail("It broke.");
+    await vi.waitFor(() => expect(diagram().error).toBeTruthy());
+    expect(diagram().error.message).toBe(
+      "TALA can't lay this diagram out, so Radial did. It broke.",
+    );
+    expect(diagram().positioned.edgeCurve).toBe("linear");
+  });
+});
+
 describe("editing while a layout runs", () => {
   beforeEach(async () => {
-    useConfigStore.getState().setLayoutEngine("tala");
+    pick("tala");
     await vi.waitFor(() => expect(tala.runs).toHaveLength(1));
     tala.runs[0].finish();
     await vi.waitFor(() => expect(engineOf("a.mmd")).toBe("tala"));

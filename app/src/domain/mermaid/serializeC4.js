@@ -1,4 +1,6 @@
 import {
+  BOUNDARIES_IN_ROW,
+  SHAPES_IN_ROW,
   C4_BACK_RELATION,
   C4_BOUNDARIES,
   C4_NODE_TYPES,
@@ -380,16 +382,18 @@ export function serializeC4(graphModel, previousSource = "") {
       ),
     ),
   );
-  const { shapesInRow, boundariesInRow } = graphModel;
+  const { shapesInRow = SHAPES_IN_ROW, boundariesInRow = BOUNDARIES_IN_ROW } =
+    graphModel;
   // The settings Mermaid uses anyway are only written when the diagram would have no statements.
   const isEmpty = nodes.length === 0 && subgraphs.length === 0;
-  const isSet = (shapesInRow ?? 4) !== 4 || (boundariesInRow ?? 2) !== 2;
+  const isSet =
+    shapesInRow !== SHAPES_IN_ROW || boundariesInRow !== BOUNDARIES_IN_ROW;
   const layout =
     isSet || isEmpty
       ? [
           line(
             INDENT,
-            `UpdateLayoutConfig($c4ShapeInRow="${shapesInRow ?? 4}", $c4BoundaryInRow="${boundariesInRow ?? 2}")`,
+            `UpdateLayoutConfig($c4ShapeInRow="${shapesInRow}", $c4BoundaryInRow="${boundariesInRow}")`,
           ),
         ]
       : [];
