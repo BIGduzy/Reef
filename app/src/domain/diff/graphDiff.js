@@ -14,27 +14,6 @@ export const EMPTY_GRAPH = {
 };
 
 /**
- * Key of each edge that stays the same from one version of a graph to the next
- *
- * An edge is known by its source and target. Edges between the same nodes are told apart by their
- * order.
- *
- * @param {Object[]} edges Edges of a graph model
- * @returns {Map<string, Object>} Edges by key
- */
-export function edgesByKey(edges) {
-  const seen = new Map();
-  const byKey = new Map();
-  for (const edge of edges) {
-    const pair = `${edge.source}\u0000${edge.target}`;
-    const n = seen.get(pair) ?? 0;
-    seen.set(pair, n + 1);
-    byKey.set(`${pair}\u0000${n}`, edge);
-  }
-  return byKey;
-}
-
-/**
  * Style a node has of its own, without what its class gives it
  *
  * A node's style holds its class's style too, so a change to the class would look like a change
@@ -176,6 +155,50 @@ function edgeChanged(a, b) {
   );
 }
 
+// Ways an edge can match one between the same nodes in the other version, the best one first.
+const EDGE_MATCHES = [
+  (a, b) => !edgeChanged(a, b),
+  (a, b) => (a.label ?? null) === (b.label ?? null),
+  () => true,
+];
+
+/**
+ * Edges of two versions of a graph by key, where an edge both versions have has the same key in both
+ *
+ * An edge is known by its source and target. Edges between the same nodes are told apart by what
+ * they show: one that stayed the same is matched first, then one that kept its label, and the ones
+ * left over are matched in order. So adding or removing one doesn't change the ones after it.
+ *
+ * @param {Object[]} base Edges before the change
+ * @param {Object[]} incoming Edges after the change
+ * @returns {{base: Map<string, Object>, incoming: Map<string, Object>}} The edges of each version by
+ * key, in their own order
+ */
+export function edgesByKey(base, incoming) {
+  const pairOf = (edge) => `${edge.source}\u0000${edge.target}`;
+  const incomingByPair = Map.groupBy(incoming, pairOf);
+  const matches = new Map();
+  for (const [pair, edges] of Map.groupBy(base, pairOf)) {
+    const candidates = new Set(incomingByPair.get(pair));
+    for (const isMatch of EDGE_MATCHES) {
+      for (const edge of edges) {
+        if (matches.has(edge)) continue;
+        const match = [...candidates].find((other) => isMatch(edge, other));
+        if (!match) continue;
+        matches.set(edge, match);
+        candidates.delete(match);
+      }
+    }
+  }
+  const keys = new Map(incoming.map((edge, i) => [edge, `incoming:${i}`]));
+  return {
+    base: new Map(
+      base.map((edge, i) => [keys.get(matches.get(edge)) ?? `base:${i}`, edge]),
+    ),
+    incoming: new Map(incoming.map((edge) => [keys.get(edge), edge])),
+  };
+}
+
 /**
  * Whether two versions of a subgraph look different
  *
@@ -238,9 +261,9 @@ function mergeItems(
  * The graph holds every node, edge and subgraph of the incoming version, plus the ones the base
  * version had and the incoming version doesn't. Each one that was added, removed or changed is
  * marked, and each changed one keeps its base version, so the change itself can be shown. Nodes and
- * subgraphs are known by their id, edges by their ends and classes by their name. A removed edge
- * gets an id of its own, so it never takes the id of an edge that is still there. A change to a
- * class is a change of the class only, not of the nodes that use it.
+ * subgraphs are known by their id, edges by their ends and what they show, and classes by their
+ * name. A removed edge gets an id of its own, so it never takes the id of an edge that is still
+ * there. A change to a class is a change of the class only, not of the nodes that use it.
  *
  * @param {Object} base Graph model before the change
  * @param {Object} incoming Graph model after the change
@@ -270,9 +293,10 @@ export function diffGraphs(base, incoming) {
     subgraphChanged,
     (subgraph) => subgraph,
   );
+  const edgeKeys = edgesByKey(base.edges, incoming.edges);
   const edges = mergeItems(
-    edgesByKey(base.edges),
-    edgesByKey(incoming.edges),
+    edgeKeys.base,
+    edgeKeys.incoming,
     edgeChanged,
     (edge) => ({ ...edge, id: `${REMOVED_EDGE_PREFIX}${edge.id}` }),
   );

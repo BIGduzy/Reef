@@ -5,7 +5,7 @@ import { edgesByKey, REMOVED_EDGE_PREFIX } from "./graphDiff";
  * Layout of the current graph taken from the layout of a diff, so both line up
  *
  * Each node keeps its own size and sits centered where the diff placed it. Each edge takes the
- * route of the edge with the same ends in the diff, and each subgraph its box.
+ * route of the edge the diff matched it with, and each subgraph its box.
  *
  * @param {Object} current Graph model the diff was made from
  * @param {Object} incoming Graph model the diff was made to
@@ -31,11 +31,11 @@ export function layoutOnDiff(current, incoming, positioned) {
     };
   });
 
-  const incomingByKey = edgesByKey(incoming.edges);
+  const keys = edgesByKey(current.edges, incoming.edges);
   const edges = [];
-  for (const [key, edge] of edgesByKey(current.edges)) {
-    const routeId = incomingByKey.has(key)
-      ? incomingByKey.get(key).id
+  for (const [key, edge] of keys.base) {
+    const routeId = keys.incoming.has(key)
+      ? keys.incoming.get(key).id
       : `${REMOVED_EDGE_PREFIX}${edge.id}`;
     const route = routes.get(routeId);
     if (!route) return null;

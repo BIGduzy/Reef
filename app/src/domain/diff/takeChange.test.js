@@ -187,3 +187,94 @@ describe("rejecting changes in the incoming graph", () => {
     ]);
   });
 });
+
+describe("relations between the same two nodes", () => {
+  // Relations from A to B with these labels, with ids that count them as the parsers do.
+  const parallel = (...relations) =>
+    graph({
+      nodes: [node("A"), node("B")],
+      edges: relations.map((relation, i) => {
+        const [label, type = "arrow"] = relation.split(" ");
+        return edge(`L_A_B_${i}`, "A", "B", { label, relation: type });
+      }),
+    });
+  const labels = ({ edges }) => edges.map((e) => e.label);
+  const marked = ({ graph: merged, marks }) =>
+    merged.edges
+      .filter((e) => marks.edges.has(e.id))
+      .map((e) => `${marks.edges.get(e.id)} ${e.label}`);
+  const idOf = (diff, mark) =>
+    [...diff.marks.edges].find(([, m]) => m === mark)[0];
+
+  it.each([
+    ["first", ["new", "one", "two"]],
+    ["in the middle", ["one", "new", "two"]],
+    ["last", ["one", "two", "new"]],
+  ])("one added %s is accepted or rejected on its own", (_, relations) => {
+    const current = parallel("one", "two");
+    const incoming = parallel(...relations);
+    const diff = diffGraphs(current, incoming);
+    expect(marked(diff)).toEqual(["added new"]);
+
+    const change = { kind: "edge", id: idOf(diff, "added") };
+    const accepted = takeChange(current, incoming, change);
+    expect(labels(accepted)).toEqual(["one", "two", "new"]);
+    expect(new Set(accepted.edges.map((e) => e.id)).size).toBe(3);
+    expect(diffGraphs(accepted, incoming).marks.edges.size).toBe(0);
+
+    const rejected = takeChange(incoming, current, reverseChange(diff, change));
+    expect(labels(rejected)).toEqual(["one", "two"]);
+  });
+
+  it("the first one removed is accepted or rejected on its own", () => {
+    const current = parallel("one", "two", "three");
+    const incoming = parallel("two", "three");
+    const diff = diffGraphs(current, incoming);
+    expect(marked(diff)).toEqual(["removed one"]);
+
+    const change = { kind: "edge", id: idOf(diff, "removed") };
+    expect(labels(takeChange(current, incoming, change))).toEqual([
+      "two",
+      "three",
+    ]);
+    const rejected = takeChange(incoming, current, reverseChange(diff, change));
+    expect(labels(rejected)).toEqual(["two", "three", "one"]);
+    expect(diffGraphs(current, rejected).marks.edges.size).toBe(0);
+  });
+
+  it("two added ones can be accepted in any order", () => {
+    const incoming = parallel("one", "x", "y");
+    const withY = takeChange(parallel("one"), incoming, {
+      kind: "edge",
+      id: "L_A_B_2",
+    });
+    const diff = diffGraphs(withY, incoming);
+    expect(marked(diff)).toEqual(["added x"]);
+    const both = takeChange(withY, incoming, {
+      kind: "edge",
+      id: idOf(diff, "added"),
+    });
+    expect(labels(both)).toEqual(["one", "y", "x"]);
+  });
+
+  it("one that changed is matched by its label before its place", () => {
+    const current = parallel("one", "two");
+    const incoming = parallel("new", "one dotted", "two");
+    const diff = diffGraphs(current, incoming);
+    expect(marked(diff)).toEqual(["added new", "changed one"]);
+    const result = takeChange(current, incoming, {
+      kind: "edge",
+      id: idOf(diff, "changed"),
+    });
+    expect(result.edges.map((e) => `${e.label} ${e.relation}`)).toEqual([
+      "one dotted",
+      "two arrow",
+    ]);
+  });
+
+  it("one with a new label is a change of the one it replaces", () => {
+    const diff = diffGraphs(parallel("one", "two"), parallel("new", "two"));
+    expect(marked(diff)).toEqual(["changed new"]);
+    expect(diff.before.edges.get("L_A_B_0").label).toBe("one");
+  });
+});
