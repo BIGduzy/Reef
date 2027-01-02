@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useDiagramStore } from "../stores/diagramStore";
 import { AppBar } from "./ui/AppBar";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { GlobalErrorBanner } from "./ui/GlobalErrorBanner";
@@ -38,6 +39,10 @@ function isResizeObserverWarning(event) {
  * @returns {JSX.Element}
  */
 function App() {
+  const manage = useDiagramStore((s) => s.can?.manage ?? true);
+  const warning = useDiagramStore((s) =>
+    s.projectStatus === "open" ? s.projectError : null,
+  );
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -59,7 +64,8 @@ function App() {
         <GlobalErrorBanner message={error} onDismiss={() => setError(null)} />
       )}
       <AppBar />
-      <TabBar />
+      {warning && <p role="alert">{warning}</p>}
+      {manage && <TabBar />}
       <div className="editor-row">
         <SourcePanel />
         <Editor />

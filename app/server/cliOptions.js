@@ -19,6 +19,9 @@ Export options
 
 Options
   --port <number>  Listen on this port only, instead of ${DEFAULT_PORT} or the next free one
+  --bridge <file>  Run a trusted document bridge with Node
+  --bridge-node <file>  Node executable for the bridge
+  --bridge-config <file>  Bridge configuration data
   --no-open        Don't open the browser
   -v, --version    Show the version of Reef
   -h, --help       Show this help
@@ -28,6 +31,9 @@ Options
 const LAYOUTS = ["dagre", "tala", "radial", "tidy-tree"];
 
 const EDITOR_OPTIONS = {
+  bridge: { type: "string" },
+  "bridge-config": { type: "string" },
+  "bridge-node": { type: "string" },
   port: { type: "string" },
   "no-open": { type: "boolean" },
 };
@@ -98,6 +104,12 @@ export function cliOptions(args, { cwd, env = {} }) {
     throw new Error(`Expected one folder, got ${positionals.join(" ")}`);
   const typedPort = values.port ?? env.PORT;
   return {
+    ...(values.bridge && {
+      bridge: resolve(cwd, values.bridge),
+      bridgeNode: values["bridge-node"] && resolve(cwd, values["bridge-node"]),
+      bridgeConfig:
+        values["bridge-config"] && resolve(cwd, values["bridge-config"]),
+    }),
     dir: resolve(cwd, positionals[0] ?? "."),
     port: typedPort === undefined ? DEFAULT_PORT : portNumber(typedPort),
     isPortFixed: typedPort !== undefined,

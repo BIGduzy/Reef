@@ -69,7 +69,14 @@ export const NEW_DIAGRAM_SOURCE = "";
  * @returns {boolean}
  */
 export function isSyncedWithDisk(diagram) {
-  return !diagram.isSourcePending && diagram.text === diagram.diskText;
+  if (diagram.isSourcePending) return false;
+  if (typeof diagram.text !== "object")
+    return diagram.text === diagram.diskText;
+  const disk = diagram.diskText ?? {};
+  return (
+    Object.keys(disk).length === Object.keys(diagram.text).length &&
+    Object.keys(disk).every((path) => disk[path] === diagram.text[path])
+  );
 }
 
 /**
@@ -81,8 +88,16 @@ export function isSyncedWithDisk(diagram) {
  * @returns {boolean}
  */
 export function canAcceptReview(diagram) {
-  if (diagram.review?.removed) return true;
-  return diagram.review?.incoming?.source !== undefined;
+  const review = diagram.review;
+  return (
+    !!review &&
+    !diagram.rejectingLine &&
+    !diagram.isSourcePending &&
+    !review.deciding &&
+    !review.loading &&
+    !review.incoming?.error &&
+    (review.removed || review.incoming?.source !== undefined)
+  );
 }
 
 /**
@@ -164,10 +179,12 @@ export const useDiagramStore = create((set) => ({
 
   // Loads the diagram files of the working directory, unparsed, without opening any of them in a
   // tab. Each file is given as { path, source }.
-  setProject: (path, files) =>
+  setProject: (path, files, project, can = { manage: true }) =>
     set(() => {
       return {
         projectPath: path,
+        project,
+        can,
         projectStatus: "open",
         projectError: null,
         tabs: [],
@@ -175,7 +192,11 @@ export const useDiagramStore = create((set) => ({
         diagrams: Object.fromEntries(
           files.map((file) => [
             file.path,
-            unparsedDiagram({ text: file.source, diskText: file.source }),
+            unparsedDiagram({
+              text: file.source,
+              diskText: file.source,
+              ...file.state,
+            }),
           ]),
         ),
       };
@@ -208,6 +229,18 @@ export const useDiagramStore = create((set) => ({
   // Stops editing the project path.
   stopEditPath: () => set({ isEditingPath: false }),
 
+  updateDocument: (id, fields) =>
+    set((state) =>
+      state.diagrams[id]
+        ? {
+            diagrams: {
+              ...state.diagrams,
+              [id]: { ...state.diagrams[id], ...fields },
+            },
+          }
+        : {},
+    ),
+
   // Sets the latest text of a diagram, as soon as it arrives. A tab that isn't open is ignored.
   setText: (tabName, text) =>
     set((state) =>
@@ -236,12 +269,16 @@ export const useDiagramStore = create((set) => ({
 
   // Writes the matched set of one pipeline run in one go, with the error (if any) the run keeps
   // showing. The text the matched set came from becomes the latest text.
-  commitDiagram: (tabName, { source, type, graph, positioned, error = null }) =>
+  commitDiagram: (
+    tabName,
+    { source, type, graph, positioned, error = null, meta },
+  ) =>
     set((state) => ({
       diagrams: {
         ...state.diagrams,
         [tabName]: {
           ...state.diagrams[tabName],
+          ...meta,
           text: source,
           source,
           type,
@@ -274,7 +311,11 @@ export const useDiagramStore = create((set) => ({
     set((state) => ({
       diagrams: {
         ...state.diagrams,
-        [tabName]: { ...state.diagrams[tabName], isSourcePending },
+        [tabName]: {
+          ...state.diagrams[tabName],
+          isSourcePending,
+          ...(!isSourcePending && { pendingText: undefined }),
+        },
       },
     })),
 
@@ -334,97 +375,6 @@ export const useDiagramStore = create((set) => ({
       };
     }),
 
-  // Opens a review of a change made outside Reef. The diagram stays as it is, and the changed file
-  // becomes the incoming side. A diagram that already has a review keeps it.
-  startReview: (path) =>
-    set((state) => {
-      const diagram = state.diagrams[path];
-      if (!diagram || diagram.review) return {};
-      return {
-        diagrams: {
-          ...state.diagrams,
-          [path]: {
-            ...diagram,
-            review: { incoming: null, removed: false, diff: null },
-          },
-        },
-      };
-    }),
-
-  // Records the incoming text of a review and its matched set or error once it has been parsed.
-  setReviewIncoming: (path, incoming) =>
-    set((state) => {
-      const diagram = state.diagrams[path];
-      if (!diagram?.review) return {};
-      return {
-        diagrams: {
-          ...state.diagrams,
-          [path]: { ...diagram, review: { ...diagram.review, incoming } },
-        },
-      };
-    }),
-
-  // Marks whether the file of a diagram under review was deleted outside Reef.
-  setReviewRemoved: (path, removed) =>
-    set((state) => {
-      const diagram = state.diagrams[path];
-      if (!diagram?.review) return {};
-      return {
-        diagrams: {
-          ...state.diagrams,
-          [path]: { ...diagram, review: { ...diagram.review, removed } },
-        },
-      };
-    }),
-
-  // Records the differences between the diagram and the incoming side of its review.
-  setReviewDiff: (path, diff) =>
-    set((state) => {
-      const diagram = state.diagrams[path];
-      if (!diagram?.review) return {};
-      return {
-        diagrams: {
-          ...state.diagrams,
-          [path]: { ...diagram, review: { ...diagram.review, diff } },
-        },
-      };
-    }),
-
-  // Makes the incoming side of a review the diagram, and closes the review.
-  acceptIncoming: (path) =>
-    set((state) => {
-      const diagram = state.diagrams[path];
-      const incoming = diagram?.review?.incoming;
-      if (!incoming || incoming.source === undefined) return {};
-      return {
-        diagrams: {
-          ...state.diagrams,
-          [path]: {
-            ...diagram,
-            text: incoming.text,
-            source: incoming.source,
-            type: incoming.type,
-            graph: incoming.graph,
-            positioned: incoming.positioned,
-            error: null,
-            status: "ready",
-            isSourcePending: false,
-            review: null,
-          },
-        },
-      };
-    }),
-
-  // Closes a review and keeps the diagram as it is.
-  closeReview: (path) =>
-    set((state) => {
-      const diagram = state.diagrams[path];
-      if (!diagram?.review) return {};
-      return {
-        diagrams: { ...state.diagrams, [path]: { ...diagram, review: null } },
-      };
-    }),
-
   // Starts renaming a tab.
   startRename: (name) => set({ editingTab: name }),
 
@@ -439,7 +389,15 @@ export const useDiagramStore = create((set) => ({
         editingTab: null,
         tabs: state.tabs.map((t) => (t === oldName ? newName : t)),
         activeTab: state.activeTab === oldName ? newName : state.activeTab,
-        diagrams: { ...restDiagrams, [newName]: diagram },
+        diagrams: {
+          ...restDiagrams,
+          [newName]: {
+            ...diagram,
+            bridge: undefined,
+            document: undefined,
+            view: newName,
+          },
+        },
       };
     }),
 }));

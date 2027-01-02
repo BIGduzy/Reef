@@ -1,11 +1,12 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { diffHunks } from "../../domain/diff";
+import { sourceRows } from "../../domain/diff/sourceRows";
+import { reviewLines } from "../../domain/mermaid/reviewLines";
 
-// Sets the incoming text and its line rejection action, or null for no review.
+// A snapshot of the incoming revision and its line decisions.
 export const setIncomingText = StateEffect.define();
 
-// Incoming text the editor's text is compared with (if any).
 const incomingText = StateField.define({
   create: () => null,
   update(value, transaction) {
@@ -16,44 +17,8 @@ const incomingText = StateField.define({
   },
 });
 
-// Line of the text that a hunk replaces.
 const replacedLine = Decoration.line({ class: "cm-diff-replaced" });
 
-/**
- * Change that takes one hunk of the incoming text into the text
- *
- * @param {Object} doc Text of the editor
- * @param {Object} hunk Hunk from diffHunks
- * @returns {{from: number, to: number, insert: string}}
- */
-function takeHunk(doc, hunk) {
-  const added = hunk.addedLines.join("\n");
-  if (hunk.removedCount > 0) {
-    const first = doc.line(hunk.fromLine + 1);
-    const last = doc.line(hunk.fromLine + hunk.removedCount);
-    if (hunk.addedLines.length > 0)
-      return { from: first.from, to: last.to, insert: added };
-    // Removing lines also removes one line break around them.
-    if (last.to < doc.length)
-      return { from: first.from, to: last.to + 1, insert: "" };
-    return { from: Math.max(first.from - 1, 0), to: last.to, insert: "" };
-  }
-  if (hunk.fromLine < doc.lines) {
-    const { from } = doc.line(hunk.fromLine + 1);
-    return { from, to: from, insert: `${added}\n` };
-  }
-  return { from: doc.length, to: doc.length, insert: `\n${added}` };
-}
-
-/**
- * Where the incoming lines of a hunk are shown
- *
- * Below the lines the hunk replaces, or above the line the hunk inserts before, or at the end.
- *
- * @param {Object} doc Text of the editor
- * @param {Object} hunk Hunk from diffHunks
- * @returns {{pos: number, side: number}}
- */
 function widgetPlace(doc, hunk) {
   if (hunk.removedCount > 0)
     return { pos: doc.line(hunk.fromLine + hunk.removedCount).to, side: 1 };
@@ -62,7 +27,7 @@ function widgetPlace(doc, hunk) {
   return { pos: doc.length, side: 1 };
 }
 
-function actionButton(name, label, icon, action) {
+function actionButton(name, label, icon, action, disabled = false) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "source-diff-" + name;
@@ -71,75 +36,142 @@ function actionButton(name, label, icon, action) {
   button.setAttribute("aria-label", label);
   button.onmousedown = (event) => event.preventDefault();
   button.onclick = action;
+  button.disabled = disabled;
   return button;
 }
 
-// Pair each replacement with the line it replaces. Unpaired lines are additions or removals.
+// Only adjacent rows share an Accept block button. A human edit between
+// them is never part of a block, or presented as a change to undo.
+function blocks(rows) {
+  const hunks = [];
+  for (const row of rows) {
+    let hunk = hunks.at(-1);
+    if (!hunk || hunk.fromLine + hunk.removedCount !== row.fromLine) {
+      hunk = { fromLine: row.fromLine, removedCount: 0, rows: [] };
+      hunks.push(hunk);
+    }
+    hunk.rows.push(row);
+    hunk.removedCount += row.removedCount;
+  }
+  return hunks;
+}
+
 class IncomingLines extends WidgetType {
-  constructor(hunk, incomingLine) {
+  constructor(rows, snapshot) {
     super();
-    this.hunk = hunk;
-    this.incomingLine = incomingLine;
+    this.rows = rows;
+    this.snapshot = snapshot;
   }
 
   eq(other) {
     return (
-      this.incomingLine === other.incomingLine &&
-      other.hunk.fromLine === this.hunk.fromLine &&
-      other.hunk.removedCount === this.hunk.removedCount &&
-      other.hunk.addedLines.length === this.hunk.addedLines.length &&
-      other.hunk.addedLines.join("\n") === this.hunk.addedLines.join("\n")
+      other.snapshot === this.snapshot &&
+      other.rows.length === this.rows.length &&
+      other.rows.every(
+        (row, i) =>
+          row.ambiguous === this.rows[i].ambiguous &&
+          row.addedLines[0] === this.rows[i].addedLines[0] &&
+          row.choices.length === this.rows[i].choices.length &&
+          row.choices.every(
+            (choice, n) => choice === this.rows[i].choices[n],
+          ) &&
+          row.fromLine === this.rows[i].fromLine &&
+          row.removedCount === this.rows[i].removedCount,
+      )
     );
   }
 
   toDOM(view) {
     const block = document.createElement("div");
     block.className = "cm-diff-incoming";
-    const { fromLine, removedCount, addedLines } = this.hunk;
-    const accept = (change) =>
+    const { rows, snapshot } = this;
+    const { base, review, onReject } = snapshot;
+    const current = () => view.state.field(incomingText) === snapshot;
+    const accept = (selected) => {
+      if (!current()) return;
+      if (snapshot.onAccept) {
+        snapshot.onAccept([...new Set(selected.flatMap((r) => r.choices))]);
+        return;
+      }
+      const { state } = view;
+      const { text } = reviewLines(
+        base,
+        state.sliceDoc(),
+        review.proposals,
+        selected.flatMap((r) => r.choices),
+        review.human,
+      );
+      // Leave selections and undo history outside this block intact.
+      const first = selected[0].fromLine;
+      const last = selected.at(-1);
+      const end = last.fromLine + last.removedCount;
+      const startOf = (n) =>
+        n < state.doc.lines ? state.doc.line(n + 1).from : state.doc.length;
+      const from = startOf(first);
+      const to = startOf(end);
+      const prefix = state.sliceDoc(0, from).length;
+      const suffix = state.sliceDoc(to).length;
       view.dispatch({
-        changes: takeHunk(view.state.doc, change),
+        changes: { from, to, insert: text.slice(prefix, text.length - suffix) },
         userEvent: "input.diff",
       });
-    const count = Math.max(removedCount, addedLines.length);
-    if (count > 1)
+    };
+    const disabled = (row) =>
+      review.deciding ||
+      (snapshot.file && review.loading) ||
+      !!review.incoming.error ||
+      row.ambiguous ||
+      (snapshot.file && row.choices.some((c) => c.conflicts.length)) ||
+      row.choices.some((c) => c.blockedBy);
+    if (
+      rows.length > 1 &&
+      (!snapshot.file || new Set(rows.flatMap((r) => r.choices)).size > 1)
+    )
       block.append(
-        actionButton("block", "Accept this block", "Accept block", () =>
-          accept(this.hunk),
+        actionButton(
+          "block",
+          "Accept this block",
+          "Accept block",
+          () => accept(rows),
+          rows.some(disabled),
         ),
       );
-    for (let i = 0; i < count; i++) {
+    for (const change of rows) {
       const row = document.createElement("div");
       row.className = "cm-diff-incoming-line";
-      const change = {
-        fromLine: fromLine + Math.min(i, removedCount),
-        removedCount: i < removedCount ? 1 : 0,
-        addedLines: addedLines.slice(i, i + 1),
-      };
       const number = change.fromLine + 1;
-      const reject = () => {
-        const { doc } = view.state;
-        const { text, onReject } = view.state.field(incomingText);
-        const lines = text.split("\n");
-        const original = change.removedCount ? [doc.line(number).text] : [];
-        lines.splice(
-          this.incomingLine + Math.min(i, addedLines.length),
-          change.addedLines.length,
-          ...original,
-        );
-        onReject(text, lines.join("\n"));
-      };
-      const label = change.addedLines.length
-        ? "incoming line " + (this.incomingLine + i + 1)
-        : "removal of line " + number;
+      const grouped =
+        snapshot.file &&
+        (change.choices.length > 1 ||
+          change.choices.some((c) => c.spans.length > 1));
+      const label = grouped
+        ? "all parts of " + change.choices.map((c) => c.title).join(", ")
+        : change.addedLines.length
+          ? "incoming line " + (change.line ?? change.choices[0].line)
+          : "removal of line " + number;
       row.append(
-        actionButton("accept", "Accept " + label, "✓", () => accept(change)),
-        actionButton("reject", "Reject " + label, "×", reject),
+        actionButton(
+          "accept",
+          "Accept " + label,
+          "✓",
+          () => accept([change]),
+          disabled(change),
+        ),
+        actionButton(
+          "reject",
+          "Reject " + label,
+          "×",
+          () => {
+            if (current()) onReject(change.choices);
+          },
+          review.deciding || !!(snapshot.file && review.loading),
+        ),
       );
+      if (grouped) row.append("All parts · ");
       if (!change.addedLines.length) {
         row.classList.add("cm-diff-incoming-removal");
         row.append("Remove line " + number);
-      } else row.append(addedLines[i] || "\u200b");
+      } else row.append(change.addedLines.join("\n") || "\u200b");
       block.append(row);
     }
     return block;
@@ -150,32 +182,38 @@ class IncomingLines extends WidgetType {
   }
 }
 
-/**
- * Decorations that mark the differences of the text with the incoming text
- *
- * @param {Object} state Editor state
- * @returns {Object} Decoration set
- */
 function diffDecorations(state) {
   const incoming = state.field(incomingText);
-  if (incoming === null) return Decoration.none;
-  const doc = state.doc;
+  if (!incoming) return Decoration.none;
+  const { base, review } = incoming;
+  const { doc } = state;
   const ranges = [];
-  let offset = 0;
-  for (const hunk of diffHunks(doc.toString(), incoming.text)) {
+  // A deleted file or a change of diagram language needs a whole-file
+  // decision. Never offer an individual line that can't be decided alone.
+  const hunks = incoming.file
+    ? blocks(sourceRows(review, incoming.file, state.sliceDoc()))
+    : review.proposals?.[0]?.op
+      ? blocks(
+          reviewLines(
+            base,
+            state.sliceDoc(),
+            review.proposals,
+            review.changes,
+            review.human,
+          ).rows,
+        )
+      : diffHunks(doc.toString(), incoming.text);
+  for (const hunk of hunks) {
     for (let i = 0; i < hunk.removedCount; i++)
       ranges.push(replacedLine.range(doc.line(hunk.fromLine + i + 1).from));
-    // A deleted file is accepted or restored as a whole in the review bar.
-    if (!incoming.onReject) continue;
+    if (!hunk.rows) continue;
     const { pos, side } = widgetPlace(doc, hunk);
-    const widget = new IncomingLines(hunk, hunk.fromLine + offset);
-    offset += hunk.addedLines.length - hunk.removedCount;
+    const widget = new IncomingLines(hunk.rows, incoming);
     ranges.push(Decoration.widget({ widget, block: true, side }).range(pos));
   }
   return Decoration.set(ranges, true);
 }
 
-// Marks of the differences, made again whenever the text or the incoming text changes.
 const diffMarks = StateField.define({
   create: (state) => diffDecorations(state),
   update(decorations, transaction) {
@@ -189,12 +227,7 @@ const diffMarks = StateField.define({
 });
 
 /**
- * Editor extension that shows the differences with incoming text inline, line by line the way
- * git diff does
- *
- * The lines of the text that the incoming text replaces are marked, and the incoming lines are
- * shown below them. Each line can be accepted or rejected separately. The incoming text is
- * set with the setIncomingText effect.
+ * Shows incoming line operations next to the editable source
  *
  * @returns {Object[]}
  */

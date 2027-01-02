@@ -32,6 +32,7 @@ import {
   relationTextHeight,
 } from "../../domain/geometry/drawnGeometry";
 import { useLayoutTransition } from "./useLayoutTransition";
+import { ModelControls } from "../ui/ModelControls";
 import { Legend } from "../ui/Legend";
 import { ConnectionPreview } from "./ConnectionPreview";
 import { FitViewControl } from "./FitViewControl";
@@ -51,7 +52,7 @@ import { useCreateRelation } from "./useCreateRelation";
 import { useTypeAhead } from "./useTypeAhead";
 import { useInlineRename } from "./useInlineRename";
 import { useNotice } from "./useNotice";
-import { useKeyboardEditing } from "./useKeyboardEditing";
+import { useKeyboardEditing, confirmEdgeDelete } from "./useKeyboardEditing";
 import { SelectionFollower } from "./SelectionFollower";
 import { RelationPicker } from "./RelationPicker";
 import { MoveLanding, NodeMover } from "./NodeMover";
@@ -270,6 +271,7 @@ function subgraphNodes(
             .join(" ") || undefined,
         data: {
           ...subgraphParts(subgraph, graph.classDefs),
+          link: editing?.viewLink?.(subgraph.navigateTo),
           labelBefore: changes?.before.subgraphs.get(subgraph.id)?.label,
           reviewActions: changes?.actionsFor("subgraph", subgraph.id),
           // A removed subgraph in a diff can't be edited.
@@ -372,6 +374,8 @@ function toFlow(
         role: n.role,
         style: drawnStyle(n, graph.classDefs),
         editing: isRemoved ? undefined : editing,
+        link: !isRemoved && editing?.viewLink?.(n.navigateTo),
+        inspect: () => select({ kind: "node", id: n.id }),
         selected: open?.kind === "node" && open.id === n.id,
         // Rename state is kept outside the node, because React Flow remounts nodes when the
         // selection changes.
@@ -387,6 +391,7 @@ function toFlow(
         hidesEmptyMembers: n.hidesEmptyMembers,
         icon: n.icon ?? null,
         technology: n.technology ?? null,
+        kindName: n.kindName ?? null,
         description: n.description ?? null,
         store: n.store ?? null,
         external: !!n.external,
@@ -404,6 +409,9 @@ function toFlow(
         canConnectIncoming: canTakeEdge(capacityModel, n.id, "incoming"),
         entering: entering.nodes.has(n.id),
         reviewActions: changes?.actionsFor("node", n.id),
+        detailsBefore: changes?.parts.nodes.get(n.id)?.details
+          ? changes.before.nodes.get(n.id)
+          : null,
       },
       ...(isRemoved && { selectable: false, connectable: false }),
       // A diamond only fills part of its box, so its wrapper lets the pointer through to the
@@ -457,7 +465,7 @@ function toFlow(
 
   return {
     nodes: [
-      ...titleNodes(graph, drawnModel, editing, rename),
+      ...titleNodes(graph, drawnModel, editing, rename, changes),
       ...subgraphNodes(graph, drawnModel, changes, {
         editing,
         open,
@@ -542,7 +550,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
   const applyAndFollow = useCallback(
     (command) => {
       editing.apply(command);
-      if (!open) return;
+      if (!open || editedGraph.can?.stableIds) return;
       const after = applyEditToGraph(editedGraph, command);
       const changed = idChanges(editedGraph, after, editing.rules);
       const id = changed[open.kind].get(open.id);
@@ -572,12 +580,11 @@ export function GraphView({ graph, positioned, editing, changes }) {
         ...newNodeCommand(editing.rules, editedGraph, source),
         ...extra,
       };
-      const { id } = command;
       if (dropPoint && editing.layoutNewSteps) {
         const placements = await editing.layoutNewSteps(editedGraph, command);
         const index = dropLanding(
           placements,
-          id,
+          command.id,
           dropPoint,
           dropPoint,
           positioned.subgraphs,
@@ -587,6 +594,8 @@ export function GraphView({ graph, positioned, editing, changes }) {
         const parent = innermostBoxAt(positioned.subgraphs, dropPoint);
         command = { ...command, parent };
       }
+      command = editing.rules.placed?.(editedGraph, command) ?? command;
+      const { id } = command;
       editing.apply(command);
       setOpen({ kind: "node", id });
       rename.send({ type: "open", target: { kind: "node", id } });
@@ -918,6 +927,8 @@ export function GraphView({ graph, positioned, editing, changes }) {
       onNodeClick={(_, node) => {
         if (!editing || node.id === TITLE_ID) return;
         commitTitle();
+        if (node.data.link && !node.data.selected && !node.data.renaming)
+          return node.data.link.open();
         setOpen({ kind: "node", id: node.id });
       }}
       onEdgeClick={(_, edge) =>
@@ -961,7 +972,14 @@ export function GraphView({ graph, positioned, editing, changes }) {
         </Panel>
       )}
       <Panel position="bottom-left" className="canvas-controls">
-        {!editing?.rules.hasNoClasses && (
+        {graph.legend && (
+          <ModelControls
+            key={graph.view}
+            graph={graph}
+            apply={editing?.apply}
+          />
+        )}
+        {!graph.legend && !editing?.rules.hasNoClasses && (
           <Legend
             classDefs={changes ? (graph.classDefs ?? []) : classDefs}
             onEdit={editing?.apply}
@@ -1009,6 +1027,14 @@ export function GraphView({ graph, positioned, editing, changes }) {
           onSetClass={(className) =>
             editing.apply({ kind: "setNodeClass", node: open.id, className })
           }
+          onRemove={() => {
+            const after = selectionAfterNodeDelete(editedGraph, open.id);
+            editing.apply({
+              kind: editing.rules.removal?.node ?? "deleteNode",
+              node: open.id,
+            });
+            setOpen(after);
+          }}
           onDelete={() => {
             const after = selectionAfterNodeDelete(editedGraph, open.id);
             editing.apply({ kind: "deleteNode", node: open.id });
@@ -1031,6 +1057,7 @@ export function GraphView({ graph, positioned, editing, changes }) {
             editing.apply({ kind: "setEdgeRelation", edge: open.id, relation })
           }
           onDelete={() => {
+            if (!confirmEdgeDelete(editedGraph)) return;
             const after = selectionAfterEdgeDelete(editedGraph, open.id);
             editing.apply({ kind: "deleteEdge", edge: open.id });
             setOpen(after);

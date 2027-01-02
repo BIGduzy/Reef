@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { switchProject } from "../../pipeline/openProject";
 import { useDiagramStore } from "../../stores/diagramStore";
 import { Breadcrumb } from "./Breadcrumb";
+import { ViewPicker } from "./ViewPicker";
 import { Logo } from "./Logo";
 
 /**
@@ -14,6 +15,7 @@ import { Logo } from "./Logo";
  * @returns {JSX.Element}
  */
 export function AppBar() {
+  const manage = useDiagramStore((state) => state.can?.manage ?? true);
   const projectPath = useDiagramStore((state) => state.projectPath);
   const isEditingPath = useDiagramStore((state) => state.isEditingPath);
   const startEditPath = useDiagramStore((state) => state.startEditPath);
@@ -43,7 +45,9 @@ export function AppBar() {
         <Logo className="appbar-logo" />
         <span className="appbar-name">Reef</span>
       </div>
-      {isEditingPath ? (
+      {!manage ? (
+        <ViewPicker />
+      ) : isEditingPath ? (
         <>
           <input
             className="appbar-path-input"

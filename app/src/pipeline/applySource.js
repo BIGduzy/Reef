@@ -1,6 +1,7 @@
 import { useDiagramStore } from "../stores/diagramStore";
 import { commitOutcome } from "./commitOutcome";
-import { defaultParse, editSource } from "./editSource";
+import { bridgeFor, fileMap, readView } from "./documents";
+import { editSource } from "./editSource";
 import { startRun } from "./latestRun";
 import { preferredEngines } from "./preferredEngines";
 import { runPipeline } from "./runPipeline";
@@ -18,17 +19,15 @@ import { runPipeline } from "./runPipeline";
  * @param {string} [options.type] Diagram type to lay the text out as (if any), instead of the one it parses as
  * @returns {Promise<void>}
  */
-export async function applySource(
-  tab,
-  source,
-  { parse = defaultParse, type } = {},
-) {
+export async function applySource(tab, source, { parse, type, view } = {}) {
   const { isLatest, signal } = startRun(tab);
   useDiagramStore.getState().setText(tab, source);
+  const bridge = bridgeFor(tab, parse);
+  const selected = view ?? useDiagramStore.getState().diagrams[tab]?.view;
   const outcome = await runPipeline(editSource, {
     source,
     preferredEngines: preferredEngines(tab),
-    parse,
+    parse: (value) => readView(bridge, fileMap(tab, value), selected),
     type,
     signal,
   });

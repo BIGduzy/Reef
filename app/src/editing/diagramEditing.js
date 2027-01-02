@@ -241,6 +241,21 @@ const BY_TYPE = {
   Mindmap: MINDMAP,
   "State diagram": STATE,
   C4,
+  Model: {
+    relation: C4_RELATION,
+    hasNoClasses: true,
+    editsSubgraphs: true,
+    subgraphName: "group",
+    fixedParents: true,
+    editsTitle: true,
+    removal: { node: "hideNode" },
+    newNode: (nodes, graph, source) =>
+      nodes.find((n) => n.id === source)?.next ?? {
+        fields: { label: "New element" },
+      },
+    pickForNode: () => null,
+    pickForEdge: () => null,
+  },
 };
 
 /**

@@ -1,3 +1,4 @@
+import { useDiagramStore } from "../stores/diagramStore";
 import { serverRequest } from "./serverRequest";
 
 /**
@@ -5,82 +6,30 @@ import { serverRequest } from "./serverRequest";
  *
  * Paths are relative to the working directory.
  */
+const client = crypto.randomUUID();
+const send = (url, method, body) =>
+  serverRequest(url, {
+    method,
+    body: { ...body, project: useDiagramStore.getState().project },
+    client,
+  });
+
 export const serverFiles = {
-  /**
-   * Reads the working directory's path and every diagram file in it
-   *
-   * @returns {Promise<{path: string, files: {path: string, source: string}[]}>}
-   */
   read: () => serverRequest("/api/project"),
-
-  /**
-   * Makes another folder the working directory and reads it, and rejects with status 404 when it
-   * isn't a folder
-   *
-   * @param {string} path Path of the folder as typed, which may start with ~ or be relative to the working directory
-   * @returns {Promise<{path: string, files: {path: string, source: string}[]}>}
-   */
-  open: (path) =>
-    serverRequest("/api/project", { method: "POST", body: { path } }),
-
-  /**
-   * Writes the text of a diagram file
-   *
-   * @param {string} path Path of the diagram file
-   * @param {string} source Text to write
-   * @returns {Promise<void>}
-   */
-  write: (path, source) =>
-    serverRequest("/api/diagram", { method: "PUT", body: { path, source } }),
-
-  /**
-   * Creates a diagram file, and rejects with status 409 when it already exists
-   *
-   * @param {string} path Path of the diagram file
-   * @param {string} source Text of the new file
-   * @returns {Promise<void>}
-   */
-  create: (path, source) =>
-    serverRequest("/api/diagram", { method: "POST", body: { path, source } }),
-
-  /**
-   * Listens for diagram files that change outside Reef
-   *
-   * The connection to the server reconnects by itself when it drops.
-   *
-   * @param {(change: Object) => void} onChange Called with `{ kind: "changed", path, source }` or `{ kind: "removed", path }`
-   * @returns {() => void} Stops listening
-   */
+  open: (path) => send("/api/project", "POST", { path }),
+  save: (expected, changes) => send("/api/files", "PUT", { expected, changes }),
+  create: (path, source) => send("/api/diagram", "POST", { path, source }),
   watch: (onChange) => {
-    const events = new EventSource("/api/changes");
+    const events = new EventSource("/api/changes?client=" + client);
     events.onmessage = (event) => onChange(JSON.parse(event.data));
     return () => events.close();
   },
-
-  /**
-   * Deletes a diagram file
-   *
-   * @param {string} path Path of the diagram file
-   * @returns {Promise<void>}
-   */
-  remove: (path) =>
-    serverRequest("/api/diagram", { method: "DELETE", body: { path } }),
-
-  /**
-   * Renames a diagram file, and rejects with status 409 when the new name is taken
-   *
-   * @param {string} from Path of the diagram file
-   * @param {string} to New path of the diagram file
-   * @returns {Promise<void>}
-   */
-  rename: (from, to) =>
-    serverRequest("/api/diagram/rename", {
-      method: "POST",
-      body: { from, to },
-    }),
+  remove: (path, expected) =>
+    send("/api/diagram", "DELETE", { path, expected }),
+  rename: (from, to, expected) =>
+    send("/api/diagram/rename", "POST", { from, to, expected }),
 };
 
-// Diagram files the app reads and writes. Tests use files in memory instead.
 let files = serverFiles;
 
 /**

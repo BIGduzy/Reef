@@ -1,25 +1,22 @@
-// The context starts with type, graph, the diagram's text, command, preferredEngines, parse
-// and signal.
-// applyCommand replaces graph with the edited graph.
-// serializeGraph replaces type, graph and text with source, keeping the text's comments.
-// The editSource steps then parse and lay out that source.
-import { serialize } from "../domain/mermaid";
-import { applyEditToGraph } from "../editing/applyEditToGraph";
+// The bridge applies one command to the last valid source. The same source
+// pipeline validates and lays out its result before the store sees it.
+import { patched, buffer, fileMap } from "./documents";
 import { editSource } from "./editSource";
+import { stop } from "./runPipeline";
 
-// Steps that apply an edit command, write the diagram back as source text and parse and lay it
-// out again.
-export const graphEdit = [applyCommand, serializeGraph, ...editSource];
+export const graphEdit = [applyCommand, ...editSource];
 
-function applyCommand(ctx) {
-  return { ...ctx, graph: applyEditToGraph(ctx.graph, ctx.command) };
-}
-
-function serializeGraph(ctx) {
+async function applyCommand(ctx) {
+  const { bridge, document, view, type, graph, text, command } = ctx;
+  const files = fileMap(document.id, text);
+  const result = await bridge.edit({ files, view, type, graph, command });
+  if (result.refused)
+    return stop({ error: { kind: "edit", message: result.refused } });
+  const source = buffer(document, patched(files, result));
   return {
-    source: serialize(ctx.type, ctx.graph, ctx.text),
+    source,
     preferredEngines: ctx.preferredEngines,
-    parse: ctx.parse,
+    parse: (value) => ctx.parse(value, result.ids),
     signal: ctx.signal,
   };
 }

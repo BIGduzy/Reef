@@ -1,25 +1,16 @@
-import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import express from "express";
 import { readDiagramFiles } from "./readDiagramFiles.js";
 import {
-  createDiagramFile,
-  deleteDiagramFile,
-  diagramFilePath,
-  renameDiagramFile,
-  writeDiagramFile,
+  checkedPath,
+  fileTransactions,
+  FileRequestError,
+  projectId,
 } from "./writeDiagramFiles.js";
 import { watchDiagramFiles } from "./watchDiagramFiles.js";
-
-/**
- * Hash of a diagram file's text
- *
- * @param {string} text Text of the file
- * @returns {string}
- */
-const contentHash = (text) => createHash("sha1").update(text).digest("hex");
 
 /**
  * Path of a directory as shown to the user, with the home directory written as ~
@@ -50,6 +41,14 @@ export function typedFolderPath(typed, from) {
   return resolve(from, path);
 }
 
+function canonicalFolder(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path; // snapshot will report the unavailable folder.
+  }
+}
+
 /**
  * Whether a path is a folder that exists
  *
@@ -58,161 +57,329 @@ export function typedFolderPath(typed, from) {
  */
 async function isFolder(path) {
   try {
-    return (await stat(path)).isDirectory();
+    return (await lstat(path)).isDirectory();
   } catch {
     return false;
   }
 }
 
-/**
- * Routes that let the app read and write the diagrams in the working directory
- *
- * GET /api/project responds with the working directory's path and every diagram file in it, as
- * `{ path, files: [{ path, source }] }`. POST /api/project with `{ path }` makes another folder the
- * working directory and responds the same way for it. The path may start with ~ or be relative to
- * the working directory, and a path that isn't a folder is refused.
- *
- * PUT /api/diagram with `{ path, source }` writes a diagram file. POST /api/diagram with
- * `{ path, source }` creates one and refuses a file that exists. POST /api/diagram/rename with
- * `{ from, to }` renames one and refuses a name that is taken. DELETE /api/diagram with `{ path }`
- * deletes one. Paths are relative to the working directory, and only diagram files in it can be
- * written. A refused or failed request responds with `{ error }`.
- *
- * GET /api/changes is a stream of server-sent events, one for each diagram file changed or deleted
- * outside Reef, as `{ kind: "changed", path, source }` or `{ kind: "removed", path }`. A change to
- * text Reef already knows, such as Reef's own write, isn't sent. The directory is only watched while
- * a client listens. The stream first sends the comment `: watching` once the watch runs, so changes
- * made after it are sent, or `: not watching` when the directory can't be watched.
- *
- * @param {Object} options
- * @param {string} options.workingDir Absolute path of the working directory to start with
- * @returns {express.Router}
+/** Restricts the local server to the current loopback origin
+ * @param {Object} request HTTP request
+ * @param {Object} response HTTP response
+ * @param {Function} next Continues a trusted request
+ * @returns {void}
  */
-export function projectApi({ workingDir: firstDir }) {
-  let workingDir = firstDir;
-  const router = express.Router();
-  router.use(express.json());
+export function localRequest(request, response, next) {
+  const { host, origin } = request.headers;
+  if (
+    !/^(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(host) ||
+    Number(host.match(/:(\d+)$/)?.[1] ?? 80) !== request.socket.localPort ||
+    (origin && origin !== "http://" + host) ||
+    request.headers["sec-fetch-site"] === "cross-site"
+  )
+    return response.status(403).json({ error: "Local requests only" });
+  response.set("Cache-Control", "no-store");
+  next();
+}
 
-  // Runs a request handler and responds with its error (if any).
-  const handle = (run) => async (request, response) => {
+/** Serves one authorized workspace and serializes its reads, saves and recovery
+ * @param {Object} options
+ * @param {string} options.workingDir Absolute working directory
+ * @param {string} [options.storage] Private recovery directory
+ * @param {Object} [options.bridge] Trusted child process (if any)
+ * @returns {Object} Express router
+ */
+export function projectApi({ workingDir, bridge, storage }) {
+  if (!bridge) workingDir = canonicalFolder(workingDir);
+  const router = express.Router();
+  router.use(localRequest, express.json({ limit: "32mb" }));
+  const extensions = bridge?.sources.extensions ?? [".mmd"];
+  const listeners = new Map();
+  let subscription;
+  let queue = Promise.resolve();
+  let transactions;
+  let known = {};
+  let descriptors;
+  const run = (task) => {
+    const result = queue.then(task);
+    queue = result.catch(() => {});
+    return result;
+  };
+  const handle = (task) => async (request, response) => {
     try {
-      response.json((await run(request.body)) ?? {});
+      response.json((await run(() => task(request.body ?? {}, request))) ?? {});
     } catch (error) {
       response.status(error.status ?? 500).json({ error: error.message });
     }
   };
-
-  // Hash of the text Reef knows each diagram file holds, from reading or writing it. A change to
-  // that same text is Reef's own and isn't reported.
-  const known = new Map();
-  const remember = (path, source) => known.set(path, contentHash(source));
-
-  // Reads every diagram file in the working directory, and remembers its text.
-  const readProject = async () => {
-    const files = await readDiagramFiles(workingDir);
-    files.forEach((file) => remember(file.path, file.source));
-    return { path: displayPath(workingDir), files };
+  const authorize = async (entries) => {
+    for (const { path } of entries)
+      await checkedPath(workingDir, path, extensions);
+    if (bridge) {
+      const paths = entries.map((e) => e.path);
+      const { refused } = await bridge.call("authorize", { paths });
+      if (refused) throw new FileRequestError(403, refused);
+    }
   };
+  async function snapshot() {
+    if (!(await isFolder(workingDir)))
+      throw new Error("Expected a regular directory");
+    if (!transactions) {
+      const initial = fileTransactions(workingDir, extensions, { storage });
+      await initial.recover(authorize);
+      transactions = initial;
+    }
+    const files = await readDiagramFiles(workingDir, extensions);
+    const map = Object.fromEntries(
+      files.map(({ path, source }) => [path, source]),
+    );
+    return {
+      path: displayPath(workingDir),
+      project: projectId(workingDir),
+      files,
+      ...(bridge && {
+        documents: await bridge.call("documents", { files: map }),
+      }),
+    };
+  }
 
-  router.get("/api/project", handle(readProject));
+  function send(change, except) {
+    for (const [response, client] of listeners) {
+      if (except && client === except) continue;
+      response.write("data: " + JSON.stringify(change) + "\n\n");
+    }
+  }
+  async function refresh(except, saved = []) {
+    const project = await snapshot();
+    const next = Object.fromEntries(
+      project.files.map(({ path, source }) => [path, source]),
+    );
+    const paths = new Set([...Object.keys(known), ...Object.keys(next)]);
+    const changed = [...paths].filter((path) => known[path] !== next[path]);
+    const ownWrite = (path) =>
+      saved.some(
+        (entry) => entry.path === path && entry.text === (next[path] ?? null),
+      );
+    known = next;
+    if (bridge) {
+      const updated = JSON.stringify(project.documents);
+      if (changed.length || descriptors !== updated)
+        send(
+          { kind: "snapshot", project },
+          changed.every(ownWrite) ? except : null,
+        );
+      descriptors = updated;
+    } else
+      for (const path of changed)
+        send(
+          next[path] === undefined
+            ? { kind: "removed", path }
+            : { kind: "changed", path, source: next[path] },
+          ownWrite(path) ? except : null,
+        );
+    return project;
+  }
+
+  const watch = () =>
+    watchDiagramFiles(
+      workingDir,
+      () => {
+        run(() => refresh()).catch((error) =>
+          send({ kind: "error", message: error.message }),
+        );
+      },
+      { extensions, folderEvents: !!bridge },
+    );
+  router.get(
+    "/api/project",
+    handle(() => snapshot()),
+  );
   router.post(
     "/api/project",
     handle(async ({ path }) => {
-      const dir = typedFolderPath(path ?? "", workingDir);
+      if (bridge)
+        throw new FileRequestError(
+          403,
+          "This session has a fixed working directory",
+        );
+      const dir = canonicalFolder(typedFolderPath(path ?? "", workingDir));
       if (!(await isFolder(dir)))
-        throw Object.assign(new Error(`${path} isn't a folder`), {
-          status: 404,
-        });
+        throw new FileRequestError(404, path + " isn't a folder");
+      if (subscription) await (await subscription)();
       workingDir = dir;
-      known.clear();
-      // The watch moves along, so listeners get the changes of the new folder.
-      if (stopWatching) {
-        const stop = await stopWatching;
-        await stop?.();
-        stopWatching = listeners.size > 0 ? startWatching() : null;
-        await stopWatching;
+      known = {};
+      transactions = null;
+      subscription = listeners.size ? watch() : null;
+      await subscription;
+      const project = await snapshot();
+      known = Object.fromEntries(
+        project.files.map(({ path, source }) => [path, source]),
+      );
+      send({ kind: "folder", project });
+      return project;
+    }),
+  );
+
+  if (bridge)
+    router.post(
+      "/api/bridge",
+      handle(async ({ method, params }) => {
+        if (
+          !["views", "graph", "validate", "edit", "diff", "apply"].includes(
+            method,
+          )
+        )
+          throw new FileRequestError(400, "Unknown document request");
+        return bridge.call(method, params);
+      }),
+    );
+
+  const save = async ({ expected, changes, project }, request) => {
+    if (project !== projectId(workingDir))
+      throw new FileRequestError(412, "The working directory changed");
+    if (
+      !expected ||
+      !Array.isArray(changes) ||
+      !changes.length ||
+      new Set(changes.map((c) => c.path)).size !== changes.length ||
+      changes.some((c) => c.text !== null && typeof c.text !== "string")
+    )
+      throw new FileRequestError(
+        400,
+        "Expected source changes and the previous revision",
+      );
+    await authorize(changes);
+    const current = await snapshot();
+    const disk = Object.fromEntries(
+      current.files.map(({ path, source }) => [path, source]),
+    );
+    const checked = bridge
+      ? new Set([...Object.keys(disk), ...Object.keys(expected)])
+      : new Set(changes.map((c) => c.path));
+    for (const path of checked)
+      if (expected[path] !== disk[path])
+        throw new FileRequestError(409, "The files changed on disk");
+    const entries = changes.map(({ path, text }) => ({
+      path,
+      text,
+      before: disk[path] ?? null,
+    }));
+    if (bridge) {
+      const files = { ...disk };
+      for (const { path, text } of entries) {
+        if (text === null) delete files[path];
+        else files[path] = text;
       }
-      return readProject();
-    }),
-  );
-  router.put(
-    "/api/diagram",
-    handle(async ({ path, source }) => {
-      await writeDiagramFile(workingDir, path, source);
-      remember(path, source);
-    }),
-  );
+      const errors = (await bridge.call("validate", { files })).filter(
+        (d) => d.severity !== "warning",
+      );
+      if (errors.length)
+        throw new FileRequestError(
+          422,
+          errors.map((e) => e.message).join("\n"),
+        );
+      const latest = await snapshot();
+      if (JSON.stringify(latest.files) !== JSON.stringify(current.files))
+        throw new FileRequestError(409, "Sources changed during validation");
+    }
+    await transactions.write(entries, authorize);
+    await refresh(request.get("X-Reef-Client"), entries);
+  };
+  router.put("/api/files", handle(save));
+  // File management in the standalone editor uses the same revision checks.
+  const standalone = (task) =>
+    handle(async (body, request) => {
+      if (bridge)
+        throw new FileRequestError(403, "Use the document file service");
+      return task(body, request);
+    });
+  const single = async ({ path, source, expected, project }, request) => {
+    await checkedPath(workingDir, path, extensions);
+    if (source !== null && typeof source !== "string")
+      throw new FileRequestError(400, "Missing source");
+    if (expected === undefined)
+      throw new FileRequestError(428, "Missing expected revision");
+    return save(
+      {
+        project,
+        expected: expected === null ? {} : { [path]: expected },
+        changes: [{ path, text: source }],
+      },
+      request,
+    );
+  };
+  router.put("/api/diagram", standalone(single));
   router.post(
     "/api/diagram",
-    handle(async ({ path, source }) => {
-      await createDiagramFile(workingDir, path, source);
-      remember(path, source);
+    standalone(async ({ path, source, project }, request) => {
+      try {
+        await single({ path, source, expected: null, project }, request);
+      } catch (error) {
+        if (error.status === 409)
+          throw new FileRequestError(409, path + " already exists");
+        throw error;
+      }
     }),
   );
   router.delete(
     "/api/diagram",
-    handle(async ({ path }) => {
-      await deleteDiagramFile(workingDir, path);
-      known.delete(path);
-    }),
+    standalone((body, request) => single({ ...body, source: null }, request)),
   );
   router.post(
     "/api/diagram/rename",
-    handle(async ({ from, to }) => {
-      await renameDiagramFile(workingDir, from, to);
-      known.delete(from);
-      remember(to, await readFile(diagramFilePath(workingDir, to), "utf8"));
+    standalone(async ({ from, to, expected, project }, request) => {
+      if (typeof expected !== "string")
+        throw new FileRequestError(428, "Missing expected revision");
+      await save(
+        {
+          project,
+          expected: { [from]: expected },
+          changes: [
+            { path: to, text: expected },
+            { path: from, text: null },
+          ],
+        },
+        request,
+      );
     }),
   );
 
-  // Clients listening for changes, and the watch that runs while there are any.
-  const listeners = new Set();
-  let stopWatching = null;
-
-  // Watches the working directory. A directory that can't be watched sends no changes, and says so
-  // once.
-  const startWatching = () =>
-    watchDiagramFiles(workingDir, broadcast).catch((error) => {
-      console.error(
-        `Reef can't watch ${workingDir} for changes. ${error.message}`,
-      );
-      return null;
-    });
-
-  // Sends a change to every listener, unless it is Reef's own.
-  const broadcast = (change) => {
-    if (change.kind === "removed") {
-      if (!known.has(change.path)) return;
-      known.delete(change.path);
-    } else {
-      if (known.get(change.path) === contentHash(change.source)) return;
-      remember(change.path, change.source);
-    }
-    const message = `data: ${JSON.stringify(change)}\n\n`;
-    listeners.forEach((response) => response.write(message));
-  };
-
-  router.get("/api/changes", async (request, response) => {
+  router.get("/api/changes", (request, response) => {
     response.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
     });
-    listeners.add(response);
-    request.on("close", async () => {
-      listeners.delete(response);
-      if (listeners.size === 0 && stopWatching) {
-        const stop = await stopWatching;
-        stopWatching = null;
-        await stop?.();
-      }
+    request.on("close", () =>
+      run(async () => {
+        listeners.delete(response);
+        if (!listeners.size && subscription) {
+          const stop = subscription;
+          subscription = null;
+          await (
+            await stop
+          )();
+        }
+      }),
+    );
+    run(async () => {
+      subscription ??= watch();
+      await subscription;
+      const project = await refresh();
+      listeners.set(response, request.query.client);
+      response.write(": watching\n\n");
+      // A reconnect or a write while the first page loaded must not leave a gap.
+      if (request.query.client)
+        response.write(
+          "data: " + JSON.stringify({ kind: "snapshot", project }) + "\n\n",
+        );
+    }).catch((error) => {
+      response.end(
+        "data: " +
+          JSON.stringify({ kind: "error", message: error.message }) +
+          "\n\n",
+      );
     });
-    stopWatching ??= startWatching();
-    // The stream says it is watching only once the watch runs, so a change made after that is sent.
-    const stop = await stopWatching;
-    if (!response.destroyed)
-      response.write(stop ? ": watching\n\n" : ": not watching\n\n");
   });
-
   return router;
 }

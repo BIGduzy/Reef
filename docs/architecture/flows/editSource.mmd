@@ -6,7 +6,7 @@ flowchart TD
     classDef pipeline  fill:#8fb8fb,stroke:#2f6fed,color:#102040
 
     subgraph editSource [Edit source pipeline]
-        parseSource[Parse source]
+        parseSource[Validate files and check the graph for the selected view]
         layoutSteps[[Layout steps]]
     end
     class parseSource,layoutSteps pipeline

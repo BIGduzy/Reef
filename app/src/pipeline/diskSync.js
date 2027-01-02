@@ -1,77 +1,110 @@
-import { useDiagramStore } from "../stores/diagramStore";
+import { useDiagramStore, isSyncedWithDisk } from "../stores/diagramStore";
+import { fileMap, fileChanges } from "./documents";
+import { applyFileChange } from "./fileWatch";
 import { projectFiles } from "./projectFiles";
+import { whenDecided } from "./review";
 
-// Write in progress for each tab (if any). There is one disk, so there is one set of writes.
 const writes = new Map();
 
-/**
- * Waits for the write in progress for a tab (if any)
- *
- * @param {string} tab Tab to wait for
+/** Waits for accepted changes and the resulting save
+ * @param {string} tab Document id
  * @returns {Promise<void>}
  */
-export function whenWritten(tab) {
-  return writes.get(tab) ?? Promise.resolve();
+export async function whenWritten(tab) {
+  await whenDecided(tab);
+  while (writes.has(tab)) await writes.get(tab);
 }
 
-/**
- * Whether a diagram's latest text should be written to its file
- *
- * Only text that parsed and laid out is written, and only when the file holds something else. A
- * diagram under review isn't written until the review is closed.
- *
- * @param {Object} diagram Diagram to check
- * @returns {boolean}
- */
-function needsWrite(diagram) {
+function needsWrite(d) {
   return (
-    !diagram.review &&
-    diagram.status === "ready" &&
-    diagram.source === diagram.text &&
-    diagram.text !== diagram.diskText
+    !d.review &&
+    !d.refreshing &&
+    !d.isSourcePending &&
+    (d.discard ||
+      (d.status === "ready" && d.source === d.text && !isSyncedWithDisk(d)))
   );
 }
 
-/**
- * Keeps every diagram's file in step with its latest text
- *
- * Whenever a diagram's latest text has parsed and differs from its file, the text is written to
- * the file. A tab has one write at a time, and a newer text is written once the write before it
- * finishes. When a write fails, the diagram gets the error and that text isn't written again.
- *
- * @param {Object} [options]
- * @param {Object} [options.files] Diagram files to write, the app's diagram files by default
- * @returns {() => void} Stops keeping the files in step
+/** Writes validated drafts and returns stale ones to review
+ * @param {Object} [options] File service
+ * @returns {Function} Stops observing the store
  */
 export function startDiskSync({ files = projectFiles() } = {}) {
-  // Text whose write failed, for each tab.
   const failed = new Map();
-
+  let stopped = false;
+  const state = useDiagramStore.getState;
   const sync = () => {
-    const { diagrams, setDiskText, setDiagramError } =
-      useDiagramStore.getState();
-    for (const [tab, diagram] of Object.entries(diagrams)) {
-      if (writes.has(tab) || !needsWrite(diagram)) continue;
-      if (failed.get(tab) === diagram.text) continue;
-      const text = diagram.text;
-      const write = files
-        .write(tab, text)
-        .then(
-          () => setDiskText(tab, text),
-          (error) => {
-            failed.set(tab, text);
-            setDiagramError(tab, { kind: "write", message: error.message });
-          },
-        )
-        .finally(() => {
-          writes.delete(tab);
-          sync();
-        });
+    if (stopped) return;
+    for (const [tab, d] of Object.entries(state().diagrams)) {
+      if (writes.has(tab) || !needsWrite(d) || failed.get(tab) === d.text)
+        continue;
+      const expected = fileMap(tab, d.diskText);
+      const changes = fileChanges(
+        expected,
+        d.discard ? {} : fileMap(tab, d.text),
+      );
+      const save = async () => {
+        if (files.save) await files.save(expected, changes);
+        else if (d.discard) await files.remove(tab);
+        else await files.write(tab, d.text, d.diskText);
+        const latest = state().diagrams[tab];
+        if (!latest || latest.diskText !== d.diskText || latest.review) return;
+        failed.delete(tab);
+        if (d.discard) state().removeDiagram(tab);
+        else
+          state().updateDocument(tab, { diskText: d.text, resolution: null });
+      };
+      const projectId = state().project;
+      const attempt = async (retries) => {
+        try {
+          await save();
+        } catch (failure) {
+          let error = failure;
+          if (error.status === 409) {
+            try {
+              const project = await files.read();
+              if (project.project === state().project) {
+                await applyFileChange({ kind: "snapshot", project });
+                const latest = state().diagrams[tab];
+                if (!latest || latest.review || latest.diskText !== d.diskText)
+                  return;
+              }
+            } catch (readError) {
+              error = readError;
+            }
+          }
+          if (error.status === 409 && retries > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            const latest = state().diagrams[tab];
+            if (
+              stopped ||
+              state().project !== projectId ||
+              !latest ||
+              latest.text !== d.text ||
+              latest.diskText !== d.diskText ||
+              !needsWrite(latest)
+            )
+              return;
+            return attempt(retries - 1);
+          }
+          failed.set(tab, d.text);
+          state().setDiagramError(tab, {
+            kind: "write",
+            message: error.message,
+          });
+        }
+      };
+      const write = attempt(3).finally(() => {
+        writes.delete(tab);
+        sync();
+      });
       writes.set(tab, write);
     }
   };
-
   const stop = useDiagramStore.subscribe(sync);
   sync();
-  return stop;
+  return () => {
+    stopped = true;
+    stop();
+  };
 }

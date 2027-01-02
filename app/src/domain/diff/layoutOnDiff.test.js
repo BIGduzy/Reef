@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { EMPTY_GRAPH, layoutOnDiff } from "./index";
+import { EMPTY_GRAPH, layoutOnDiff, reviewRoutes, diffGraphs } from "./index";
 
 const node = (id) => ({
   id,
@@ -81,4 +81,32 @@ describe("the current graph on the layout of a diff", () => {
     const missing = { ...positioned, nodes: [box("A", 0, 0)] };
     expect(layoutOnDiff(current, incoming, missing)).toBe(null);
   });
+});
+
+it("routes a reconnected item separately in the same layout without pairing parallel labels", () => {
+  const before = {
+    ...EMPTY_GRAPH,
+    can: { stableIds: true },
+    nodes: ["A", "B", "C"].map(node),
+    edges: [edge("e1", "A", "B"), edge("e2", "A", "B")],
+  };
+  const after = {
+    ...before,
+    edges: [edge("e2", "A", "B"), edge("e1", "A", "C")],
+  };
+  const diff = diffGraphs(before, after);
+  expect([...diff.marks.edges]).toEqual([["e1", "changed"]]);
+  const { graph, extra } = reviewRoutes(diff);
+  expect([...extra]).toEqual(["removed:e1"]);
+  const positioned = {
+    nodes: before.nodes.map((n, i) => box(n.id, i * 100, 0)),
+    edges: graph.edges.map((e) => ({ ...e, points: [] })),
+  };
+  expect(
+    layoutOnDiff(before, after, positioned).edges.map((e) => [e.id, e.target]),
+  ).toEqual([
+    ["e1", "B"],
+    ["e2", "B"],
+  ]);
+  expect(diff.graph.edges.find((e) => e.id === "e1").target).toBe("C");
 });

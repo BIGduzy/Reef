@@ -2,334 +2,636 @@ import {
   diffGraphs,
   diffLines,
   EMPTY_GRAPH,
-  isOwnChange,
   layoutOnDiff,
-  reverseChange,
+  reviewRoutes,
 } from "../domain/diff";
-import { serialize } from "../domain/mermaid";
-import { canAcceptReview, useDiagramStore } from "../stores/diagramStore";
-import { applyGraphEdit } from "./applyGraphEdit";
-import { defaultParse, editSource, layoutSteps } from "./editSource";
-import { graphEdit } from "./graphEdit";
-import { startRun } from "./latestRun";
+import { itemChanges, pendingChanges } from "../domain/diff/documentDiff";
+import { useDiagramStore, canAcceptReview } from "../stores/diagramStore";
+import {
+  bridgeFor,
+  buffer,
+  fileMap,
+  fileChanges,
+  patched,
+  readView,
+} from "./documents";
+import { applySource } from "./applySource";
+import { editSource, layoutSteps } from "./editSource";
+import { startRun, unfinishedEdit } from "./latestRun";
 import { preferredEngines } from "./preferredEngines";
 import { runPipeline } from "./runPipeline";
 
-/**
- * Updates the incoming side of a review without changing the file or the editable diagram
- *
- * The text is available immediately so another line can be rejected while the layout runs.
- * Only the latest proposal can be accepted once it parses.
- *
- * @param {string} path Path of the diagram under review
- * @param {string} text Proposed text after a file change or a rejected line
- * @param {Object} [options]
- * @param {(source: string) => Promise<Object>} [options.parse] Parses the proposed text
- * @returns {Promise<void>}
- */
-export async function reviewIncoming(
-  path,
-  text,
-  { parse = defaultParse } = {},
-) {
-  const store = useDiagramStore.getState();
-  const review = store.diagrams[path]?.review;
-  if (!review || review.removed) return;
-  const { signal } = startRun(`${path} incoming`);
-  const proposal = { text };
-  store.setReviewIncoming(path, proposal);
-  const outcome = await runPipeline(editSource, {
-    source: text,
-    preferredEngines: preferredEngines(path),
-    parse,
+const state = useDiagramStore.getState;
+const current = (id) => state().diagrams[id];
+const same = (a, b) => !fileChanges(a, b).length;
+const frames = new Map();
+const decisionsInFlight = new Map();
+const inlineActions = new Map();
+
+function draw(id, document, bridge, files, view, signal) {
+  const source = buffer(document, files);
+  return runPipeline(editSource, {
+    source,
+    preferredEngines: preferredEngines(id),
     signal,
+    parse: () => readView(bridge, files, view),
   });
-  const current = useDiagramStore.getState();
-  if (current.diagrams[path]?.review?.incoming === proposal)
-    current.setReviewIncoming(path, { ...outcome, text });
 }
 
-/**
- * Accepts every change of a diagram's review
- *
- * The diagram takes the remaining changes. Accepting a deleted file removes the diagram and its
- * tab. Text that doesn't parse can't be accepted.
- *
- * @param {string} path Path of the diagram under review
- * @returns {void}
- */
-export function acceptReview(path) {
-  const store = useDiagramStore.getState();
-  const diagram = store.diagrams[path];
-  if (!diagram?.review || !canAcceptReview(diagram)) return;
-  startRun(path);
-  if (diagram.review.removed) store.removeDiagram(path);
-  else store.acceptIncoming(path);
-}
-
-/**
- * Rejects the changes of a diagram's review that weren't accepted
- *
- * The diagram stays as it is and is written to the file, which also brings back a deleted file.
- *
- * @param {string} path Path of the diagram under review
- * @returns {void}
- */
-export function rejectReview(path) {
-  useDiagramStore.getState().closeReview(path);
-}
-
-/**
- * Accepts one change of a diagram's review
- *
- * The node, edge, subgraph or class is taken from the incoming side into the diagram, which isn't written
- * while the review is open. Once the diagram matches the incoming side, the incoming text is taken
- * as it is and the review closes.
- *
- * @param {string} path Path of the diagram under review
- * @param {{kind: string, id: string}} change Kind (`node`, `edge`, `subgraph` or `classDef`) and id of the change in the review's diff
- * @param {Object} [options]
- * @param {(source: string) => Promise<Object>} [options.parse] Parses source text, Mermaid's parser by default
- * @returns {Promise<void>}
- */
-export async function acceptChange(path, change, { parse } = {}) {
-  const incoming = useDiagramStore.getState().diagrams[path]?.review?.incoming;
-  if (!incoming?.graph) return;
-  await applyGraphEdit(
-    path,
-    { kind: "takeChange", incoming: incoming.graph, change },
-    { parse },
-  );
-  const diagram = useDiagramStore.getState().diagrams[path];
-  if (diagram?.review?.incoming !== incoming || !diagram.graph) return;
-  if (graphsMatch(diagram.graph, incoming.graph))
-    useDiagramStore.getState().acceptIncoming(path);
-}
-
-function graphsMatch(current, incoming) {
-  const { marks } = diffGraphs(current, incoming);
-  return Object.values(marks).every((m) => m.size === 0);
-}
-
-/**
- * Rejects one change on the canvas by taking the editable version into the incoming diagram
- *
- * The editable diagram stays untouched. The file is written only once the review closes.
- *
- * @param {string} path Path of the diagram under review
- * @param {{kind: string, id: string}} change Change in the review's diff
- * @param {Object} [options]
- * @param {(source: string) => Promise<Object>} [options.parse] Parses the proposed text
- * @returns {Promise<void>}
- */
-export async function rejectChange(
-  path,
-  change,
-  { parse = defaultParse } = {},
-) {
-  const store = useDiagramStore.getState();
-  const diagram = store.diagrams[path];
-  const { incoming, removed } = diagram?.review ?? {};
-  if (
-    removed ||
-    !incoming?.graph ||
-    !diagram.graph ||
-    incoming.type !== diagram.type
-  )
-    return;
-  const diff = diffGraphs(diagram.graph, incoming.graph);
-  if (!isOwnChange(diff, change)) return;
-
-  // Keep the last drawing on screen, but disable its decisions and Accept all until layout finishes.
-  let proposal = { text: incoming.text, rejecting: true };
-  const { signal } = startRun(`${path} incoming`);
-  store.setReviewIncoming(path, proposal);
-  const outcome = await runPipeline(graphEdit, {
-    type: incoming.type,
-    text: incoming.text,
-    graph: incoming.graph,
-    command: {
-      kind: "takeChange",
-      incoming: diagram.graph,
-      change: reverseChange(diff, change),
-    },
-    preferredEngines: preferredEngines(path),
-    signal,
-    parse(source) {
-      // A source-line decision during layout must use the text with this rejection applied.
-      if (
-        useDiagramStore.getState().diagrams[path]?.review?.incoming === proposal
-      ) {
-        proposal = { text: source, rejecting: true };
-        store.setReviewIncoming(path, proposal);
-      }
-      return parse(source);
-    },
+async function apply(bridge, review, into, selected) {
+  if (!selected.length) return into;
+  if (same(into, review.base) && selected.length === review.proposals.length)
+    return review.disk;
+  const changes = selected.map(({ id, fingerprint, conflicts }) => ({
+    id,
+    fingerprint,
+    ...(conflicts?.length && { resolve: true }),
+  }));
+  const result = await bridge.apply({
+    changes,
+    base: review.base,
+    from: review.disk,
+    into,
   });
-  const current = useDiagramStore.getState().diagrams[path];
-  if (current?.review?.incoming !== proposal) return;
-  if (outcome.source === undefined) {
-    store.setReviewIncoming(path, incoming);
-    store.setDiagramError(path, outcome.error);
-    return;
-  }
-  // Keep the user's exact text on the last rejection. Comments and headers can still need review
-  // even when the two drawings match.
-  if (
-    current.graph === diagram.graph &&
-    !current.isSourcePending &&
-    graphsMatch(current.graph, outcome.graph) &&
-    serialize(current.type, current.graph, current.text) ===
-      serialize(current.type, current.graph, incoming.text)
-  ) {
-    store.closeReview(path);
-    return;
-  }
-  store.setReviewIncoming(path, { ...outcome, text: outcome.source });
+  return patched(into, result);
 }
 
-/**
- * Inputs a review's differences are made from
- *
- * @param {Object} diagram Diagram with a review
- * @returns {{text: string, graph: Object|null, incoming: Object|null, removed: boolean}}
- */
-function diffInputs(diagram) {
-  return {
-    text: diagram.text,
-    graph: diagram.graph,
-    incoming: diagram.review.incoming,
-    removed: diagram.review.removed,
-  };
-}
-
-/**
- * Whether two sets of review inputs are the same
- *
- * @param {Object} [a] Inputs of a review (if any)
- * @param {Object} b Inputs of a review
- * @returns {boolean}
- */
-function sameInputs(a, b) {
-  return (
-    !!a &&
-    a.text === b.text &&
-    a.graph === b.graph &&
-    a.incoming === b.incoming &&
-    a.removed === b.removed
-  );
-}
-
-/**
- * Differences between a diagram and the incoming side of its review
- *
- * The text differences are made once the incoming text is known. The diagram differences are made
- * when both sides have a graph model, as one laid out graph that holds both: what the incoming
- * side adds, what it removes, and what it changes. The diagram itself is laid out on that same
- * layout too, so the two line up side by side.
- *
- * @param {string} path Path of the diagram
- * @param {Object} diagram Diagram with a review
- * @param {Object} inputs Inputs of the review
- * @param {AbortSignal} signal Gives the layout up
- * @returns {Promise<Object>} Inputs, lines, and graph, positioned, marks, before, parts and the diagram's
- * layout on the diff (if any)
- */
-async function reviewDiff(path, diagram, inputs, signal) {
-  const incomingText = inputs.removed ? "" : inputs.incoming?.text;
+async function drawDiff(id, diagram, incoming, changes, signal, preview) {
+  const { graph, text } = diagram;
+  const view = preview ?? diagram.view ?? id;
+  const inputs = { text, graph, incoming, view };
   const diff = {
     inputs,
-    lines:
-      incomingText === undefined ? [] : diffLines(inputs.text, incomingText),
-    graph: null,
+    lines: typeof text === "string" ? diffLines(text, incoming.text ?? "") : [],
     positioned: null,
-    marks: null,
-    before: null,
-    parts: null,
-    currentPositioned: null,
+    actions: itemChanges(changes, view),
   };
-  const incomingGraph = inputs.removed ? EMPTY_GRAPH : inputs.incoming?.graph;
-  if (!inputs.graph || !incomingGraph) return diff;
-
-  const { graph, marks, before, parts } = diffGraphs(
-    inputs.graph,
-    incomingGraph,
-  );
+  if (incoming.error) return diff;
+  // A new or deleted view has one empty side. Never compare two different views.
+  const left = preview ? EMPTY_GRAPH : (graph ?? EMPTY_GRAPH);
+  const right =
+    incoming.view && incoming.view !== view
+      ? EMPTY_GRAPH
+      : (incoming.graph ?? EMPTY_GRAPH);
+  if (!graph && !incoming.graph) return diff;
+  const visual = diffGraphs(left, right);
+  if (!visual.graph.can && left.can) visual.graph.can = left.can;
+  // Mermaid's source ranges point into the actual projection. A drawn change
+  // can be real even when no individual source operation is safe to offer.
+  const canvas = await bridgeFor(id).canvasReview?.({
+    base: diagram.review.base,
+    disk: diagram.review.disk,
+    draft: left,
+    incoming,
+    changes,
+  });
+  if (canvas) diff.actions = canvas.actions;
+  if (
+    left.title !== right.title &&
+    changes.some((change) =>
+      change.items.some(
+        (item) =>
+          item.view === view && (item.after ?? item.before)?.kind === "title",
+      ),
+    )
+  ) {
+    diff.title = { view, before: left.title, after: right.title };
+  }
+  // Only proposals are marked. A human edit is never an incoming deletion.
+  for (const [plural, marks] of Object.entries(visual.marks)) {
+    const kind = plural.slice(0, -1);
+    for (const key of marks.keys()) {
+      if ((canvas?.visible ?? diff.actions).has(kind + ":" + key)) continue;
+      const edge =
+        kind === "edge" && visual.graph.edges.find((e) => e.id === key);
+      if (
+        !canvas &&
+        edge &&
+        [edge.source, edge.target].some((end) =>
+          diff.actions.has("node:" + end),
+        )
+      )
+        continue;
+      marks.delete(key);
+      visual.before[plural].delete(key);
+    }
+  }
+  const routes = reviewRoutes(visual);
   const outcome = await runPipeline(layoutSteps, {
-    type: diagram.type,
-    graph,
-    preferredEngines: preferredEngines(path),
+    type: diagram.type ?? incoming.type,
+    graph: routes.graph,
+    preferredEngines: preferredEngines(id),
     signal,
   });
   if (!outcome.positioned) return diff;
   return {
     ...diff,
-    graph,
-    positioned: outcome.positioned,
-    marks,
-    before,
-    parts,
-    currentPositioned: layoutOnDiff(
-      inputs.graph,
-      incomingGraph,
-      outcome.positioned,
-    ),
+    ...visual,
+    positioned: {
+      ...outcome.positioned,
+      edges: outcome.positioned.edges.filter((e) => !routes.extra.has(e.id)),
+    },
+    currentPositioned: preview
+      ? null
+      : layoutOnDiff(left, right, outcome.positioned),
   };
 }
 
-/**
- * Whether a diagram's own text has become the incoming text of its review, such as after taking
- * every change in the source panel
- *
- * @param {Object} diagram Diagram with a review
- * @returns {boolean}
- */
-function matchesIncoming(diagram) {
-  const { incoming, removed } = diagram.review;
-  return (
-    !removed &&
-    incoming?.source !== undefined &&
-    !diagram.isSourcePending &&
-    diagram.text === incoming.text &&
-    diagram.text === diagram.source
-  );
+function close(id, review, extra = {}, decisions = review.decisions) {
+  if (current(id)?.review !== review) return;
+  // Until the server acknowledges the save, a newer disk revision must
+  // still be compared with the same base and the choices just made.
+  const source = extra.text ?? current(id).text;
+  const resolution =
+    !extra.discard && same(fileMap(id, source), review.disk)
+      ? null
+      : { base: review.base, decisions, added: review.added };
+  state().updateDocument(id, { review: null, resolution, ...extra });
 }
 
-/**
- * Keeps the differences of every review up to date
- *
- * Whenever a diagram under review or the incoming side of its review changes, its differences are
- * made again. Differences made from inputs that changed in the meantime are dropped. A review
- * whose diagram has become the incoming text closes.
- *
- * @returns {() => void} Stops keeping the differences up to date
+// Keep proposals requiring a rejected declaration in the list, but leave
+// them out of the preview and batch acceptance. Follow indirect dependencies too.
+function excludedChanges(proposals, decisions, human) {
+  const available = new Set(human.flatMap((c) => c.provides ?? []));
+  const excluded = new Map();
+  const missing = new Map();
+  const exclude = (c, cause) => {
+    excluded.set(c.id, cause);
+    for (const id of c.provides ?? [])
+      if (!available.has(id)) missing.set(id, cause);
+  };
+  for (const c of proposals) {
+    const decision = decisions[c.id];
+    if (decision?.fingerprint === c.fingerprint && !decision.accept)
+      exclude(c, c);
+  }
+  let count;
+  do {
+    count = excluded.size;
+    for (const c of proposals) {
+      if (excluded.has(c.id)) continue;
+      const need = c.needs?.find((id) => missing.has(id));
+      if (need) exclude(c, missing.get(need));
+    }
+  } while (count !== excluded.size);
+  return excluded;
+}
+
+async function update(id, diagram, bridge, signal) {
+  const { review } = diagram;
+  const document = diagram.document ?? bridge.document;
+  const { base, disk, decisions, removed, added } = review;
+  const draft = added && !diagram.text ? {} : fileMap(id, diagram.text);
+  const latest = () =>
+    !signal.aborted &&
+    current(id)?.review === review &&
+    current(id).text === diagram.text &&
+    current(id).graph === diagram.graph;
+  if (
+    same(draft, disk) &&
+    !diagram.isSourcePending &&
+    diagram.source === diagram.text
+  ) {
+    close(id, review);
+    return;
+  }
+  const selectedView = review.preview ?? diagram.view;
+  let incoming = removed
+    ? { text: "", graph: null }
+    : await draw(id, document, bridge, disk, selectedView, signal);
+  if (!latest()) return;
+  let proposals = [],
+    human = [],
+    changes = [];
+  // Even an invalid revision can contain independent edits. List every
+  // changed file before allowing a rejection. Acceptance still needs a valid view.
+  try {
+    proposals = await bridge.diff({ before: base, after: disk });
+    if (!same(base, draft))
+      human = await bridge.diff({ before: base, after: draft });
+    changes = pendingChanges(proposals, human, decisions);
+    if (!latest()) return;
+    if (!changes.length && !diagram.isSourcePending) {
+      if (proposals.length || same(base, disk)) {
+        close(id, review, {
+          discard: !!added && !diagram.text && !same(draft, disk),
+        });
+        return;
+      }
+      throw new Error("Unaccounted source changes");
+    }
+    const excluded = excludedChanges(proposals, decisions, human);
+    for (const change of changes) {
+      const cause = excluded.get(change.id);
+      if (cause) change.blockedBy = cause.title;
+    }
+    if (!incoming.error && excluded.size) {
+      const kept = proposals.filter((c) => !excluded.has(c.id));
+      const projected = await apply(
+        bridge,
+        { ...review, proposals },
+        base,
+        kept,
+      );
+      const shown = await draw(
+        id,
+        document,
+        bridge,
+        projected,
+        selectedView,
+        signal,
+      );
+      if (shown.error) throw new Error(shown.error.message);
+      incoming = shown;
+    }
+  } catch (error) {
+    incoming = {
+      ...incoming,
+      error: { kind: "review", message: error.message },
+    };
+  }
+  incoming = {
+    ...incoming,
+    text: incoming.source ?? buffer(document, disk),
+    ...incoming.meta,
+  };
+  const views = [...(diagram.views ?? [])];
+  for (const view of incoming.views ?? [])
+    if (!views.some((v) => v.id === view.id))
+      views.push({ ...view, added: true });
+  const preview = views.find((v) => v.added && v.id === review.preview)?.id;
+  const diff = await drawDiff(id, diagram, incoming, changes, signal, preview);
+  if (!latest()) return;
+  const lastGood = incoming.error ? review.lastGood : { incoming, diff };
+  state().updateDocument(id, {
+    review: {
+      ...review,
+      proposals,
+      views,
+      preview,
+      human,
+      changes,
+      incoming,
+      diff,
+      lastGood,
+      loading: false,
+    },
+  });
+}
+
+/** Wait for the current review to use the document's latest text and view
+ * @param {string} id Document id
+ * @returns {Promise<void>|undefined}
+ */
+export function refreshReview(id) {
+  return schedule(id);
+}
+
+function schedule(id, bridge) {
+  const diagram = current(id);
+  const review = diagram?.review;
+  if (!review || review.deciding) return;
+  const previous = frames.get(id);
+  if (
+    previous?.review === review &&
+    previous.graph === diagram.graph &&
+    previous.text === diagram.text
+  )
+    return previous.promise;
+  if (
+    !review.loading &&
+    review.diff?.inputs.graph === diagram.graph &&
+    review.diff.inputs.text === diagram.text
+  )
+    return;
+  const { signal } = startRun(id + " differences");
+  const frame = { review, graph: diagram.graph, text: diagram.text };
+  frames.set(id, frame);
+  frame.promise = Promise.resolve()
+    .then(() => update(id, diagram, bridge ?? bridgeFor(id), signal))
+    .catch((error) => {
+      if (current(id)?.review === review && !signal.aborted)
+        state().updateDocument(id, {
+          review: {
+            ...review,
+            loading: false,
+            incoming: { error: { message: error.message } },
+            diff: {
+              inputs: { graph: diagram.graph, text: diagram.text },
+              lines: [],
+            },
+          },
+        });
+    })
+    .finally(() => {
+      if (frames.get(id) === frame) frames.delete(id);
+    });
+  return frame.promise;
+}
+
+/** Starts or updates one review without moving its common base
+ * @param {string} id Document id
+ * @param {Object} disk Current disk revision
+ * @param {Object} [options] Restored state and parse options
+ * @returns {Promise<void>}
+ */
+export async function receive(
+  id,
+  disk,
+  { base, decisions, added, parse } = {},
+) {
+  const diagram = current(id);
+  const bridge = bridgeFor(id, parse);
+  const document = diagram.document ?? bridge.document;
+  const previous = diagram.review ?? diagram.resolution;
+  const common = base ?? previous?.base ?? fileMap(id, diagram.diskText);
+  const removed = document.can.text && !(id in disk);
+  const review = {
+    base: common,
+    disk,
+    decisions: decisions ?? previous?.decisions ?? {},
+    removed,
+    added: added ?? previous?.added,
+    loading: true,
+    lastGood: previous?.lastGood,
+    preview: previous?.preview,
+    changes: [],
+    incoming: { text: buffer(document, disk) },
+  };
+  state().updateDocument(id, {
+    diskText: removed ? null : buffer(document, disk),
+    discard: false,
+    resolution: null,
+    review,
+    ...(parse && { bridge }),
+  });
+  await schedule(id, bridge);
+}
+
+/** Shows a document view, including one that only exists on the incoming side
+ * @param {string} id Document id
+ * @param {string} view View id
+ * @returns {Promise<void>}
+ */
+export async function selectView(id, view) {
+  const diagram = current(id);
+  if (
+    !diagram ||
+    diagram.refreshing ||
+    diagram.review?.deciding ||
+    unfinishedEdit(id)
+  )
+    return;
+  const review = diagram.review;
+  const views = review?.views ?? diagram.views ?? [];
+  const target = views.find((v) => v.id === view);
+  const from = review?.preview ?? diagram.view;
+  if (!target || view === from) return;
+  const added = target.added;
+  if (added || review?.preview) {
+    state().updateDocument(id, {
+      review: { ...review, preview: added ? view : undefined, loading: true },
+    });
+  }
+  if (added) await schedule(id);
+  else await applySource(id, diagram.text, { view });
+
+  // Keep the path on this document. Only record a completed navigation, and
+  // collapse loops when a link, the picker or Back returns to an ancestor.
+  const next = current(id);
+  if (!next || (next.review?.preview ?? next.view) !== view) return;
+  const path = [...(diagram.viewPath ?? []), from].filter((id) =>
+    views.some((v) => v.id === id),
+  );
+  const index = path.indexOf(view);
+  state().updateDocument(id, {
+    viewPath:
+      view === views[0].id ? [] : index < 0 ? path : path.slice(0, index),
+  });
+}
+
+/** Rejects the proposal corresponding to an inline source change
+ * @param {string} id Document id
+ * @param {Object|Object[]|string} choice Operations on one line, or replacement text with a parser override
+ * @param {Object} [options] Optional parser for a new incoming revision
+ * @returns {Promise<void>}
+ */
+export async function reviewIncoming(id, choice, { parse } = {}) {
+  const d = current(id);
+  if (!d?.review) return;
+  if (parse) return receive(id, { [id]: choice }, { parse });
+  const review = d.review;
+  state().updateDocument(id, { rejectingLine: true });
+  const pending = (inlineActions.get(id) ?? Promise.resolve())
+    .then(async () => {
+      if (current(id)?.review?.disk !== review.disk) return;
+      if (current(id).review.loading) await schedule(id);
+      for (const part of Array.isArray(choice) ? choice : [choice]) {
+        if (current(id)?.review?.disk !== review.disk) return;
+        await rejectChange(id, part);
+      }
+    })
+    .finally(() => {
+      if (inlineActions.get(id) !== pending) return;
+      inlineActions.delete(id);
+      state().updateDocument(id, { rejectingLine: false });
+    });
+  inlineActions.set(id, pending);
+  return pending;
+}
+
+/** Recomputes review projections after draft edits and view changes
+ * @returns {Function} Stops observing the document store
  */
 export function startReviewDiff() {
-  // Inputs each review's differences are being made from.
-  const inProgress = new Map();
-
   const sync = () => {
-    const { diagrams } = useDiagramStore.getState();
-    for (const [path, diagram] of Object.entries(diagrams)) {
-      if (!diagram.review || diagram.review.incoming?.rejecting) continue;
-      if (matchesIncoming(diagram)) {
-        useDiagramStore.getState().acceptIncoming(path);
-        continue;
-      }
-      const inputs = diffInputs(diagram);
-      if (sameInputs(diagram.review.diff?.inputs, inputs)) continue;
-      if (sameInputs(inProgress.get(path), inputs)) continue;
-      inProgress.set(path, inputs);
-      const { signal } = startRun(`${path} differences`);
-      reviewDiff(path, diagram, inputs, signal).then((diff) => {
-        if (inProgress.get(path) !== inputs) return;
-        inProgress.delete(path);
-        useDiagramStore.getState().setReviewDiff(path, diff);
-      });
-    }
+    for (const [id, d] of Object.entries(state().diagrams))
+      if (d.review) schedule(id);
   };
-
   const stop = useDiagramStore.subscribe(sync);
   sync();
   return stop;
 }
+
+function resolveChange(review, choice) {
+  if (!choice) return null;
+  if (choice.kind)
+    return review.diff?.actions?.get(choice.kind + ":" + choice.id);
+  return review.changes.find(
+    (c) => c.id === choice.id && c.fingerprint === choice.fingerprint,
+  );
+}
+
+function commit(id, review, outcome, decisions) {
+  if (current(id)?.review !== review) return;
+  startRun(id);
+  if (review.removed) return state().removeDiagram(id);
+  const { source, type, graph, positioned, error = null, meta } = outcome;
+  close(
+    id,
+    review,
+    {
+      source,
+      text: source,
+      type,
+      graph,
+      positioned,
+      error,
+      ...meta,
+      status: "ready",
+    },
+    decisions,
+  );
+}
+
+async function decide(id, accept, choice) {
+  const diagram = current(id);
+  const review = diagram?.review;
+  if (!review || review.deciding || diagram.isSourcePending) return;
+  if (!accept && !choice) {
+    if (review.loading || !review.changes.length) return;
+    const decisions = { ...review.decisions };
+    for (const change of review.changes)
+      decisions[change.id] = { fingerprint: change.fingerprint, accept: false };
+    close(id, review, { discard: !!review.added && !diagram.text }, decisions);
+    return;
+  }
+  if (
+    (!canAcceptReview(diagram) && (accept || review.loading || !choice)) ||
+    unfinishedEdit(id)
+  )
+    return;
+  if (
+    review.diff?.inputs.text !== diagram.text ||
+    review.diff?.inputs.graph !== diagram.graph
+  ) {
+    await schedule(id);
+    if (current(id)?.review?.disk === review.disk)
+      return decide(id, accept, choice);
+    return;
+  }
+  // Inline document blocks apply exactly their displayed proposals in a
+  // single validation pass. Only the explicit conflict UI can take conflicts.
+  const block = Array.isArray(choice)
+    ? choice.map((c) => resolveChange(review, c))
+    : null;
+  if (block?.some((c) => !c || c.conflicts.length || c.blockedBy)) return;
+  const one = block ? null : resolveChange(review, choice);
+  if (!block && choice && (!one || (accept && one.blockedBy))) return;
+  // A canvas gesture can include attached items. Only the directly
+  // chosen item can resolve a conflict. List and source choices are atomic.
+  const related = one?.related ?? choice?.related;
+  if (
+    related &&
+    !choice.kind &&
+    ![...review.diff.actions.values()].includes(choice)
+  )
+    return;
+  const selected = review.changes.filter((c) => {
+    if (block) return block.includes(c);
+    if (one && c.id === one.id) return true;
+    if (one && !related?.includes(c.id)) return false;
+    return !c.conflicts.length && !c.blockedBy;
+  });
+  if (!selected.length) return;
+  const remaining = review.changes.filter((c) => !selected.includes(c));
+  const decisions = { ...review.decisions };
+  for (const c of selected)
+    decisions[c.id] = { fingerprint: c.fingerprint, accept };
+  const bridge = bridgeFor(id);
+  const document = diagram.document ?? bridge.document;
+  const draft = review.added && !diagram.text ? {} : fileMap(id, diagram.text);
+  if (
+    !remaining.length &&
+    accept &&
+    selected.length === review.proposals.length &&
+    same(draft, review.base)
+  ) {
+    commit(id, review, review.incoming, decisions);
+    return;
+  }
+  if (!accept && !remaining.length)
+    return close(
+      id,
+      review,
+      { discard: !!review.added && !diagram.text },
+      decisions,
+    );
+  const pending = { ...review, deciding: true };
+  state().updateDocument(id, { review: pending });
+  try {
+    let outcome;
+    if (accept && review.removed) return commit(id, pending, {}, decisions);
+    if (accept) {
+      const files = await apply(bridge, review, draft, selected);
+      outcome = await draw(
+        id,
+        document,
+        bridge,
+        files,
+        review.preview ?? diagram.view,
+      );
+      if (outcome.error) throw new Error(outcome.error.message);
+    }
+    if (current(id)?.review !== pending || current(id).text !== diagram.text)
+      return;
+    if (outcome && !remaining.length)
+      return commit(id, pending, outcome, decisions);
+    const next = { ...review, decisions, loading: true, changes: remaining };
+    state().updateDocument(id, {
+      review: next,
+      ...(outcome && {
+        ...outcome,
+        ...outcome.meta,
+        text: outcome.source,
+        error: null,
+        status: "ready",
+      }),
+    });
+    await schedule(id);
+  } catch (error) {
+    if (current(id)?.review === pending)
+      state().updateDocument(id, {
+        review,
+        error: { kind: "edit", message: error.message },
+      });
+  } finally {
+    if (current(id)?.review === pending) state().updateDocument(id, { review });
+  }
+}
+
+function decideAndTrack(id, accept, change) {
+  const promise = decide(id, accept, change).finally(() => {
+    if (decisionsInFlight.get(id) === promise) decisionsInFlight.delete(id);
+  });
+  decisionsInFlight.set(id, promise);
+  return promise;
+}
+
+/** Outstanding decision for a document
+ * @param {string} id Document id
+ * @returns {Promise|undefined}
+ */
+export const whenDecided = (id) => decisionsInFlight.get(id);
+/** Accepts all independent proposals
+ * @param {string} id Document id
+ * @returns {Promise<void>}
+ */
+export const acceptReview = (id) => decideAndTrack(id, true);
+/** Keeps the draft
+ * @param {string} id Document id
+ * @returns {Promise<void>}
+ */
+export const rejectReview = (id) => decideAndTrack(id, false);
+/** Takes one proposal across all views
+ * @param {string} id Document id
+ * @param {Object|Object[]} change Proposal, inline block or drawn item
+ * @returns {Promise<void>}
+ */
+export const acceptChange = (id, change) => decideAndTrack(id, true, change);
+/** Records a rejection against this version of a proposal
+ * @param {string} id Document id
+ * @param {Object} change Proposal or drawn item
+ * @returns {Promise<void>}
+ */
+export const rejectChange = (id, change) => decideAndTrack(id, false, change);

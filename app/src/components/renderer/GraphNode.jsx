@@ -16,10 +16,11 @@ import {
   shownLines,
 } from "../../domain/mindmap";
 import { hidesLabel, STATE_NODE_TYPES } from "../../domain/stateDiagram";
-import { C4Element, C4ShapeOutline } from "./C4Element";
+import { C4DetailsBefore, C4Element, C4ShapeOutline } from "./C4Element";
 import { ChangeButtons } from "./ChangeButtons";
 import { MindmapShapeOutline, SVG_SHAPES } from "./MindmapShape";
 import { ClassBox, clickedPart, InPlaceField } from "./ClassBox";
+import { ViewLink } from "./ViewLink";
 import { useDoubleClick } from "./useDoubleClick";
 
 // How each node type is drawn, for the types not drawn as a box.
@@ -211,6 +212,7 @@ export function GraphNode({ id, data, width, height, showHandles = true }) {
     else data.startRename();
   });
   const handleNodeClick = (event) => {
+    if (data.link && !data.selected) return;
     lastPart.current = isClass ? clickedPart(event) : null;
     onDoubleClick();
   };
@@ -248,11 +250,24 @@ export function GraphNode({ id, data, width, height, showHandles = true }) {
           className="diff-actions-node"
         />
       )}
+      {data.detailsBefore && (
+        <C4DetailsBefore before={data.detailsBefore} now={data} />
+      )}
       <div
         className={className}
         style={isElement ? c4Style(data) : nodeStyle(data.style)}
         onClick={handleNodeClick}
+        title={
+          data.link && !data.selected ? "Open " + data.link.title : undefined
+        }
       >
+        {data.link && !isEditingText && !connectingFrom && (
+          <ViewLink
+            link={data.link}
+            label={data.label}
+            inspect={data.inspect}
+          />
+        )}
         {showHandles && (
           <Handle
             type="target"

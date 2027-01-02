@@ -154,3 +154,24 @@ export function C4Element({ data, fieldRef }) {
     </div>
   );
 }
+
+/**
+ * Type line and description an element had before a change, for those that changed, below its box
+ *
+ * @param {Object} props
+ * @param {Object} props.before Element before the change
+ * @param {Object} props.now Element after the change
+ * @returns {JSX.Element}
+ */
+export function C4DetailsBefore({ before, now }) {
+  const [was, is] = [c4ElementText(before), c4ElementText(now)];
+  return (
+    <span className="c4-details-before">
+      {["type", "description"]
+        .filter((part) => was[part] !== is[part])
+        .map((part) => (
+          <span key={part}>{was[part] || `no ${part}`}</span>
+        ))}
+    </span>
+  );
+}

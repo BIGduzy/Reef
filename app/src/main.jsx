@@ -6,6 +6,7 @@ import "@fortawesome/fontawesome-free/css/all.min.css";
 import "@fortawesome/fontawesome-free/css/v4-shims.min.css";
 import "./index.css";
 import App from "./components/App";
+import { startRecovery } from "./pipeline/recovery";
 import { startDiskSync } from "./pipeline/diskSync";
 import { startFileWatch } from "./pipeline/fileWatch";
 import { findLayoutPrograms } from "./pipeline/layoutPrograms";
@@ -16,11 +17,11 @@ import { startReviewDiff } from "./pipeline/review";
 // Starts reading the working directory before the first render. From then on every diagram that
 // changes is written to its file, every file changed outside Reef is brought in for review, and the
 // diagram that is shown is laid out with the layout engine the user picked.
-openProject();
+startRecovery();
+openProject().then(() => startFileWatch());
 findLayoutPrograms();
 startLayoutSync();
 startDiskSync();
-startFileWatch();
 startReviewDiff();
 
 createRoot(document.getElementById("root")).render(

@@ -5,7 +5,7 @@ import express from "express";
 import { defineConfig } from "vite";
 import { builtTalaPath } from "./program/builtTala.js";
 import { layoutApi } from "./server/layoutApi.js";
-import { projectApi } from "./server/projectApi.js";
+import { localRequest, projectApi } from "./server/projectApi.js";
 
 // Working directory of the dev server when REEF_DIR isn't set.
 const DEFAULT_WORKING_DIR = fileURLToPath(
@@ -23,6 +23,7 @@ function reefProject() {
     configureServer(server) {
       server.middlewares.use(
         express()
+          .use(localRequest)
           .use(layoutApi({ talaPath: builtTalaPath() }))
           .use(projectApi({ workingDir })),
       );
@@ -38,7 +39,7 @@ export default defineConfig({
     ? { __REEF_VERSION__: JSON.stringify(process.env.REEF_VERSION) }
     : {},
   server: {
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     port: 5173,
   },
   // jsdom: Mermaid's parser touches window (matchMedia, initialize) even when

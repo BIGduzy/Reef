@@ -4,6 +4,7 @@ import { decodeEntities, frontMatterTitle } from "./entities";
 import { extractC4Model } from "./parseC4";
 import { extractClassModel } from "./parseClassDiagram";
 import { extractMindmapModel } from "./parseMindmap";
+import { sourceLocations } from "./sourceLocations";
 import { extractStateModel } from "./parseStateDiagram";
 
 // Diagram type of each Mermaid diagram id.
@@ -187,7 +188,7 @@ function cleanErrorMessage(message) {
  *
  * @param {string} source Mermaid source text
  * @param {Object} mermaid Loaded Mermaid instance
- * @returns {Promise<{type: string|null, graphModel: Object|null, error: string|null}>}
+ * @returns {Promise<{type: string|null, graphModel: Object|null, locations?: Map, error: string|null}>}
  */
 export async function parseDiagramSource(source, mermaid) {
   // A diagram without text has no diagram type yet.
@@ -220,6 +221,9 @@ export async function parseDiagramSource(source, mermaid) {
   return {
     type,
     graphModel: title ? { title, ...graphModel } : graphModel,
+    ...(prepared.parse.ast && {
+      locations: sourceLocations(source, prepared.parse, graphModel),
+    }),
     error: null,
   };
 }

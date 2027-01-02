@@ -1,62 +1,158 @@
 import { useDiagramStore } from "../stores/diagramStore";
 import { applySource } from "./applySource";
-import { defaultParse } from "./editSource";
-import { reviewIncoming } from "./review";
+import { fileChanges, fileMap } from "./documents";
+import { whenEdited } from "./applyGraphEdit";
+import { mermaidBridge } from "./mermaidBridge";
+import { receive } from "./review";
 import { projectFiles } from "./projectFiles";
 
-/**
- * Brings a change made to a diagram file outside Reef into the app
- *
- * A change to a diagram that is already loaded opens a review. The diagram stays as it is, and the
- * changed text is parsed and laid out as the incoming side. A later change replaces the incoming
- * side, and a change to the text the diagram already has closes the review. A deleted file opens a
- * review where everything is removed. A new file is loaded without a review and without opening it
- * in a tab. A change to the text the file was known to hold is ignored.
- *
- * @param {{kind: string, path: string, source?: string}} change Change to the file, `changed` with its text or `removed`
- * @param {Object} [options]
- * @param {(source: string) => Promise<Object>} [options.parse] Parses source text, Mermaid's parser by default
- * @returns {Promise<void>}
- */
-export async function applyFileChange(change, { parse = defaultParse } = {}) {
-  const store = useDiagramStore.getState();
-  const diagram = store.diagrams[change.path];
+const state = useDiagramStore.getState;
 
-  if (change.kind === "removed") {
-    if (!diagram || diagram.review?.removed) return;
-    store.startReview(change.path);
-    store.setReviewRemoved(change.path, true);
-    store.setReviewIncoming(change.path, null);
-    store.setDiskText(change.path, null);
-    return;
+/** Refreshes derived inputs without proposing them for writeback
+ * @param {Object} files Source version
+ * @param {Object} disk Current files
+ * @param {Object} readOnly Reasons by path
+ * @returns {Object}
+ */
+export function refreshInputs(files, disk, readOnly) {
+  const result = { ...files };
+  for (const path of Object.keys(readOnly)) {
+    if (path in disk) result[path] = disk[path];
+    else delete result[path];
   }
-  if (!diagram) {
-    store.addDiagramFile(change.path, change.source);
-    await applySource(change.path, change.source, { parse });
-    return;
-  }
-  if (change.source === diagram.diskText) return;
-  if (change.source === diagram.text) {
-    store.setDiskText(change.path, change.source);
-    store.closeReview(change.path);
-    return;
-  }
-  // The review opens before the file's new text is recorded, so the diagram is never written over
-  // the change in between.
-  store.startReview(change.path);
-  store.setReviewRemoved(change.path, false);
-  store.setDiskText(change.path, change.source);
-  await reviewIncoming(change.path, change.source, { parse });
+  return result;
 }
 
-/**
- * Brings every change made to a diagram file outside Reef into the app, from now on
- *
- * @param {Object} [options]
- * @param {Object} [options.files] Diagram files to watch, the app's diagram files by default
- * @param {(source: string) => Promise<Object>} [options.parse] Parses source text, Mermaid's parser by default
- * @returns {() => void} Stops watching
+async function applySnapshot(project, parse) {
+  if (project.project && project.project !== state().project) return;
+  const disk = Object.fromEntries(project.files.map((f) => [f.path, f.source]));
+  if (!project.documents) {
+    for (const path of new Set([
+      ...Object.keys(state().diagrams),
+      ...Object.keys(disk),
+    ]))
+      await applyFileChange(
+        {
+          kind: path in disk ? "changed" : "removed",
+          source: disk[path],
+          path,
+        },
+        { parse },
+      );
+    return;
+  }
+  await whenEdited();
+  for (const document of project.documents) {
+    const { id } = document;
+    const d = state().diagrams[id];
+    if (!d) continue;
+    const next = Object.fromEntries(
+      document.paths.map((path) => [path, disk[path]]),
+    );
+    const readOnly = { ...d.document.readOnly, ...document.readOnly };
+    const changed = fileChanges(d.diskText, next);
+    const policyChanged =
+      JSON.stringify(d.document.readOnly) !== JSON.stringify(document.readOnly);
+    if (!changed.length && !policyChanged) {
+      state().updateDocument(id, { document });
+      continue;
+    }
+    const base = refreshInputs(
+      d.review?.base ?? d.resolution?.base ?? d.diskText,
+      next,
+      readOnly,
+    );
+    const draft = refreshInputs(d.text, next, readOnly);
+    const derived =
+      policyChanged || changed.some((change) => change.path in readOnly);
+    const authored = fileChanges(base, next).length > 0;
+    state().updateDocument(id, { document, refreshing: true });
+    try {
+      if (derived) await applySource(id, draft);
+      if (authored) await receive(id, next, { base });
+      else
+        state().updateDocument(id, {
+          diskText: next,
+          review: null,
+          resolution: null,
+        });
+    } finally {
+      state().updateDocument(id, { refreshing: false });
+    }
+  }
+}
+
+/** Receives a single file or a complete document snapshot
+ * @param {Object} change Server event
+ * @param {Object} [options] Source parser override
+ * @returns {Promise<void>}
+ */
+export async function applyFileChange(change, { parse } = {}) {
+  if (change.kind === "snapshot") return applySnapshot(change.project, parse);
+  if (change.kind === "folder") {
+    if (change.project.project !== state().project)
+      useDiagramStore.setState({
+        projectError:
+          "Another window changed the working directory. Reopen this project to save.",
+      });
+    return;
+  }
+  if (change.kind === "error")
+    return useDiagramStore.setState({ projectError: change.message });
+  const { path: id, source } = change;
+  const d = state().diagrams[id];
+  const removed = change.kind === "removed";
+  if ((!d && removed) || (d && d.diskText === (removed ? null : source)))
+    return;
+  if (removed && (d?.review?.added || d?.discard) && !d.text) {
+    state().removeDiagram(id);
+    return;
+  }
+  if (!d) {
+    const bridge = mermaidBridge(id, parse);
+    state().addDiagramFile(id, "");
+    state().updateDocument(id, {
+      bridge,
+      document: bridge.document,
+      refreshing: true,
+      diskText: null,
+      status: "ready",
+      source: "",
+    });
+  }
+  if (
+    d &&
+    !removed &&
+    d.text === source &&
+    !d.isSourcePending &&
+    !d.review?.added &&
+    !d.discard
+  ) {
+    state().updateDocument(id, {
+      diskText: source,
+      review: null,
+      resolution: null,
+    });
+    return;
+  }
+  await receive(id, removed ? {} : fileMap(id, source), {
+    parse,
+    added: d ? undefined : true,
+  });
+  if (!d) state().updateDocument(id, { refreshing: false });
+}
+
+/** Watches the working directory for external edits
+ * @param {Object} [options] File service and parser
+ * @returns {Function} Stops watching
  */
 export function startFileWatch({ files = projectFiles(), parse } = {}) {
-  return files.watch((change) => applyFileChange(change, { parse }));
+  let queue = Promise.resolve();
+  return files.watch((change) => {
+    queue = queue
+      .then(() => applyFileChange(change, { parse }))
+      .catch((error) =>
+        useDiagramStore.setState({ projectError: error.message }),
+      );
+  });
 }

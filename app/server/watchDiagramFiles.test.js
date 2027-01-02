@@ -4,15 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { projectId } from "./writeDiagramFiles.js";
 import { projectApi } from "./projectApi.js";
 import { watchDiagramFiles } from "./watchDiagramFiles.js";
 
-let dir;
+let dir, storage;
 beforeEach(async () => {
+  storage = await mkdtemp(join(tmpdir(), "reef-watch-storage-"));
   dir = await mkdtemp(join(tmpdir(), "reef-watch-"));
   await mkdir(join(dir, "flows"));
   await writeFile(join(dir, "a.mmd"), "pie\n");
 });
+afterEach(() => rm(storage, { recursive: true, force: true }));
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -83,7 +86,7 @@ describe("the change stream", () => {
 
   beforeEach(async () => {
     received.length = 0;
-    const app = express().use(projectApi({ workingDir: dir }));
+    const app = express().use(projectApi({ workingDir: dir, storage }));
     server = await new Promise((resolve) => {
       const s = app.listen(0, "127.0.0.1", () => resolve(s));
     });
@@ -121,13 +124,38 @@ describe("the change stream", () => {
     });
   });
 
-  it("doesn't send Reef's own writes", async () => {
+  it("sends a save to a second window", async () => {
     await fetch(`${base}/api/diagram`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: "a.mmd", source: "pie\n  own\n" }),
+      body: JSON.stringify({
+        project: projectId(dir),
+        expected: "pie\n",
+        path: "a.mmd",
+        source: "pie\n  own\n",
+      }),
     });
     await pause(500);
-    expect(received).toEqual([]);
+    expect(received).toEqual([
+      { kind: "changed", path: "a.mmd", source: "pie\n  own\n" },
+    ]);
   });
+});
+
+it("refreshes a model even during a constant stream of unrelated writes", async () => {
+  const events = [];
+  const stop = await watchDiagramFiles(dir, (e) => events.push(e), {
+    extensions: [".c4"],
+    folderEvents: true,
+  });
+  try {
+    await writeFile(join(dir, "model.c4"), "model {}");
+    for (let i = 0; i < 20 && !events.length; i++) {
+      await writeFile(join(dir, "busy.log"), String(i));
+      await pause(40);
+    }
+    expect(events).toContainEqual({ kind: "refresh" });
+  } finally {
+    await stop();
+  }
 });

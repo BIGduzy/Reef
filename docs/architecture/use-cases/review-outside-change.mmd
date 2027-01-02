@@ -18,9 +18,9 @@ sequenceDiagram
         participant SourcePanel
     end
 
-    Agent->>applyFileChange: changes or deletes a .mmd file
+    Agent->>applyFileChange: adds, changes or deletes source files
     applyFileChange->>diagramStore: open a review, the diagram stays as it is
-    applyFileChange->>review: review the changed text
+    applyFileChange->>review: compare the draft and disk with the shared base
     review->>diagramStore: the incoming text, then its parsed diagram or error
     diagramStore-->>review: the diagram or the incoming side changed
     review->>diagramStore: the changes, laid out as one graph with the diagram
@@ -32,12 +32,12 @@ sequenceDiagram
     end
     opt the user rejects a visual change
         User->>Editor: × on a node, relation, group or style class
-        Editor->>review: apply the reverse change to the incoming diagram
+        Editor->>review: reject the proposal by id and fingerprint
         review->>diagramStore: update the incoming text and diagram
     end
     opt the user rejects a line
         User->>SourcePanel: × on a change in the text
-        SourcePanel->>review: restore the original line or drop the added line
+        SourcePanel->>review: reject the proposals on that line by id and fingerprint
         review->>diagramStore: update the incoming text and diagram
     end
     opt the user accepts one change
@@ -49,8 +49,8 @@ sequenceDiagram
     end
     alt accept all
         User->>review: accept all
-        review->>diagramStore: take the remaining changes or remove a deleted diagram
-        diskSync->>diskSync: write the result if any changes were rejected
+        review->>diagramStore: apply independent changes and leave conflicts open
+        diskSync->>diskSync: save the resolved draft against the expected revision
     else reject all
         User->>review: reject all
         review->>diagramStore: close the review, the diagram stays
@@ -58,15 +58,14 @@ sequenceDiagram
     end
 %% A later change from the agent replaces the incoming side, and a change to the text the diagram
 %% already has closes the review, as does editing the diagram's text into the changed file's text. Changed text that doesn't parse shows its error and can't be
-%% accepted. A new file is loaded without a review.
-%% Entry points: `reviewIncoming(path, text)`, `acceptChange(path, change)`, `rejectChange(path, change)`,
+%% accepted. New files are reviewed. Generated inputs refresh on both sides.
+%% Entry points: `reviewIncoming(path, choices)`, `acceptChange(path, change)`, `rejectChange(path, change)`,
 %% `acceptReview(path)`, `rejectReview(path)` and
 %% `startReviewDiff()` in `app/src/pipeline/review.js`, `applyFileChange(change)` in
-%% `app/src/pipeline/fileWatch.js`. One change is taken by `takeChange` in
-%% `app/src/domain/diff/takeChange.js`, as the `takeChange` edit command.
+%% `app/src/pipeline/fileWatch.js`. The bridge applies the chosen proposal to the draft.
 %% Views: `ReviewBar` and `IncomingChanges` in `app/src/components/review/`, sharing one camera
 %% through `ViewportSync` and `useSharedCamera` in `app/src/components/renderer/viewportSync.jsx`,
 %% for graph views and read-only views alike. Text: `SourceEditor`
 %% in `app/src/components/ui/SourceEditor.jsx`, with the inline diff from `inlineDiff` in
-%% `app/src/components/ui/inlineDiff.js` (line hunks from `diffHunks`, jsdiff). The left side is
+%% `app/src/components/ui/inlineDiff.js` (source decisions from `reviewLines` in `app/src/domain/mermaid/reviewLines.js`). The left side is
 %% drawn on the diff's layout by `layoutOnDiff` in `app/src/domain/diff/layoutOnDiff.js`.

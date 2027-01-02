@@ -16,7 +16,10 @@ import { projectFiles } from "./projectFiles";
 export async function deleteDiagram(path, { files = projectFiles() } = {}) {
   await whenWritten(path);
   try {
-    await files.remove(path);
+    await files.remove(
+      path,
+      useDiagramStore.getState().diagrams[path].diskText,
+    );
   } catch (error) {
     useDiagramStore
       .getState()

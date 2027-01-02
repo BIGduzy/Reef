@@ -36,6 +36,7 @@ function ownStyle(node, classDefs) {
 
 // Fields of an element, a relation and a boundary of a C4 diagram that are compared as they are.
 const NODE_DETAILS = [
+  "kindName",
   "technology",
   "description",
   "store",
@@ -44,6 +45,7 @@ const NODE_DETAILS = [
   "namedStyle",
 ];
 const EDGE_DETAILS = [
+  "kindName",
   "technology",
   "description",
   "macro",
@@ -52,6 +54,7 @@ const EDGE_DETAILS = [
 ];
 const SUBGRAPH_DETAILS = [
   "boundary",
+  "kindName",
   "technology",
   "description",
   "named",
@@ -146,6 +149,8 @@ function classChanged(a, b) {
  */
 function edgeChanged(a, b) {
   return (
+    a.source !== b.source ||
+    a.target !== b.target ||
     a.relation !== b.relation ||
     (a.label ?? null) !== (b.label ?? null) ||
     (a.sourceRelation ?? null) !== (b.sourceRelation ?? null) ||
@@ -174,7 +179,11 @@ const EDGE_MATCHES = [
  * @returns {{base: Map<string, Object>, incoming: Map<string, Object>}} The edges of each version by
  * key, in their own order
  */
-export function edgesByKey(base, incoming) {
+export function edgesByKey(base, incoming, stable = false) {
+  if (stable) {
+    const byId = (edges) => new Map(edges.map((edge) => [edge.id, edge]));
+    return { base: byId(base), incoming: byId(incoming) };
+  }
   const pairOf = (edge) => `${edge.source}\u0000${edge.target}`;
   const incomingByPair = Map.groupBy(incoming, pairOf);
   const matches = new Map();
@@ -293,7 +302,11 @@ export function diffGraphs(base, incoming) {
     subgraphChanged,
     (subgraph) => subgraph,
   );
-  const edgeKeys = edgesByKey(base.edges, incoming.edges);
+  const edgeKeys = edgesByKey(
+    base.edges,
+    incoming.edges,
+    base.can?.stableIds || incoming.can?.stableIds,
+  );
   const edges = mergeItems(
     edgeKeys.base,
     edgeKeys.incoming,
@@ -325,6 +338,7 @@ export function diffGraphs(base, incoming) {
   return {
     graph: {
       ...layoutFields(incoming),
+      ...(incoming.can && { can: incoming.can }),
       ...(incoming.title && { title: incoming.title }),
       ...(incoming.c4Kind && { c4Kind: incoming.c4Kind }),
       nodes: nodes.items.map((node) =>

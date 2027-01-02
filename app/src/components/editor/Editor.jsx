@@ -15,6 +15,7 @@ const editorRegistry = {
   Mindmap: GraphStrategy,
   "State diagram": GraphStrategy,
   C4: GraphStrategy,
+  Model: GraphStrategy,
 };
 
 /**
@@ -75,6 +76,8 @@ function DiagramView({ diagram, tabName }) {
   if (diagram.status === "failed") return <ErrorBanner />;
   // Nothing has parsed yet, so there is no diagram to draw. Text typed in the source panel that
   // doesn't parse shows its error above the choice.
+  if (diagram.review?.added)
+    return <p className="editor-empty">New file on disk</p>;
   if (!diagram.type && !diagram.source.trim())
     return (
       <>
@@ -85,7 +88,13 @@ function DiagramView({ diagram, tabName }) {
   // A diagram type with no registered strategy isn't supported and resolves to the read-only
   // fallback, so every diagram still opens.
   const Strategy = editorRegistry[diagram.type] ?? FallbackStrategy;
-  return <Strategy key={tabName} diagram={diagram} tabName={tabName} />;
+  return (
+    <Strategy
+      key={diagram.view ?? tabName}
+      diagram={diagram}
+      tabName={tabName}
+    />
+  );
 }
 
 export function Editor() {
@@ -133,10 +142,17 @@ export function Editor() {
     return (
       <main className="editor-wrap editor-wrap-flow editor-wrap-review">
         <ReviewBar diagram={diagram} tabName={activeTab} />
-        <ViewportSync className="review-panes">
+        <ViewportSync
+          key={diagram.review.preview ?? diagram.view ?? activeTab}
+          className="review-panes"
+        >
           <section className="review-pane" aria-label="Diagram">
             <DiagramErrorBoundary diagram={diagram}>
-              <DiagramView diagram={shown} tabName={activeTab} />
+              {diagram.review.preview ? (
+                <p className="editor-empty">New view on disk</p>
+              ) : (
+                <DiagramView diagram={shown} tabName={activeTab} />
+              )}
             </DiagramErrorBoundary>
           </section>
           <section className="review-pane" aria-label="Changes">

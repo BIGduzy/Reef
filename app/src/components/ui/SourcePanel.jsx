@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { reviewIncoming } from "../../pipeline/review";
+import { startRun } from "../../pipeline/latestRun";
+import { acceptChange, reviewIncoming } from "../../pipeline/review";
 import { applySource } from "../../pipeline/applySource";
 import { useDiagramStore } from "../../stores/diagramStore";
 import { useConfigStore } from "../../stores/configStore";
@@ -30,7 +31,7 @@ function panelClassName(mode) {
 }
 
 /**
- * Panel with the Mermaid source of the active diagram
+ * Source of the active diagram or the selected file of a document
  *
  * Highlights the source and shows line numbers. Edits are committed after a short pause. A diagram
  * with changes made outside Reef to review shows the changed file's lines inline in its source,
@@ -41,41 +42,50 @@ function panelClassName(mode) {
  */
 export function SourcePanel() {
   const activeTab = useDiagramStore((state) => state.activeTab);
-  const hasDiagram = useDiagramStore(
-    (state) => !!state.diagrams[state.activeTab],
-  );
-  const source = useDiagramStore(
-    (state) => state.diagrams[state.activeTab]?.text,
-  );
-  // Text of the changed file under review (if any), empty for a deleted file.
-  const incoming = useDiagramStore((state) => {
-    const review = state.diagrams[state.activeTab]?.review;
-    if (!review) return null;
-    if (review.removed) return "";
-    return review.incoming?.text ?? null;
-  });
-  const rejectLine = useCallback(
-    (previous, next) => {
-      const review = useDiagramStore.getState().diagrams[activeTab]?.review;
-      if (review?.incoming?.text === previous) reviewIncoming(activeTab, next);
+  const diagram = useDiagramStore((state) => state.diagrams[activeTab]);
+  const multi = !!diagram?.document?.can?.sourceFiles;
+  const locked = diagram?.document?.readOnly ?? {};
+  const draft = diagram?.pendingText ?? diagram?.text;
+  const review = diagram?.review;
+  const files = multi
+    ? Object.keys(draft).sort(
+        (a, b) =>
+          Number(!!locked[a]) - Number(!!locked[b]) || a.localeCompare(b),
+      )
+    : [];
+  // Follow the current view until an explicit file or source link is chosen.
+  // Re-parsing a keystroke also recreates graph.origin, so only jump on navigation.
+  const target = diagram?.sourceTarget ?? diagram?.graph?.origin;
+  const file = multi
+    ? files.includes(target?.file)
+      ? target.file
+      : files[0]
+    : activeTab;
+  const text = (multi ? draft[file] : draft) ?? "";
+  const acceptRows = useCallback(
+    (choices) => {
+      const current = useDiagramStore.getState().diagrams[activeTab]?.review;
+      if (current === review) acceptChange(activeTab, choices);
     },
-    [activeTab],
+    [activeTab, review],
   );
-  const removed = useDiagramStore(
-    (state) => state.diagrams[state.activeTab]?.review?.removed,
+  const rejectLine = useCallback(
+    (choice) => {
+      const current = useDiagramStore.getState().diagrams[activeTab]?.review;
+      if (current?.disk === review?.disk) reviewIncoming(activeTab, choice);
+    },
+    [activeTab, review?.disk],
   );
-  const setSourcePending = useDiagramStore((state) => state.setSourcePending);
   const panelRef = useRef(null);
   // Off-screen copy of the text, to measure its full width.
   const measureRef = useRef(null);
-  // Edit that isn't committed yet (if any), as { tab, value, timer }.
+  // Edit that isn't committed yet (if any), as { commit, timer }.
   const pendingRef = useRef(null);
 
   const mode = useConfigStore((state) => state.sourcePanelMode);
   const cycleMode = useConfigStore((state) => state.cycleSourcePanelMode);
   const fitWidth = mode === "fit";
 
-  const [text, setText] = useState(source ?? "");
   const [panelWidth, setPanelWidth] = useState(null);
 
   // Fit mode sizes the panel to its longest line. The width is measured on the off-screen copy,
@@ -85,51 +95,52 @@ export function SourcePanel() {
     const width = (measureRef.current?.scrollWidth ?? 0) + SCROLLBAR_ALLOWANCE;
     const gutters = panelRef.current?.querySelector(".cm-gutters");
     setPanelWidth(width + (gutters?.offsetWidth ?? 0));
-  }, [fitWidth, text, incoming]);
+  }, [fitWidth, text, review]);
 
-  // Loads the source of the newly active tab and commits the pending edit (if any) of the tab
-  // that was left. It only depends on activeTab, so the panel's own commits don't reset the text.
-  useEffect(() => {
-    setText(source ?? "");
-    return () => {
-      const pending = pendingRef.current;
-      if (pending) {
-        clearTimeout(pending.timer);
-        applySource(pending.tab, pending.value);
-        setSourcePending(pending.tab, false);
-        pendingRef.current = null;
-      }
-    };
-  }, [activeTab]);
+  // Switching documents flushes the old draft. Switching files inside
+  // a document keeps a single debounce timer for the entire model.
+  useEffect(() => () => pendingRef.current?.commit(), [activeTab]);
 
-  // Shows source changes made outside the panel. Skipped while an edit is pending, so it never
-  // overwrites what the user is typing.
-  useEffect(() => {
-    if (pendingRef.current) return;
-    setText(source ?? "");
-  }, [source]);
-
-  if (!activeTab || !hasDiagram) {
+  if (!activeTab || !diagram) {
     return <aside className={panelClassName(mode)}></aside>;
   }
+  if (typeof draft !== "string" && !multi) return null;
 
-  // Group quick keystrokes, but take an accepted change right away so a later review decision
-  // cannot be overwritten by the timer.
+  const readOnly =
+    !!locked[file] ||
+    !!diagram.review?.deciding ||
+    !!diagram.refreshing ||
+    !!diagram.editingGraph;
   const applyEdit = (value, accepted) => {
-    setText(value);
-    setSourcePending(activeTab, true);
-
-    if (pendingRef.current) clearTimeout(pendingRef.current.timer);
+    const store = useDiagramStore.getState();
+    const current = store.diagrams[activeTab];
+    if (!current || readOnly) return;
+    if (multi) {
+      if (!(file in current.text) || current.document.readOnly[file]) return;
+      startRun(activeTab);
+    }
+    store.updateDocument(activeTab, {
+      ...(multi
+        ? { text: { ...current.text, [file]: value } }
+        : { pendingText: value }),
+      isSourcePending: true,
+    });
+    clearTimeout(pendingRef.current?.timer);
     const commit = () => {
-      applySource(activeTab, value);
-      setSourcePending(activeTab, false);
+      clearTimeout(pendingRef.current?.timer);
       pendingRef.current = null;
+      // A file watcher may have refreshed protected inputs while typing.
+      const latest = useDiagramStore.getState().diagrams[activeTab];
+      if (!latest?.isSourcePending) return;
+      applySource(activeTab, latest.pendingText ?? latest.text);
+      store.setSourcePending(activeTab, false);
     };
     if (accepted) commit();
-    else {
-      const timer = setTimeout(commit, COMMIT_DEBOUNCE_MS);
-      pendingRef.current = { tab: activeTab, value, timer };
-    }
+    else
+      pendingRef.current = {
+        commit,
+        timer: setTimeout(commit, COMMIT_DEBOUNCE_MS),
+      };
   };
 
   const panelStyle =
@@ -138,13 +149,58 @@ export function SourcePanel() {
 
   return (
     <aside className={panelClassName(mode)} style={panelStyle} ref={panelRef}>
-      <SourceEditor
-        key={activeTab}
-        value={text}
-        onChange={applyEdit}
-        incoming={incoming}
-        onReject={removed ? undefined : rejectLine}
-      />
+      {multi && mode !== "closed" && (
+        <>
+          <select
+            aria-label="Source file"
+            className="view-picker"
+            value={file}
+            onChange={(event) =>
+              useDiagramStore.getState().updateDocument(activeTab, {
+                sourceTarget: { file: event.target.value },
+              })
+            }
+          >
+            {files.map((path) => (
+              <option value={path} key={path}>
+                {path}
+                {locked[path] ? " (read-only)" : ""}
+                {review?.changes.some((c) => c.paths.includes(path))
+                  ? " •"
+                  : ""}
+              </option>
+            ))}
+          </select>
+          {locked[file] && (
+            <span className="view-owner">
+              Read-only · {locked[file].reason}
+            </span>
+          )}
+        </>
+      )}
+      {file && (
+        <SourceEditor
+          key={JSON.stringify([activeTab, file])}
+          file={multi ? file : undefined}
+          syntax={diagram.document?.syntax}
+          target={
+            multi && target?.file === file ? diagram.sourceTarget : undefined
+          }
+          viewOrigin={
+            multi && !diagram.sourceTarget ? diagram.graph?.origin : undefined
+          }
+          view={diagram.view}
+          readOnly={readOnly}
+          onAccept={multi ? acceptRows : undefined}
+          value={text}
+          onChange={applyEdit}
+          base={review?.base[file]}
+          review={
+            locked[file] || (multi && diagram.isSourcePending) ? null : review
+          }
+          onReject={rejectLine}
+        />
+      )}
       <pre className="source-measure" ref={measureRef} aria-hidden="true">
         {text}
       </pre>

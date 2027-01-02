@@ -76,6 +76,8 @@ export function StatusBar() {
   const layoutPrograms = useConfigStore((state) => state.layoutPrograms);
   const isLayingOut = useDiagramStore((state) => state.runningLayouts > 0);
 
+  const selectedView = diagram?.review?.preview ?? diagram?.view;
+  const views = diagram?.review?.views ?? diagram?.views;
   const version = (
     <span className="statusbar-version">Reef {REEF_VERSION}</span>
   );
@@ -104,7 +106,7 @@ export function StatusBar() {
         </span>
       )}
       {/* A diagram without a diagram type picks one in the diagram selector. */}
-      {diagram.type && (
+      {diagram.type && !diagram.document?.can.views && (
         <>
           <span className="statusbar-sep">·</span>
           <Dropdown
@@ -135,7 +137,22 @@ export function StatusBar() {
         </>
       )}
       <span className="statusbar-sep">·</span>
-      <span>{stripExt(activeTab)}</span>
+      <span>
+        {diagram.document?.can.views
+          ? (views?.find((view) => view.id === selectedView)?.title ??
+            selectedView)
+          : stripExt(activeTab)}
+      </span>
+      {!!diagram.diagnostics?.length && (
+        <details className="diagnostics">
+          <summary>{diagram.diagnostics.length} problems</summary>
+          {diagram.diagnostics.map((d, i) => (
+            <p key={i}>
+              {d.path}:{d.line} {d.message}
+            </p>
+          ))}
+        </details>
+      )}
       {version}
     </footer>
   );

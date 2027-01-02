@@ -1,6 +1,25 @@
 import { drawnSizes } from "../geometry/drawnGeometry";
 import { edgesByKey, REMOVED_EDGE_PREFIX } from "./graphDiff";
 
+const movedEnd = (a, b) => a.source !== b.source || a.target !== b.target;
+
+/** Graph to lay out for both panes, with a second route for each reconnected relationship
+ * @param {Object} diff Visual difference, including the previous edges
+ * @returns {Object} Graph with both routes, and the extra ids to omit from the incoming pane
+ */
+export function reviewRoutes(diff) {
+  const edges = [...diff.graph.edges];
+  const extra = new Set();
+  for (const edge of diff.graph.edges) {
+    const before = diff.before.edges.get(edge.id);
+    if (!before || !movedEnd(before, edge)) continue;
+    const id = REMOVED_EDGE_PREFIX + before.id;
+    extra.add(id);
+    edges.push({ ...before, id });
+  }
+  return { graph: { ...diff.graph, edges }, extra };
+}
+
 /**
  * Layout of the current graph taken from the layout of a diff, so both line up
  *
@@ -31,12 +50,18 @@ export function layoutOnDiff(current, incoming, positioned) {
     };
   });
 
-  const keys = edgesByKey(current.edges, incoming.edges);
+  const keys = edgesByKey(
+    current.edges,
+    incoming.edges,
+    current.can?.stableIds || incoming.can?.stableIds,
+  );
   const edges = [];
   for (const [key, edge] of keys.base) {
-    const routeId = keys.incoming.has(key)
-      ? keys.incoming.get(key).id
-      : `${REMOVED_EDGE_PREFIX}${edge.id}`;
+    const match = keys.incoming.get(key);
+    const routeId =
+      match && !movedEnd(edge, match)
+        ? match.id
+        : REMOVED_EDGE_PREFIX + edge.id;
     const route = routes.get(routeId);
     if (!route) return null;
     edges.push({ ...route, id: edge.id });

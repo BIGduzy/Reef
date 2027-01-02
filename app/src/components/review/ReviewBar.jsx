@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChangeList } from "./ChangeList";
 import { acceptReview, rejectReview } from "../../pipeline/review";
 import { canAcceptReview } from "../../stores/diagramStore";
 
@@ -42,7 +44,10 @@ function acceptTitle(review, canAccept) {
  */
 export function ReviewBar({ diagram, tabName }) {
   const { review } = diagram;
-  const counts = review.diff ? lineCounts(review.diff) : null;
+  const [open, setOpen] = useState(false);
+  const conflicts = review.changes.filter((c) => c.conflicts.length).length;
+  const blocked = review.changes.some((c) => c.blockedBy);
+  const counts = review.diff?.lines.length ? lineCounts(review.diff) : null;
   const canAccept = canAcceptReview(diagram);
 
   return (
@@ -56,10 +61,35 @@ export function ReviewBar({ diagram, tabName }) {
           <span className="review-count-removed">−{counts.removed}</span>
         </span>
       )}
+      {!!review.changes.length && (
+        <button
+          type="button"
+          className="change-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          All changes ({review.changes.length})
+          {conflicts > 0 && (
+            <strong>
+              {" "}
+              · {conflicts} conflict{conflicts === 1 ? "" : "s"}
+            </strong>
+          )}
+        </button>
+      )}
+      {open && !!review.changes.length && (
+        <ChangeList diagram={diagram} tabName={tabName} />
+      )}
       <span className="review-bar-actions">
         <button
           type="button"
           className="review-reject"
+          disabled={
+            review.deciding ||
+            review.loading ||
+            diagram.isSourcePending ||
+            !review.changes.length
+          }
           title={
             review.removed
               ? "Write the file back"
@@ -72,11 +102,14 @@ export function ReviewBar({ diagram, tabName }) {
         <button
           type="button"
           className="review-accept"
-          disabled={!canAccept}
+          disabled={
+            !canAccept ||
+            !review.changes.some((c) => !c.conflicts.length && !c.blockedBy)
+          }
           title={acceptTitle(review, canAccept)}
           onClick={() => acceptReview(tabName)}
         >
-          Accept all
+          {conflicts || blocked ? "Accept non-conflicting" : "Accept all"}
         </button>
       </span>
     </div>

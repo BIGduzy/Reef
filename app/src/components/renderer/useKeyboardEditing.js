@@ -337,7 +337,8 @@ export function useKeyboardEditing(options) {
           return;
         }
         case "group":
-          if (editing.rules.editsSubgraphs) latest.current.group(open.id);
+          if (editing.rules.editsSubgraphs && !editing.rules.fixedParents)
+            latest.current.group(open.id);
           return;
         case "cycleClass":
           if (editing.rules.hasNoClasses) return;
@@ -366,17 +367,22 @@ export function useKeyboardEditing(options) {
           return;
         case "delete":
           if (open.kind === "subgraph") {
+            if (editing.rules.fixedParents) return;
             editing.apply({ kind: "ungroupSubgraph", subgraph: open.id });
             select(null);
             return;
           }
           if (open.kind === "node") {
             const after = selectionAfterNodeDelete(graph, open.id);
-            editing.apply({ kind: "deleteNode", node: open.id });
+            editing.apply({
+              kind: editing.rules.removal?.node ?? "deleteNode",
+              node: open.id,
+            });
             select(after);
             return;
           }
           {
+            if (!confirmEdgeDelete(graph)) return;
             const after = selectionAfterEdgeDelete(graph, open.id);
             editing.apply({ kind: "deleteEdge", edge: open.id });
             select(after);
@@ -398,4 +404,15 @@ export function useKeyboardEditing(options) {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [isEditable]);
+}
+
+/** Confirms removing a model relation across all views
+ * @param {Object} graph Active view
+ * @returns {boolean}
+ */
+export function confirmEdgeDelete(graph) {
+  return (
+    !graph.can?.confirmEdgeDelete ||
+    window.confirm("Delete this relationship from the model in every view?")
+  );
 }

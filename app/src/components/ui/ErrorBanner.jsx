@@ -3,6 +3,7 @@ import { useDiagramStore } from "../../stores/diagramStore";
 const ERROR_PREFIX = {
   parse: "Can't parse",
   layout: "Can't lay out",
+  edit: "Edit refused",
   write: "Can't save",
   delete: "Can't delete",
 };

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { relative, sep } from "node:path";
+import { checkedPath, sourcePath } from "./writeDiagramFiles.js";
 import watcher from "@parcel/watcher";
 
 /**
@@ -17,7 +18,11 @@ import watcher from "@parcel/watcher";
  * @param {number} [options.quietMs] How long a file must be quiet before its change is reported, 100 ms by default
  * @returns {Promise<() => Promise<void>>} Stops watching
  */
-export async function watchDiagramFiles(dir, onChange, { quietMs = 100 } = {}) {
+export async function watchDiagramFiles(
+  dir,
+  onChange,
+  { quietMs = 100, extensions = [".mmd"], folderEvents = false } = {},
+) {
   const timers = new Map();
   // Last change reported for each file, so a late event for the same change isn't reported again.
   const lastReported = new Map();
@@ -27,7 +32,14 @@ export async function watchDiagramFiles(dir, onChange, { quietMs = 100 } = {}) {
     const path = relative(dir, file).split(sep).join("/");
     let change;
     try {
-      change = { kind: "changed", path, source: await readFile(file, "utf8") };
+      change = {
+        kind: "changed",
+        path,
+        source: await readFile(
+          await checkedPath(dir, path, extensions),
+          "utf8",
+        ),
+      };
     } catch (error) {
       if (error.code !== "ENOENT") return;
       change = { kind: "removed", path };
@@ -43,7 +55,22 @@ export async function watchDiagramFiles(dir, onChange, { quietMs = 100 } = {}) {
     (error, events) => {
       if (error) return;
       for (const event of events) {
-        if (!event.path.endsWith(".mmd")) continue;
+        const name = relative(dir, event.path).split(sep).join("/");
+        if (folderEvents) {
+          if (!sourcePath(name, [""])) continue;
+          // A directory swap can replace an entire source tree. Limit the
+          // wait even while unrelated files keep changing.
+          if (timers.has(dir)) continue;
+          timers.set(
+            dir,
+            setTimeout(() => {
+              timers.delete(dir);
+              onChange({ kind: "refresh" });
+            }, 250),
+          );
+          continue;
+        }
+        if (!sourcePath(name, extensions)) continue;
         clearTimeout(timers.get(event.path));
         timers.set(
           event.path,

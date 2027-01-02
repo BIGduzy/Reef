@@ -694,7 +694,7 @@ describe("reviewing changes made outside Reef", () => {
     );
 
     fireEvent.click(q(".review-accept"));
-    expect(q(".review-bar")).toBe(null);
+    await waitFor(() => expect(q(".review-bar")).toBe(null));
     expect(readDiagram(tab).source).toBe(incoming);
   });
 

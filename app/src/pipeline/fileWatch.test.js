@@ -131,7 +131,7 @@ describe("files changed outside Reef", () => {
     expect(state().diagrams["a.mmd"].review.incoming.text).toBe("nodes A B");
   });
 
-  it("a new file is loaded without a review and without opening it", async () => {
+  it("a new file is offered for review without opening it", async () => {
     files.changeOutside({
       kind: "changed",
       path: "use-cases/c.mmd",
@@ -141,7 +141,7 @@ describe("files changed outside Reef", () => {
     expect(state().diagrams["use-cases/c.mmd"]).toMatchObject({
       status: "ready",
       diskText: "nodes C",
-      review: null,
+      review: { added: true, incoming: { text: "nodes C" } },
     });
     expect(state().tabs).toEqual(["a.mmd"]);
   });

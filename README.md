@@ -22,7 +22,7 @@ Reef also has a diff view (see below) for changes made to the files outside the 
 
 - **Visual editing.** Add, connect, rename, move and delete nodes, edges and groups on the canvas. The Mermaid text next to the diagram updates live, and you can edit it too (even for diagram types without a visual editor yet).
 - **Plain files.** Every change is written straight to its `.mmd` file. There is no project file and no database.
-- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept (✓) or reject (×) individual nodes, edges and groups on the canvas, style classes in the legend, or lines in the source panel. You can also accept or reject all remaining changes at once.
+- **Diff view.** A diagram changed outside Reef opens a review with both versions side by side and the text differences. Accept (✓) or reject (×) individual titles, nodes, edges and groups on the canvas, style classes in the legend, or lines in the source panel. You can also accept or reject all remaining changes at once.
 - **Two layout engines.** Pick Dagre or [TALA](https://d2lang.com/tour/tala) in the status bar, for any diagram you can edit. Mindmaps also have a radial layout, which is their default, and a tidy tree. TALA places nodes more compactly and draws relations with right angles, but takes longer on large diagrams.
 - **Every Mermaid diagram.** Diagram types Reef can't edit yet are shown read only, so you can still view them and edit their text.
 - **A directory at a time.** Reef reads the given directory and all directories below it, and shows every diagram in its place in that structure. Open any of them in tabs, create, rename, move and delete diagrams, and switch to another directory by double-clicking its name at the top.
@@ -46,7 +46,11 @@ Any other Mermaid diagram, such as a sequence diagram, opens read only, drawn by
 
 ### Diff viewer
 
-When a file changes while Reef is running, for example after a Git pull or an agent's edit, the editor opens a diff view. While this view is open, you can keep changing the diagram as text, in the file or visually. You can then accept or reject the changes, one node or line at a time or all at once. Reef then writes the approved diagram to disk. Every diagram type with a visual editor supports the diff view.
+When a file changes while Reef is running, both versions open together. Keep editing your draft on the left. The right side shows proposed changes with the same pan and zoom. Use **All changes** to see changes outside the drawing, including comments, file additions and deletions. You can decide on the canvas, in the list or in the source panel. Separate Mermaid lines have independent decisions, including parallel arrows. Choosing an added or removed node on the canvas also handles its attached arrows. Use the list or source panel to decide on those separately.
+
+Reef compares the draft and the latest disk contents with their last shared version. It pauses saves for that document during review. Accepting all keeps independent draft edits. Where edits conflict, **Accept non-conflicting** leaves those decisions open. **Take incoming** applies the selected proposal, and **Reject** keeps your version. A rejected proposal stays rejected when another part changes. A change to that proposal brings it back. A broken incoming version keeps the last valid diagram visible with diagnostics.
+
+Keep the browser tab open while editing. Reloading the same tab recovers unsaved drafts and review decisions from browser session storage. A stale save brings the newer revision into review. A file transaction journal under `~/.reef/recovery` lets the next session restore interrupted saves without replacing intervening edits. Reef uses a private temporary directory when the workspace contains the normal recovery location. If a newer edit prevents a full rollback, Reef shows the location of the saved versions. Filesystems must support hard links. Reef can open a folder through a symbolic link. It displays linked Mermaid files with targets inside that folder. Edit the original file to save changes. Another program can briefly see individual replacements during a multi-file save.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.gif">
@@ -119,6 +123,18 @@ For an interactive review, open the finished page in [Lavish](https://github.com
 Add `--lavish` to a page or fragment to include diagram feedback for the diagram types Reef can edit. Keep the inline script with the drawing. In Lavish, click a node, arrow, label, subgraph or class member. **Context for the agent** shows the file, layout, element ID and details such as an arrow's endpoints. Choose **Queue feedback**, then **Send to Agent** in Lavish. Turn off **Diagram feedback** to use Lavish's ordinary text and element annotations.
 
 The interactive export includes the source path relative to the directory you run Reef from, or just the filename for a file outside it. Run from the project root to distinguish diagrams in different folders. The controls stay hidden outside Lavish. An agent can update the `.mmd` file and export the page or fragment again. Lavish reloads the artifact when the file changes.
+
+### Document bridges
+
+Standalone Reef treats each Mermaid file as one document with one view. A trusted bridge can present several files as one document with a view picker. Every view shares the same draft, review decisions, graph checks, compatible layout engines and save operation. The bridge identifies facts and applies changes to their source files. The same source panel adds a file picker when the document exposes several files. Select a location in the inspector or change list to open that file.
+
+Use the owning tool's launcher where available. To run a trusted bridge directly, use a build of Reef with the following options.
+
+```sh
+reef /path/to/workspace --bridge /path/to/bridge.mjs --bridge-node /path/to/node --bridge-config /path/to/config.json
+```
+
+Only the command line can select a bridge program. Choose one you trust, as it runs with your permissions. A Node checkout uses its own Node executable by default. Bridge mode fixes the folder for the session. The launcher can supply a configuration file as data. See the [document bridge protocol](docs/architecture/documents.md) for source maps, review choices and file authorization.
 
 ## Working with agents
 

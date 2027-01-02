@@ -17,7 +17,9 @@ import { canSetNodeType } from "./canSetNodeType";
  * @returns {boolean}
  */
 export function canTakeEdge(graph, nodeId, direction) {
+  if (graph.can?.connect === false) return false;
   const node = graph.nodes.find((n) => n.id === nodeId);
+  if (node?.readOnly && direction === "outgoing") return false;
   if (isTiedToClass(node)) return false;
   // A node of a mindmap hangs from one branch, so it only takes new branches below it.
   if (isMindmapNode(node)) return direction === "outgoing";
@@ -79,7 +81,8 @@ export function canConnect(
   const model = withoutEdge(graph, movingEdgeId);
   return (
     (source !== target || !!movingEdgeId || hasLeftOrigin) &&
-    (graph.c4Kind === "C4Dynamic" ||
+    (graph.can?.parallel ||
+      graph.c4Kind === "C4Dynamic" ||
       !model.edges.some((e) => e.source === source && e.target === target)) &&
     canTakeEdge(model, source, "outgoing") &&
     canTakeEdge(model, target, "incoming")
@@ -96,5 +99,5 @@ export function canConnect(
  * @returns {boolean}
  */
 export function canAddNodeFrom(graph, source) {
-  return canTakeEdge(graph, source, "outgoing");
+  return graph.can?.add !== false && canTakeEdge(graph, source, "outgoing");
 }

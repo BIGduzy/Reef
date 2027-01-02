@@ -1,5 +1,6 @@
-import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { checkedPath, sourcePath } from "./writeDiagramFiles.js";
+import { join, relative, sep } from "node:path";
 import fg from "fast-glob";
 
 /**
@@ -12,21 +13,54 @@ import fg from "fast-glob";
  * @param {string} dir Directory to read
  * @returns {Promise<{path: string, source: string}[]>}
  */
-export async function readDiagramFiles(dir) {
+export async function readDiagramFiles(dir, extensions = [".mmd"]) {
   if (!(await stat(dir)).isDirectory())
     throw new Error(`${dir} is not a directory`);
-  const paths = await fg("**/*.mmd", {
-    cwd: dir,
-    onlyFiles: true,
-    ignore: ["**/node_modules/**", "**/.git/**"],
-  });
-  const files = await Promise.all(
-    paths.map(async (path) => ({
-      path,
-      source: await readFile(join(dir, path), "utf8"),
-    })),
+  const standalone = extensions.length === 1 && extensions[0] === ".mmd";
+  if (standalone) dir = await realpath(dir);
+  const paths = await fg(
+    extensions.map((ext) => "**/*" + ext),
+    {
+      followSymbolicLinks: false,
+      cwd: dir,
+      onlyFiles: !standalone,
+      objectMode: true,
+      ignore: [
+        "**/node_modules/**",
+        "**/.git/**",
+        ...(standalone
+          ? []
+          : [
+              "**/dist/**",
+              "**/build/**",
+              "**/vendor/**",
+              "**/coverage/**",
+              "**/out/**",
+            ]),
+      ],
+    },
   );
-  return files.sort((a, b) => comparePaths(a.path, b.path));
+  const files = await Promise.all(
+    paths
+      .filter(({ path }) => sourcePath(path, extensions))
+      .map(async ({ path, dirent }) => {
+        let target = path;
+        if (standalone && dirent.isSymbolicLink()) {
+          // Follow only aliases of diagrams already inside the opened folder.
+          const real = await realpath(join(dir, path)).catch(() => null);
+          if (!real) return null;
+          target = relative(dir, real).split(sep).join("/");
+          if (!sourcePath(target, extensions) || !(await stat(real)).isFile())
+            return null;
+        } else if (!dirent.isFile()) return null;
+        const source = await readFile(
+          await checkedPath(dir, target, extensions),
+          "utf8",
+        );
+        return { path, source };
+      }),
+  );
+  return files.filter(Boolean).sort((a, b) => comparePaths(a.path, b.path));
 }
 
 /**

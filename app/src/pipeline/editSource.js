@@ -7,11 +7,9 @@
 // layOutGraph returns source, type, graph and positioned, and stops with a layout error. When only
 // the preferred engine fails and fallback is allowed, the default engine of the graph supplies
 // positions.
-import {
-  canSerialize,
-  loadMermaid,
-  parse as parseMermaid,
-} from "../domain/mermaid";
+import { canSerialize } from "../domain/mermaid";
+import { graphChecks } from "../domain/graphChecks";
+export { defaultParse } from "./mermaidBridge";
 import {
   DEFAULT_ENGINES,
   engineNameFor,
@@ -28,26 +26,36 @@ export const layoutSteps = [findLayoutEngine, layOutGraph];
 // Steps that turn source text into a parsed and laid out diagram.
 export const editSource = [parseSource, ...layoutSteps];
 
-/**
- * Parses source text with Mermaid
- *
- * Mermaid's parser needs a DOM, so pipelines get the parser passed in and this is the default.
- *
- * @param {string} source Source text to parse
- * @returns {Promise<Object>} Diagram type, graph model and error (if any)
- */
-export const defaultParse = async (source) =>
-  parseMermaid(source, await loadMermaid());
-
 async function parseSource(ctx) {
   const parsed = await ctx.parse(ctx.source);
+  const issues = parsed.graphModel ? graphChecks(parsed.graphModel) : [];
+  if (issues.length)
+    return stop({
+      error: {
+        kind: "parse",
+        message: issues.map((e) => e.message).join("\n"),
+        diagnostics: issues,
+      },
+    });
   if (parsed.error)
     return stop({
-      error: { kind: "parse", message: parsed.error },
+      error: {
+        kind: "parse",
+        message: parsed.error,
+        ...(parsed.diagnostics?.length > 1 && {
+          diagnostics: parsed.diagnostics,
+        }),
+      },
     });
   return {
     source: ctx.source,
     type: ctx.type ?? parsed.type,
+    meta: {
+      views: parsed.views,
+      view: parsed.view,
+      can: parsed.can,
+      diagnostics: parsed.diagnostics,
+    },
     graph: parsed.graphModel,
     preferredEngines: ctx.preferredEngines,
     strictLayout: ctx.strictLayout,
@@ -58,11 +66,12 @@ async function parseSource(ctx) {
 
 function findLayoutEngine(ctx) {
   // Any graph can be laid out, so only a diagram type without one isn't.
-  const hasGraph = canSerialize(ctx.type);
+  const hasGraph = !!ctx.graph?.can || canSerialize(ctx.type);
   if (!hasGraph && !ctx.strictLayout)
     return stop({
       source: ctx.source,
       type: ctx.type,
+      meta: ctx.meta,
       graph: ctx.graph,
       positioned: null,
     });
@@ -76,6 +85,7 @@ function findLayoutEngine(ctx) {
   return {
     source: ctx.source,
     type: ctx.type,
+    meta: ctx.meta,
     graph: ctx.graph,
     engine,
     strictLayout: ctx.strictLayout,
@@ -90,6 +100,7 @@ async function layOutGraph(ctx) {
   const laidOut = async (by) => ({
     source: ctx.source,
     type: ctx.type,
+    meta: ctx.meta,
     graph: ctx.graph,
     positioned: {
       ...(await layOut(by, ctx.graph, drawnSizes(ctx.graph), {

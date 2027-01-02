@@ -1,5 +1,4 @@
-import { HighlightStyle, StreamLanguage } from "@codemirror/language";
-import { tags } from "@lezer/highlight";
+import { StreamLanguage } from "@codemirror/language";
 import { C4_KINDS, C4_STATEMENTS } from "../../domain/c4";
 
 // Words that start a Mermaid statement or name a diagram type.
@@ -84,14 +83,3 @@ export const mermaidLanguage = StreamLanguage.define({
   name: "mermaid",
   token: readToken,
 });
-
-// Colors of the highlighted source, from the app's CSS variables.
-export const mermaidHighlightStyle = HighlightStyle.define([
-  { tag: tags.comment, color: "var(--ink-soft)", fontStyle: "italic" },
-  { tag: tags.keyword, color: "var(--accent)", fontWeight: "600" },
-  { tag: tags.operator, color: "var(--ink-soft)" },
-  { tag: tags.punctuation, color: "var(--ink-soft)" },
-  { tag: tags.string, color: "var(--good)" },
-  { tag: tags.meta, color: "var(--ink-soft)" },
-  { tag: tags.variableName, color: "var(--ink)" },
-]);

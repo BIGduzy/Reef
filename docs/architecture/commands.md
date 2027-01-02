@@ -53,7 +53,9 @@ Which edit commands exist, what triggers them, which rule applies?
 | `setClassStyle` | Legend: style menu, 300 ms after the last change | The border is the fill darkened. In a mindmap, every idea with the color takes the new one |
 | `renameClass` | Legend: double-click class name | Empty or unchanged does nothing; nodes using it follow |
 | `deleteClass` | Legend: × | Nodes using it lose the class |
-| `takeChange` | ✓ or × on the review canvas or in the legend | Accept copies a node, relation, subgraph or style class into the editable diagram. Reject applies the reverse change to the incoming diagram. The item brings the nodes, subgraph and class it needs. Relations added or removed with a node follow its decision (`isOwnChange`). Removing a class clears it from its nodes. |
+| `hideNode` | Hide in this view or Delete on a model node | Alters the selected view while the declaration remains available in the other views |
+| `setEdgeKind` | Kind in the relationship inspector | Changes the kind of the identified relationship and keeps its direction |
+| `deleteNode` and `deleteSubgraph` in a model | Delete from the model in every view | The bridge removes the declaration and its references if every affected source is writable |
 
 The connection rule, `canConnect`, answers for the preview while dragging and for the drop:
 

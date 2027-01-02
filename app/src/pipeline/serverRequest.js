@@ -13,12 +13,15 @@
  */
 export async function serverRequest(
   url,
-  { method = "GET", body, signal } = {},
+  { method = "GET", body, signal, client } = {},
 ) {
   const init = body
     ? {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(client && { "X-Reef-Client": client }),
+        },
         body: JSON.stringify(body),
         signal,
       }

@@ -6,7 +6,8 @@ import { exportDiagram } from "./exportDiagram.js";
 import { layoutApi } from "./layoutApi.js";
 import { listen } from "./listen.js";
 import { openBrowser } from "./openBrowser.js";
-import { projectApi } from "./projectApi.js";
+import { startBridge } from "./bridge.js";
+import { localRequest, projectApi } from "./projectApi.js";
 
 // Reef only listens on this computer.
 const HOST = "127.0.0.1";
@@ -64,8 +65,10 @@ export async function startReef({ args, serveApp, talaPath, renderDiagram }) {
     fail(`${options.dir} isn't a folder`);
 
   const app = express();
+  const bridge = options.bridge ? await startBridge(options) : null;
+  app.use(localRequest);
   app.use(layoutApi({ talaPath }));
-  app.use(projectApi({ workingDir: options.dir }));
+  app.use(projectApi({ workingDir: options.dir, bridge }));
   app.use(serveApp);
 
   try {

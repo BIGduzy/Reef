@@ -13,9 +13,10 @@ import {
   it,
 } from "vitest";
 import { projectApi, typedFolderPath } from "./projectApi.js";
+import { projectId } from "./writeDiagramFiles.js";
 import { readDiagramFiles } from "./readDiagramFiles.js";
 
-let workingDir;
+let workingDir, storage;
 
 /**
  * Writes a file in the working directory, creating its directories
@@ -40,7 +41,7 @@ async function writeProjectFile(path, text) {
  * @returns {Promise<{status: number, body: Object}>}
  */
 async function send(dir, method, url, body) {
-  const app = express().use(projectApi({ workingDir: dir }));
+  const app = express().use(projectApi({ workingDir: dir, storage }));
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -50,7 +51,11 @@ async function send(dir, method, url, body) {
       ? {
           method,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            project: projectId(dir),
+            expected: "pie\n",
+            ...body,
+          }),
         }
       : { method };
     const response = await fetch(`http://127.0.0.1:${port}${url}`, init);
@@ -63,6 +68,7 @@ async function send(dir, method, url, body) {
 const getProject = (dir) => send(dir, "GET", "/api/project");
 
 beforeAll(async () => {
+  storage = await mkdtemp(join(tmpdir(), "reef-api-storage-"));
   workingDir = await mkdtemp(join(tmpdir(), "reef-project-"));
   await writeProjectFile("flows/b.mmd", "flowchart TD\n    B\n");
   await writeProjectFile("a.mmd", "flowchart TD\n    A\n");
@@ -71,6 +77,7 @@ beforeAll(async () => {
   await writeProjectFile("notes.md", "Not a diagram\n");
   await writeProjectFile("node_modules/pkg/d.mmd", "pie\n");
 });
+afterAll(() => rm(storage, { recursive: true, force: true }));
 afterAll(() => rm(workingDir, { recursive: true, force: true }));
 
 describe("reading diagram files", () => {
@@ -161,7 +168,7 @@ describe("writing diagram files", () => {
       from: "gone.mmd",
       to: "c.mmd",
     });
-    expect(missing.status).toBe(404);
+    expect(missing.status).toBe(409);
     const renamed = await send(dir, "POST", "/api/diagram/rename", {
       from: "a.mmd",
       to: "flows/a.mmd",
@@ -185,7 +192,7 @@ describe("writing diagram files", () => {
     const missing = await send(dir, "DELETE", "/api/diagram", {
       path: "a.mmd",
     });
-    expect(missing.status).toBe(404);
+    expect(missing.status).toBe(409);
     const outside = await send(dir, "DELETE", "/api/diagram", {
       path: "../a.mmd",
     });
@@ -219,7 +226,7 @@ describe("the change stream", () => {
   });
 
   it("says it is watching only once a change right after it comes through", async () => {
-    const app = express().use(projectApi({ workingDir }));
+    const app = express().use(projectApi({ workingDir, storage }));
     const server = await new Promise((resolve) => {
       const s = app.listen(0, "127.0.0.1", () => resolve(s));
     });
@@ -273,7 +280,7 @@ describe("switching the working directory", () => {
   });
 
   it("reads the diagrams of the new folder, watches it and refuses a path that isn't a folder", async () => {
-    const app = express().use(projectApi({ workingDir }));
+    const app = express().use(projectApi({ workingDir, storage }));
     const server = await new Promise((resolve) => {
       const s = app.listen(0, "127.0.0.1", () => resolve(s));
     });

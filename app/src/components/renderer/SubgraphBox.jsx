@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { ChangeButtons } from "./ChangeButtons";
 import { InPlaceField } from "./ClassBox";
 import { handleClassName } from "./GraphNode";
+import { ViewLink } from "./ViewLink";
 import { useDoubleClick } from "./useDoubleClick";
 
 // Arrow shown in a subgraph's title for each direction its content flows in.
@@ -82,6 +83,9 @@ export function SubgraphBox({ id, data }) {
         data.select();
       }}
     >
+      {data.link && !data.renaming && !connectingFrom && (
+        <ViewLink link={data.link} label={data.label} />
+      )}
       <span
         className={[
           "subgraph-title",

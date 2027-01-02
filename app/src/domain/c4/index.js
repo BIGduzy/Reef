@@ -211,7 +211,11 @@ export function shownC4Text(text) {
  * @param {Object} node Element of a C4 diagram
  * @returns {string}
  */
-export function elementTypeText({ type, technology }) {
+export function elementTypeText({ type, technology, kindName }) {
+  if (kindName)
+    return technology
+      ? `[${kindName}: ${shownC4Text(technology)}]`
+      : `[${kindName}]`;
   const name = type === C4_NODE_TYPES.System ? "Software System" : type;
   return technology && takesTechnology(type)
     ? `[${name}: ${shownC4Text(technology)}]`
@@ -224,7 +228,8 @@ export function elementTypeText({ type, technology }) {
  * @param {Object} subgraph Subgraph of a graph model
  * @returns {string|null}
  */
-export function boundaryTypeText({ boundary, technology }) {
+export function boundaryTypeText({ boundary, technology, kindName }) {
+  if (kindName) return elementTypeText({ kindName, technology });
   const details = C4_BOUNDARIES[boundary];
   if (!details) return null;
   if (details.type) return `[${details.name}]`;

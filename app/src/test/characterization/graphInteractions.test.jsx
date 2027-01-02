@@ -668,6 +668,29 @@ describe("keyboard", () => {
     }
   });
 
+  it("asks before deleting a shared model relation by keyboard or inspector", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act(() =>
+      useDiagramStore.getState().updateDocument(TAB, {
+        graph: { ...graph(), can: { confirmEdgeDelete: true } },
+      }),
+    );
+    fireEvent.click(
+      q('.react-flow__edge[data-id="' + edgeOf("Step", "Check").id + '"]'),
+    );
+    press("Delete");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("every view"));
+    expect(edgeOf("Step", "Check")).toBeTruthy();
+    fireEvent.click(
+      document.querySelector(".edge-inspector .inspector-delete"),
+    );
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(edgeOf("Step", "Check")).toBeTruthy();
+    confirm.mockReturnValue(true);
+    press("Delete");
+    await waitFor(() => expect(edgeOf("Step", "Check")).toBeFalsy());
+  });
+
   it("Delete on a relation selects the node it started at", async () => {
     fireEvent.click(nodeEl("Step"));
     press("ArrowDown", { shiftKey: true });

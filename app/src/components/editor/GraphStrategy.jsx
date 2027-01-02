@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { selectView } from "../../pipeline/review";
 import { Renderer } from "../renderer/Renderer";
 import { applyGraphEdit } from "../../pipeline/applyGraphEdit";
 import { layoutEngineFor } from "../../domain/layout";
@@ -16,6 +17,11 @@ import { ClassInspector } from "./ClassInspector";
 import { ClassRelationInspector } from "./ClassRelationInspector";
 import { EdgeInspector } from "./EdgeInspector";
 import { MindmapInspector } from "./MindmapInspector";
+import {
+  ModelBoundaryInspector,
+  ModelInspector,
+  ModelRelationInspector,
+} from "./ModelInspector";
 import { NodeInspector } from "./NodeInspector";
 import { StateInspector } from "./StateInspector";
 import { SubgraphInspector } from "./SubgraphInspector";
@@ -32,6 +38,11 @@ const inspectorsByType = {
     NodeInspector: StateInspector,
     EdgeInspector: TransitionInspector,
     SubgraphInspector,
+  },
+  Model: {
+    NodeInspector: ModelInspector,
+    EdgeInspector: ModelRelationInspector,
+    SubgraphInspector: ModelBoundaryInspector,
   },
   C4: {
     NodeInspector: C4Inspector,
@@ -70,29 +81,36 @@ export function GraphStrategy({ diagram, tabName }) {
     const inspectors = inspectorsByType[diagram.type];
     const rules = diagramEditing(diagram.type);
     if (!inspectors || !rules) return undefined;
+    const views = new Map(diagram.views?.map((v) => [v.id, v.title]));
     return {
+      viewLink: (id) =>
+        views.has(id) && id !== diagram.view
+          ? { title: views.get(id), open: () => selectView(tabName, id) }
+          : null,
       // A new relation without a relation of its own gets the diagram type's.
       apply: (command) =>
         applyGraphEdit(tabName, withDefaultRelation(rules, command)),
       rules,
-      ...(previewsMoves
-        ? {
-            // Lays out every place a dragged node can move to.
-            layoutMoves: (graph, positioned, nodeId) =>
-              layoutNodeMoves({
-                type: diagram.type,
-                graph,
-                positioned,
-                nodeId,
-              }),
-            // Lays out every place a new node can go.
-            layoutNewSteps: (graph, step) =>
-              layoutNewSteps({ type: diagram.type, graph, step }),
-          }
-        : { subgraphChanges }),
+      ...(rules.fixedParents
+        ? {}
+        : previewsMoves
+          ? {
+              // Lays out every place a dragged node can move to.
+              layoutMoves: (graph, positioned, nodeId) =>
+                layoutNodeMoves({
+                  type: diagram.type,
+                  graph,
+                  positioned,
+                  nodeId,
+                }),
+              // Lays out every place a new node can go.
+              layoutNewSteps: (graph, step) =>
+                layoutNewSteps({ type: diagram.type, graph, step }),
+            }
+          : { subgraphChanges }),
       ...inspectors,
     };
-  }, [diagram.type, tabName, previewsMoves]);
+  }, [diagram.type, diagram.views, diagram.view, tabName, previewsMoves]);
 
   return (
     <Renderer
